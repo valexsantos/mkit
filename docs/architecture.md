@@ -70,22 +70,26 @@ Container::Http::UnixClient  generic JSON/HTTP client over a unix socket
 
 `ContainerListener` consumes the runtime events in **a single consumer thread**: a handler must never block or sleep.
 
-* `container start` and `network connect` call `Pod#sync_ip(info)`: it stores the ip, updates the DNS and publishes
-  `pod_ip_updated`, which makes the `PodWorker` request a new proxy config. There is no polling.
+* `container start`, `die`, `destroy` and `network connect` call `Pod#sync(info)`: it stores the ip
+  (`sync_ip`), updates the DNS, derives `live` / `ready` (`sync_state`) and publishes `pod_ip_updated` **once**, when
+  the ip or `ready` changed; the `PodWorker` then requests a new proxy config. There is no polling.
+  * `live`: the container runs. `ready`: live **and** has an ip. Probes are optional and will further restrict
+    `ready` (see `plans/`); without them this is the whole state. A stopped pod keeps its last ip but is not ready.
+  * `start` / `die` also keep `started_at`, `restart_count` (a start after the first one) and `last_exit_code`.
   * a container that no longer exists clears the pod ip (and its DNS record, the DNS server cannot answer with an
     empty address);
   * a container that exists without an ip (stopped, not started yet) keeps the last ip: a stopped pod still counts;
   * the pod is **saved before** the job is published, the worker reads the ip from the database.
 * `container die` and `oom` log why the container ended (exit code, oom, runtime error, last output lines).
   `CreatePodSaga` logs why a container could not be created or started.
-* `PodReconciler` re-syncs every pod (container id, ip) with the runtime before each subscription to the event
+* `PodReconciler` re-syncs every pod (container id, ip, state) with the runtime before each subscription to the event
   stream, that is on startup and after every reconnect, and publishes a single `update_proxy_config` per changed
   service. It recovers the events lost while the stream was down.
 
 ## HAProxy configuration
 
-A service only has a HAProxy config file while it has **at least one pod with an ip**. `Service#proxy_pods` are the
-pods the template renders, `Service#routable?` tells whether there is any; `HAProxyWorker` writes the file and
+A service only has a HAProxy config file while it has **at least one ready pod**. `Service#proxy_pods` are the
+pods the template renders (ready, with an ip), `Service#routable?` tells whether there is any; `HAProxyWorker` writes the file and
 reloads, or deletes the file when the service is not routable (an invalid file would make HAProxy reject the whole
 configuration).
 
