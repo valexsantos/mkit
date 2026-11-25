@@ -35,10 +35,30 @@ describe MKIt::PodWorker do
     worker.do_the(job(:restart_pod))
   end
 
-  it 'asks for a new proxy config when the pod ip or state changed' do
-    Pod.stubs(:find).with(5).returns(pod)
-    Service.stubs(:exists?).with(1).returns(true)
-    MkitJob.expects(:publish).with(topic: :update_proxy_config, service_id: 1)
-    worker.do_the(job(:pod_ip_updated))
+  describe 'pod_ip_updated' do
+    before do
+      Pod.stubs(:find).with(5).returns(pod)
+      Service.stubs(:exists?).with(1).returns(true)
+    end
+
+    it 'asks for a new proxy config' do
+      pod.stubs(:ready?).returns(false)
+      MkitJob.expects(:publish).with(topic: :update_proxy_config, service_id: 1)
+      worker.do_the(job(:pod_ip_updated))
+    end
+
+    it 'tells the workflows waiting for the pod that it is ready' do
+      pod.stubs(:ready?).returns(true)
+      MkitJob.stubs(:publish).with(has_entry(topic: :update_proxy_config))
+      MkitJob.expects(:publish).with(topic: :workflow_signal, data: { 'event' => 'pod_ready', 'key' => '5' })
+      worker.do_the(job(:pod_ip_updated))
+    end
+
+    it 'does not signal a pod that is not ready' do
+      pod.stubs(:ready?).returns(false)
+      MkitJob.stubs(:publish)
+      MkitJob.expects(:publish).with(has_entry(topic: :workflow_signal)).never
+      worker.do_the(job(:pod_ip_updated))
+    end
   end
 end

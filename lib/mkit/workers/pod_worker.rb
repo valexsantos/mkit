@@ -33,11 +33,21 @@ module MKIt
         if Service.exists?(job.service_id)
           MkitJob.publish(topic: :update_proxy_config, service_id: job.service_id)
         end
+        signal_ready(pod, job.pod_id)
       else
         MKItLogger.info("#{self.class} <<TODO>> job #{job.inspect}....")
       end
     end
 
+
+    private
+
+    # the workflows that wait for the pod (e.g. a rollout) go on when it becomes ready
+    def signal_ready(pod, pod_id)
+      return unless pod&.ready?
+
+      MkitJob.publish(topic: :workflow_signal, data: { 'event' => 'pod_ready', 'key' => pod_id.to_s })
+    end
   end
 end
 
