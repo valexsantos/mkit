@@ -7,6 +7,7 @@ require 'mkit/app/model/pod'
 require 'mkit/app/model/mkit_job'
 require 'mkit/app/model/dns_host'
 require_relative '../../db/migrate/010_pod_state'
+require_relative '../../db/migrate/012_pod_probe_state'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -19,10 +20,12 @@ ActiveRecord::Schema.define do
   end
 end
 PodState.new.up
+PodProbeState.new.up
 
 # live / ready are always part of the pod state, with or without probes
 describe Pod do
   let(:pod) { described_class.create!(name: 'web', ip: '10.0.0.5') }
+  before { described_class.any_instance.stubs(:service).returns(nil) }
 
   def info(running:)
     MKIt::Container::Info.new(id: 'abc', name: 'web', running: running)
@@ -178,6 +181,90 @@ describe Pod do
 
     it 'has no started_at for a pod that never started' do
       assert_nil pod.to_h['started_at']
+    end
+  end
+
+  describe 'probes' do
+    it 'starts with healthy probes and no probe error' do
+      assert pod.liveness_ok?
+      assert pod.readiness_ok?
+      assert_nil pod.last_probe_at
+      assert_nil pod.last_probe_error
+    end
+
+    it 'a failed liveness makes a running container not live, nor ready' do
+      pod.update!(liveness_ok: false)
+      pod.sync_state(info(running: true))
+      refute pod.live?
+      refute pod.ready?
+    end
+
+    it 'a failed readiness keeps the pod live but not ready' do
+      pod.update!(readiness_ok: false)
+      pod.sync_state(info(running: true))
+      assert pod.live?
+      refute pod.ready?
+    end
+
+    describe '#apply_probe' do
+      it 'keeps the outcome of a probe' do
+        pod.apply_probe(:readiness, false, 'http /health answered 503')
+        pod.reload
+        refute pod.readiness_ok?
+        assert_equal 'http /health answered 503', pod.last_probe_error
+        refute_nil pod.last_probe_at
+      end
+
+      it 'clears the error when the probe recovers' do
+        pod.apply_probe(:liveness, false, 'boom')
+        pod.apply_probe(:liveness, true)
+        assert pod.reload.liveness_ok?
+        assert_nil pod.last_probe_error
+      end
+    end
+
+    describe '#mark_started' do
+      def with_readiness_probe(present)
+        service = stub('service')
+        service.stubs(:probe).with(:readiness).returns(present ? Object.new : nil)
+        described_class.any_instance.stubs(:service).returns(service)
+      end
+
+      it 'resets liveness and clears the last probe error' do
+        pod.update!(liveness_ok: false, last_probe_error: 'boom')
+        with_readiness_probe(false)
+        pod.mark_started
+        assert pod.liveness_ok?
+        assert_nil pod.last_probe_error
+      end
+
+      it 'is not ready until the readiness probe passes when the service has one' do
+        with_readiness_probe(true)
+        pod.mark_started
+        refute pod.readiness_ok?
+      end
+
+      it 'is ready right away when the service has no readiness probe' do
+        pod.update!(readiness_ok: false)
+        with_readiness_probe(false)
+        pod.mark_started
+        assert pod.readiness_ok?
+      end
+    end
+  end
+
+  describe '#restart' do
+    let(:containers) { mock('containers') }
+
+    before { MKIt::Container::Registry.stubs(:api).returns(OpenStruct.new(containers: containers)) }
+
+    it 'stops the container and starts it again' do
+      seq = sequence('restart')
+      containers.expects(:find).with('web').returns(info(running: true)).in_sequence(seq)
+      containers.expects(:stop).with('web').in_sequence(seq)
+      containers.expects(:find).with('web').returns(info(running: false)).in_sequence(seq)
+      containers.expects(:start).with('web').in_sequence(seq)
+      pod.restart
     end
   end
 end

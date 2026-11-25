@@ -18,6 +18,7 @@ require_relative 'mkit/mkit_interface'
 require_relative 'mkit/mkit_dns'
 require 'mkit/container/registry'
 require_relative 'mkit/pods/container_listener'
+require_relative 'mkit/watchdog/monitor'
 require 'mkit/app/helpers/haproxy'
 require 'mkit/app/controllers/services_controller'
 require 'mkit/app/controllers/mkitjobs_controller'
@@ -182,18 +183,16 @@ module MKIt
     System.register(:container_listener, memoize: true) do
       MKIt::ContainerListener.new
     end
-    # watchdog feature is to be re-evaluated
-    # System.register(:watchdog, memoize: true) {
-    #  MKIt::WatchdogManager.new
-    # }
+    System.register(:watchdog, memoize: true) do
+      MKIt::Watchdog::Monitor.new
+    end
 
     # register workers
     WorkerManager.register_workers
     SagaManager.register_workers
     System[:job_manager].start
     System[:container_listener].start
-    # watchdog feature is to be re-evaluated
-    # System[:watchdog].start
+    System[:watchdog].start
     System[:mkit_dns].run
     restore_operation
     MKItLogger.info 'MKIt is up and running!'

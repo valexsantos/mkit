@@ -30,15 +30,17 @@ class Pod < ActiveRecord::Base
     self.ip
   end
 
-  # Recomputes live / ready from the container info (nil: the container does not exist) and saves them.
-  #  - live:  the container runs
-  #  - ready: live and has an ip (a stopped pod keeps its last ip but is not ready)
-  # Without probes this is the whole state; readiness probes will further restrict ready.
+  # Recomputes live / ready from the container info (nil: the container does not exist) and the probes,
+  # and saves them.
+  #  - live:  the container runs and its liveness probe (if any) passes
+  #  - ready: live, has an ip (a stopped pod keeps its last ip but is not ready) and its readiness probe
+  #           (if any) passes
+  # Without probes the outcomes stay true, so this is the whole state.
   # Returns true when ready changed, i.e. when the proxy config must be refreshed.
   def sync_state(info)
     was_ready = self.ready
-    self.live = info&.running? ? true : false
-    self.ready = self.live && !self.ip.to_s.empty?
+    self.live = info&.running? && self.liveness_ok ? true : false
+    self.ready = self.live && !self.ip.to_s.empty? && self.readiness_ok
     self.save if self.changed?
     was_ready != self.ready
   end
@@ -55,11 +57,29 @@ class Pod < ActiveRecord::Base
     changed
   end
 
-  # The container started: a start after the first one is a restart.
+  # The container started: a start after the first one is a restart. The probes begin again: the pod
+  # is not ready until its readiness probe (if the service has one) passes.
   def mark_started
     self.restart_count += 1 unless self.started_at.nil?
     self.started_at = Time.now
+    self.liveness_ok = true
+    self.readiness_ok = self.service&.probe(:readiness).nil?
+    self.last_probe_error = nil
     self.save
+  end
+
+  # Keeps the outcome of a probe (kind: :liveness or :readiness).
+  def apply_probe(kind, healthy, message = nil)
+    self["#{kind}_ok"] = healthy
+    self.last_probe_at = Time.now
+    self.last_probe_error = healthy ? nil : message
+    self.save
+  end
+
+  # Stops the container and starts it again (it may be recreated if it no longer exists).
+  def restart
+    self.stop
+    self.start
   end
 
   def mark_exited(exit_code)
@@ -137,10 +157,12 @@ class Pod < ActiveRecord::Base
       'ip' => self.dns_host.nil? || self.dns_host.ip.nil? ? self.ip : self.dns_host.ip,
       'dns' => self.dns_host.nil? || self.dns_host.name.nil? ? self.ip : self.dns_host.name,
       'status' => self.status,
+      'live' => self.live,
       'ready' => self.ready,
       'restarts' => self.restart_count,
       'image' => self.image,
       'last_exit_code' => self.last_exit_code,
+      'last_probe_error' => self.last_probe_error,
       'created_at' => self.created_at&.utc&.iso8601,
       'started_at' => self.started_at&.utc&.iso8601
     }

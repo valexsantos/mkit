@@ -8,6 +8,7 @@ require 'mkit/app/model/mkit_job'
 require 'mkit/app/model/dns_host'
 require 'mkit/pods/pod_reconciler'
 require_relative '../../db/migrate/010_pod_state'
+require_relative '../../db/migrate/012_pod_probe_state'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -18,6 +19,7 @@ ActiveRecord::Schema.define do
     t.integer :service_id
   end
   PodState.new.up
+  PodProbeState.new.up
   create_table :dns_hosts, force: true do |t|
     t.integer :service_id
     t.integer :pod_id
