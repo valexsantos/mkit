@@ -86,6 +86,23 @@ Container::Http::UnixClient  generic JSON/HTTP client over a unix socket
   stream, that is on startup and after every reconnect, and publishes a single `update_proxy_config` per changed
   service. It recovers the events lost while the stream was down.
 
+## Watchdog (probes)
+
+A service may define a `liveness` and a `readiness` probe (`probes` section, `Probe` model): `type: http` (host to pod
+`port` + `path`, 2xx/3xx passes) or `type: cmd` (`command` run inside the container, exit 0 passes), with `interval`,
+`timeout`, `failure_threshold`, `success_threshold` and `initial_delay`. Probes are optional.
+
+`MKIt::Watchdog::Monitor` (started in `MKIt.startup`) ticks every second over the `live` pods: it runs the probes
+that are due (`HttpCheck` / `CmdCheck`, in parallel), feeds each result to a `Tracker` (thresholds, per run of the
+container) and, when a probe turns healthy / unhealthy, stores it with `Pod#apply_probe` and calls `Pod#sync`.
+
+* readiness: a pod is not ready after a start until its readiness probe passes (`mark_started` resets it), and it
+  leaves the proxy while it fails. After a daemon restart pods keep their last readiness until probes disagree.
+* liveness: when it fails the pod is no longer live and a `restart_pod` job restarts the container; consecutive
+  restarts delay the next liveness probe (5s, 10s, 20s ... up to 300s), reset when the pod is healthy again.
+* trackers live in memory; only the outcome (`liveness_ok`, `readiness_ok`, `last_probe_at`, `last_probe_error`) is
+  persisted.
+
 ## HAProxy configuration
 
 A service only has a HAProxy config file while it has **at least one ready pod**. `Service#proxy_pods` are the

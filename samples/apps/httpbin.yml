@@ -44,6 +44,20 @@ service:
       cpu: 250m
       memory: 250m
       memory_swap: 250m
+  # optional: without probes a pod is live while its container runs and ready as soon as it has an ip
+  probes:
+    liveness:               # failing it restarts the container (with a backoff)
+      type: http
+      port: 8080
+      path: /
+      interval: 10          # seconds between runs
+      timeout: 2
+      failure_threshold: 3  # failures in a row to be unhealthy
+    readiness:              # while failing the pod is out of the proxy
+      type: http
+      port: 8080
+      path: /
+      initial_delay: 5
   volumes: []
   environment:
     LOG4J_LEVEL: WARN
