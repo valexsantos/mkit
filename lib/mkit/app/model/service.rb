@@ -121,12 +121,31 @@ class Service < ActiveRecord::Base
       self.version+=1
       self.configure(config)
 
-      # destroy old pods...
-      self.pod.destroy_all
-      # create pods
-      self.spawn_pods(self.resource.min_replicas)
       self.save
     end
+    # after the commit: the jobs read what the transaction wrote
+    self.rollout_next
+  end
+
+  # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
+  # older version is replaced by a new one that must be ready before the old one goes away. Called after
+  # the update and after each replacement. Without older pods it only completes the replicas.
+  def rollout_next
+    stale = self.pod.reload.select { |p| p.version.to_i < self.version }
+    return self.spawn_pods(self.missing_pods) if stale.empty?
+
+    if self.pod.size - stale.size >= self.min_replicas
+      stale.each(&:destroy) # nothing to replace: the service shrank
+    else
+      self.replace_pod(stale.first)
+    end
+  end
+
+  # Creates the new pod and starts the workflow that swaps it for the old one.
+  def replace_pod(old_pod)
+    new_pod = self.build_pod
+    MkitJob.publish(topic: :replace_pod_saga, service_id: self.id,
+                    data: { pod_name: new_pod.name, old_pod_id: old_pod.id })
   end
 
   def create_pods_network
@@ -270,10 +289,17 @@ class Service < ActiveRecord::Base
   # Creates `count` pods and publishes the saga that creates (and starts) their containers.
   def spawn_pods(count)
     count.times do
-      pd = Pod.new(status: MKIt::Status::CREATED, image: self.image, name: SecureRandom.uuid.gsub('-', '')[0..11])
-      self.pod << pd
+      pd = self.build_pod
       MkitJob.publish(topic: :create_pod_saga, data: { pod_name: pd.name })
     end
+  end
+
+  # a pod of the current version (its container is created by a workflow)
+  def build_pod
+    pd = Pod.new(status: MKIt::Status::CREATED, image: self.image, version: self.version,
+                 name: SecureRandom.uuid.gsub('-', '')[0..11])
+    self.pod << pd
+    pd
   end
 
   def stop

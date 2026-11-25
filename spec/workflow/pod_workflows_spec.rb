@@ -8,6 +8,7 @@ require 'mkit/workflow/definition'
 require 'mkit/workflow/pod_workflows'
 
 class Pod; end unless defined?(Pod)
+class MkitJob; end unless defined?(MkitJob)
 
 describe 'pod workflows' do
   let(:containers) { mock('containers') }
@@ -61,6 +62,54 @@ describe 'pod workflows' do
     it 'swallows runtime errors so the pod can be destroyed anyway' do
       containers.stubs(:remove).raises(MKIt::Container::Error, 'gone')
       run_all(flow)
+    end
+  end
+
+  describe MKIt::Workflow::ReplacePodWorkflow do
+    let(:flow) { described_class.new(containers: containers) }
+    let(:context) { { 'pod_name' => 'new', 'old_pod_id' => 7, 'service_id' => 3 } }
+    let(:new_pod) { stub(id: 9, ready?: false) }
+
+    before do
+      MkitJob.stubs(:publish)
+      Pod.stubs(:find_by_name).with('new').returns(new_pod)
+    end
+
+    def step(name)
+      flow.steps.find { |s| s.name == name }
+    end
+
+    it 'is named replace_pod' do
+      assert_equal 'replace_pod', flow.name
+    end
+
+    it 'waits for the new pod to be ready' do
+      result = flow.run_step(step(:wait_ready), context)
+      assert_instance_of MKIt::Workflow::Wait, result
+      assert_equal 'pod_ready', result.event.to_s
+      assert_equal 9, result.key
+    end
+
+    it 'does not wait when the new pod is already ready' do
+      Pod.stubs(:find_by_name).with('new').returns(stub(id: 9, ready?: true))
+      assert_nil flow.run_step(step(:wait_ready), context)
+    end
+
+    it 'destroys the old pod' do
+      old = mock('old')
+      old.expects(:destroy)
+      Pod.stubs(:find_by).with(id: 7).returns(old)
+      flow.run_step(step(:retire_old), context)
+    end
+
+    it 'asks for the next replacement' do
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 3)
+      flow.run_step(step(:next_replacement), context)
+    end
+
+    it 'discards the new pod when it has to be undone' do
+      new_pod.expects(:destroy)
+      flow.undo_step(step(:run_container), context)
     end
   end
 end

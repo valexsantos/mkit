@@ -5,27 +5,20 @@ require 'mkit/workflow/definition'
 
 module MKIt
   module Workflow
-    # Creates (and starts) the container of a pod. context: pod_name
-    class CreatePodWorkflow < Definition
-      workflow_name 'create_pod'
-
+    # Creates and starts the container of a pod (shared by the workflows that bring a pod up)
+    module RunsPodContainer
       def initialize(containers: Container::Registry.api.containers)
         super()
         @containers = containers
       end
 
-      step :run_container, compensate: :remove_container do |ctx|
-        pod_name = ctx['pod_name']
+      private
+
+      def run_pod_container(pod_name)
         spec = Pod.find_by_name(pod_name).container_spec
         MKItLogger.info("deploying pod #{pod_name} (#{spec.image})")
         run(pod_name, spec)
       end
-
-      def remove_container(ctx)
-        @containers.remove(ctx['pod_name'])
-      end
-
-      private
 
       # logs why the container could not be created or started, then lets the step fail
       def run(pod_name, spec)
@@ -37,6 +30,54 @@ module MKIt
 
       def status_of(error)
         error.status.nil? ? '' : " (status #{error.status})"
+      end
+    end
+
+    # Creates (and starts) the container of a pod. context: pod_name
+    class CreatePodWorkflow < Definition
+      include RunsPodContainer
+      workflow_name 'create_pod'
+
+      step :run_container, compensate: :remove_container do |ctx|
+        run_pod_container(ctx['pod_name'])
+      end
+
+      def remove_container(ctx)
+        @containers.remove(ctx['pod_name'])
+      end
+    end
+
+    # Replaces one pod of a rollout: starts the new one, waits until it is ready, then retires the old one and
+    # asks for the next replacement. If the new pod does not become ready (or its container fails) the new pod
+    # is discarded and the old one keeps serving: the rollout stops there.
+    # context: pod_name (the new pod), old_pod_id, service_id
+    class ReplacePodWorkflow < Definition
+      include RunsPodContainer
+      workflow_name 'replace_pod'
+      READY_TIMEOUT = 300
+
+      step :run_container, compensate: :discard_new_pod do |ctx|
+        run_pod_container(ctx['pod_name'])
+      end
+
+      # parks until the new pod is ready (it may be already)
+      step :wait_ready do |ctx|
+        pod = Pod.find_by_name(ctx['pod_name'])
+        wait_for(:pod_ready, pod.id, timeout: READY_TIMEOUT) unless pod&.ready?
+      end
+
+      # from here there is no way back: the new pod already serves
+      step :retire_old do |ctx|
+        Pod.find_by(id: ctx['old_pod_id'])&.destroy
+      end
+
+      step :next_replacement do |ctx|
+        MkitJob.publish(topic: :rollout_next, service_id: ctx['service_id'])
+      end
+
+      def discard_new_pod(ctx)
+        MKItLogger.warn("rollout: pod #{ctx['pod_name']} did not come up, keeping the old pod")
+        Pod.find_by_name(ctx['pod_name'])&.destroy
       end
     end
 
