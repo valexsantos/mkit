@@ -30,6 +30,19 @@ class Pod < ActiveRecord::Base
     self.ip
   end
 
+  # Recomputes live / ready from the container info (nil: the container does not exist) and saves them.
+  #  - live:  the container runs
+  #  - ready: live and has an ip (a stopped pod keeps its last ip but is not ready)
+  # Without probes this is the whole state; readiness probes will further restrict ready.
+  # Returns true when ready changed, i.e. when the proxy config must be refreshed.
+  def sync_state(info)
+    was_ready = self.ready
+    self.live = info&.running? ? true : false
+    self.ready = self.live && !self.ip.to_s.empty?
+    self.save if self.changed?
+    was_ready != self.ready
+  end
+
   # the dns server cannot answer with an empty address
   def clear_dns
     self.dns_host = nil
