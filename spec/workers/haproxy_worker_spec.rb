@@ -37,7 +37,7 @@ describe MKIt::HAProxyWorker do
         worker.do_the(job(topic))
       end
 
-      it 'removes the config and reloads when the service has no pod with an ip' do
+      it 'removes the config and reloads when the service has no ready pod' do
         service.stubs(:routable?).returns(false)
         service.expects(:proxy_config).never
         MKIt::HAProxy.expects(:delete_config_file).with(filename: '0012_web.cfg')

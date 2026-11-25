@@ -160,4 +160,24 @@ describe Pod do
       assert_equal 137, described_class.find(pod.id).last_exit_code
     end
   end
+
+  describe '#to_h' do
+    before { described_class.any_instance.stubs(:dns_host).returns(nil) }
+
+    it 'describes the state of the pod' do
+      pod.update!(image: 'nginx:1.27', live: true, ready: true, restart_count: 2, last_exit_code: 137,
+                  started_at: Time.utc(2026, 11, 25, 10, 0, 0))
+      h = pod.to_h
+      assert_equal true, h['ready']
+      assert_equal 2, h['restarts']
+      assert_equal 'nginx:1.27', h['image']
+      assert_equal 137, h['last_exit_code']
+      assert_equal '2026-11-25T10:00:00Z', h['started_at']
+      refute_nil h['created_at']
+    end
+
+    it 'has no started_at for a pod that never started' do
+      assert_nil pod.to_h['started_at']
+    end
+  end
 end

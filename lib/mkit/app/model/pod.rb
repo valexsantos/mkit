@@ -136,7 +136,13 @@ class Pod < ActiveRecord::Base
       'name' => self.name,
       'ip' => self.dns_host.nil? || self.dns_host.ip.nil? ? self.ip : self.dns_host.ip,
       'dns' => self.dns_host.nil? || self.dns_host.name.nil? ? self.ip : self.dns_host.name,
-      'status' => self.status
+      'status' => self.status,
+      'ready' => self.ready,
+      'restarts' => self.restart_count,
+      'image' => self.image,
+      'last_exit_code' => self.last_exit_code,
+      'created_at' => self.created_at&.utc&.iso8601,
+      'started_at' => self.started_at&.utc&.iso8601
     }
   end
 end

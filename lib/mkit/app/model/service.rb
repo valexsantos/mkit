@@ -258,7 +258,7 @@ class Service < ActiveRecord::Base
   # Creates `count` pods and publishes the saga that creates (and starts) their containers.
   def spawn_pods(count)
     count.times do
-      pd = Pod.new(status: MKIt::Status::CREATED, name: SecureRandom.uuid.gsub('-', '')[0..11])
+      pd = Pod.new(status: MKIt::Status::CREATED, image: self.image, name: SecureRandom.uuid.gsub('-', '')[0..11])
       self.pod << pd
       MkitJob.publish(topic: :create_pod_saga, data: { pod_name: pd.name })
     end

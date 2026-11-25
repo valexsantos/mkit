@@ -8,6 +8,7 @@ class PodState < ActiveRecord::Migration[5.1]
     add_column :pods, :restart_count, :integer, default: 0, null: false
     add_column :pods, :started_at, :datetime
     add_column :pods, :last_exit_code, :integer
+    add_column :pods, :created_at, :datetime
   end
 
   def down
@@ -16,5 +17,6 @@ class PodState < ActiveRecord::Migration[5.1]
     remove_column :pods, :restart_count
     remove_column :pods, :started_at
     remove_column :pods, :last_exit_code
+    remove_column :pods, :created_at
   end
 end
