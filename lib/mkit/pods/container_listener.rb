@@ -72,27 +72,30 @@ module MKIt
     # the container runs: its network is up and the ip is known
     def pod_started(pod, container_id)
       pod.pod_id = container_id
-      pod.sync_ip(@api.containers.find(container_id))
+      pod.mark_started
+      pod.sync(@api.containers.find(container_id))
       pod.save
       pod.service.update_status!
     end
 
     # the container was removed: the pod no longer has an address nor takes part in the proxy config
     def pod_gone(pod)
-      pod.sync_ip(nil)
-      pod.save
+      pod.sync(nil)
       pod.service.update_status!
     end
 
+    # the container ended: it is no longer live nor ready
     def pod_died(pod, event)
-      report_exit(pod, event)
+      info = @api.containers.find(event.container_id)
+      code = event.exit_code || info&.exit_code
+      report_exit(pod, code, info)
+      pod.mark_exited(code)
+      pod.sync(info)
       pod.service.update_status!
     end
 
     # Explains why a container ended: exit code, oom, runtime error and its last output.
-    def report_exit(pod, event)
-      info = @api.containers.find(event.container_id)
-      code = event.exit_code || info&.exit_code
+    def report_exit(pod, code, info)
       return MKItLogger.info("pod #{pod.name} exited with code 0") if code.to_i.zero? && !info&.oom_killed?
 
       message = exit_message(pod, code, info)
@@ -132,8 +135,7 @@ module MKIt
     # connecting before the container starts yields no ip yet, the start event handles it
     def pod_connected(pod, event, info)
       MKItLogger.info("network #{event.action} received for pod #{pod.name}")
-      pod.sync_ip(info)
-      pod.save
+      pod.sync(info)
     end
 
     def unknown_pod(event, reference)

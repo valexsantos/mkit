@@ -43,6 +43,29 @@ class Pod < ActiveRecord::Base
     was_ready != self.ready
   end
 
+  # Brings the ip and the state of the pod in line with its container (nil: it does not exist).
+  # Publishes pod_ip_updated (which refreshes the proxy config) once, when the ip or ready changed.
+  # notify: false leaves the job to the caller (it must publish it, e.g. once per service).
+  # Returns true when the proxy config must be refreshed.
+  def sync(info, notify: true)
+    previous_ip = self.ip
+    sync_ip(info, notify: false)
+    changed = sync_state(info) | (self.ip != previous_ip)
+    MkitJob.publish(topic: :pod_ip_updated, service_id: self.service.id, pod_id: self.id) if changed && notify
+    changed
+  end
+
+  # The container started: a start after the first one is a restart.
+  def mark_started
+    self.restart_count += 1 unless self.started_at.nil?
+    self.started_at = Time.now
+    self.save
+  end
+
+  def mark_exited(exit_code)
+    self.update(last_exit_code: exit_code)
+  end
+
   # the dns server cannot answer with an empty address
   def clear_dns
     self.dns_host = nil

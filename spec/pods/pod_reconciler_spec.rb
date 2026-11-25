@@ -16,9 +16,8 @@ describe MKIt::PodReconciler do
     stub("service #{id}", id: id, update_status!: true)
   end
 
-  def pod(name, service, pod_id: 'old', ip_changed: false)
-    stub(name.to_s, name: name, service: service, pod_id: pod_id, sync_ip: nil, saved_change_to_ip?: ip_changed,
-                    update!: true)
+  def pod(name, service, pod_id: 'old', changed: false)
+    stub(name.to_s, name: name, service: service, pod_id: pod_id, sync: changed, update!: true)
   end
 
   def info(id = 'abc')
@@ -27,34 +26,34 @@ describe MKIt::PodReconciler do
 
   before { MkitJob.stubs(:publish) }
 
-  it 'syncs the ip of every pod from its container without notifying one by one' do
+  it 'syncs ip and state of every pod from its container without notifying one by one' do
     svc = service(1)
     a = pod('a', svc)
     ia = info
     Pod.stubs(:all).returns([a])
     containers.expects(:find).with('a').returns(ia)
-    a.expects(:sync_ip).with(ia, notify: false)
+    a.expects(:sync).with(ia, notify: false).returns(false)
     reconciler.call
   end
 
   it 'syncs pods whose container no longer exists' do
     svc = service(1)
-    gone = pod('gone', svc, ip_changed: true)
+    gone = pod('gone', svc, changed: true)
     Pod.stubs(:all).returns([gone])
     containers.stubs(:find).returns(nil)
-    gone.expects(:sync_ip).with(nil, notify: false)
+    gone.expects(:sync).with(nil, notify: false).returns(true)
     reconciler.call
   end
 
-  it 'publishes a single update_proxy_config per service whose ips changed' do
+  it 'publishes a single update_proxy_config per service whose pods changed' do
     svc = service(1)
-    Pod.stubs(:all).returns([pod('a', svc, ip_changed: true), pod('b', svc, ip_changed: true)])
+    Pod.stubs(:all).returns([pod('a', svc, changed: true), pod('b', svc, changed: true)])
     containers.stubs(:find).returns(info)
     MkitJob.expects(:publish).with(topic: :update_proxy_config, service_id: 1).once
     assert_equal [svc], reconciler.call
   end
 
-  it 'does not touch the proxy of services whose ips did not change' do
+  it 'does not touch the proxy of services whose pods did not change' do
     svc = service(1)
     Pod.stubs(:all).returns([pod('a', svc)])
     containers.stubs(:find).returns(info)
@@ -66,7 +65,7 @@ describe MKIt::PodReconciler do
   it 'refreshes the status of the services it changed' do
     changed = service(1)
     changed.expects(:update_status!)
-    Pod.stubs(:all).returns([pod('a', changed, ip_changed: true), pod('b', service(2))])
+    Pod.stubs(:all).returns([pod('a', changed, changed: true), pod('b', service(2))])
     containers.stubs(:find).returns(info)
     reconciler.call
   end
@@ -92,7 +91,7 @@ describe MKIt::PodReconciler do
 
   it 'skips pods without a service' do
     orphan = pod('orphan', nil)
-    orphan.expects(:sync_ip).never
+    orphan.expects(:sync).never
     Pod.stubs(:all).returns([orphan])
     containers.expects(:find).never
     reconciler.call
@@ -101,7 +100,7 @@ describe MKIt::PodReconciler do
   it 'keeps going when the runtime fails for a pod' do
     svc = service(1)
     broken = pod('broken', svc)
-    fine = pod('fine', svc, ip_changed: true)
+    fine = pod('fine', svc, changed: true)
     Pod.stubs(:all).returns([broken, fine])
     containers.stubs(:find).with('broken').raises(MKIt::Container::Error, 'runtime down')
     containers.stubs(:find).with('fine').returns(info)
