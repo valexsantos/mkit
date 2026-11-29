@@ -256,7 +256,7 @@ describe Pod do
   describe '#restart' do
     let(:containers) { mock('containers') }
 
-    before { MKIt::Container::Registry.stubs(:api).returns(OpenStruct.new(containers: containers)) }
+    before { MKIt::Container::Registry.stubs(:api).returns(stub(containers: containers)) }
 
     it 'stops the container and starts it again' do
       seq = sequence('restart')

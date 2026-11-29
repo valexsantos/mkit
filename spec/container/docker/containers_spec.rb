@@ -13,7 +13,7 @@ describe MKIt::Container::Docker::Containers do
   end
 
   describe '#run' do
-    let(:spec) { OpenStruct.new(name: 'p1', image: 'repo:5000/img', to_h: {}) }
+    let(:spec) { stub(name: 'p1', image: 'repo:5000/img', to_h: {}) }
 
     before { MKIt::Container::Docker::Payload.stubs(:new).returns(stub(to_h: {})) }
 
@@ -34,7 +34,7 @@ describe MKIt::Container::Docker::Containers do
       client.stubs(:post).with('/containers/create', {}, instance_of(Hash)).returns(nil)
       progress = %({"status":"Pulling from x"}\n{"error":"toomanyrequests: rate limit"}\n)
       client.stubs(:post_raw).returns(progress)
-      err = assert_raises(MKIt::Container::Error) { containers.run(OpenStruct.new(name: 'p', image: 'nginx')) }
+      err = assert_raises(MKIt::Container::Error) { containers.run(stub(name: 'p', image: 'nginx')) }
       assert_match(/could not pull nginx: toomanyrequests: rate limit/, err.message)
     end
 
@@ -42,7 +42,7 @@ describe MKIt::Container::Docker::Containers do
       client.stubs(:post).with('/containers/create', {}, instance_of(Hash)).returns(nil).then.returns('Id' => 'x')
       client.stubs(:post_raw).returns("not json\n{\"status\":\"done\"}\n")
       client.stubs(:post).with('/containers/x/start')
-      assert_equal 'x', containers.run(OpenStruct.new(name: 'p', image: 'nginx'))
+      assert_equal 'x', containers.run(stub(name: 'p', image: 'nginx'))
     end
 
     it 'raises NotFound when the image cannot be pulled' do
@@ -59,7 +59,7 @@ describe MKIt::Container::Docker::Containers do
         client.stubs(:post).with('/containers/create', {}, instance_of(Hash)).returns(nil).then.returns('Id' => 'x')
         client.expects(:post_raw).with('/images/create', nil, { fromImage: from, tag: tag }.compact, read_timeout: 600).returns('')
         client.stubs(:post).with('/containers/x/start')
-        containers.run(OpenStruct.new(name: 'p', image: image))
+        containers.run(stub(name: 'p', image: image))
       end
     end
   end

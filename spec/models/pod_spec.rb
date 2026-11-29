@@ -30,7 +30,7 @@ describe Pod do
   let(:containers) { mock('containers') }
   let(:pod) { described_class.new(name: 'web', ip: '10.0.0.5') }
 
-  before { MKIt::Container::Registry.stubs(:api).returns(OpenStruct.new(containers: containers)) }
+  before { MKIt::Container::Registry.stubs(:api).returns(stub(containers: containers)) }
 
   def info(running:, addresses: {})
     MKIt::Container::Info.new(id: 'abc', name: 'web', running: running, addresses: addresses)
@@ -106,7 +106,7 @@ describe Pod do
     let(:pod) { described_class.create!(name: 'web', ip: '10.0.0.5') }
 
     before do
-      pod.stubs(:service).returns(OpenStruct.new(pods_network: 'mkit', id: 7, name: 'svc'))
+      pod.stubs(:service).returns(stub(pods_network: 'mkit', id: 7, name: 'svc'))
       pod.stubs(:update_dns)
     end
 

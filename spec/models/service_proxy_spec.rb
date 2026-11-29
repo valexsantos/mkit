@@ -16,7 +16,7 @@ describe Service do
   let(:service) { described_class.new(name: 'web') }
 
   def pod(name, ready: false, ip: nil)
-    OpenStruct.new(name: name, ip: ip, ready?: ready)
+    stub(name: name, ip: ip, ready?: ready)
   end
 
   describe '#proxy_pods and #routable?' do
@@ -44,24 +44,24 @@ describe Service do
 
   describe '#proxy_filename' do
     it 'is built from the last octet of the lease ip and the name' do
-      service.stubs(:lease).returns(OpenStruct.new(ip: '10.210.198.12'))
+      service.stubs(:lease).returns(stub(ip: '10.210.198.12'))
       assert_equal '0012_web.cfg', service.proxy_filename
     end
   end
 
   describe 'proxy config' do
     let(:frontend) do
-      OpenStruct.new(name: 'in', port: '80', 'ssl?': false, mode: 'http', options: [], bind_options: [],
+      stub(name: 'in', port: '80', 'ssl?': false, mode: 'http', options: [], bind_options: [],
                      default_backend: 'app')
     end
     let(:backend) do
-      OpenStruct.new(name: 'app', mode: 'http', load_balance: 'roundrobin', options: [], port: '8080',
+      stub(name: 'app', mode: 'http', load_balance: 'roundrobin', options: [], port: '8080',
                      bind_options: ['check'])
     end
 
     before do
-      service.stubs(:lease).returns(OpenStruct.new(ip: '10.210.198.12'))
-      service.stubs(:ingress).returns(OpenStruct.new(frontends: [frontend], backends: [backend]))
+      service.stubs(:lease).returns(stub(ip: '10.210.198.12'))
+      service.stubs(:ingress).returns(stub(frontends: [frontend], backends: [backend]))
     end
 
     it 'has a server line for each ready pod, none for the others' do

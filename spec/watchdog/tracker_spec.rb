@@ -6,7 +6,7 @@ require 'mkit/watchdog/tracker'
 
 describe MKIt::Watchdog::Tracker do
   let(:t0) { Time.utc(2026, 11, 25, 10, 0, 0) }
-  let(:probe) { OpenStruct.new(interval: 10, failure_threshold: 3, success_threshold: 2, initial_delay: 5) }
+  let(:probe) { stub(interval: 10, failure_threshold: 3, success_threshold: 2, initial_delay: 5) }
   let(:tracker) { described_class.new(probe, started_at: t0) }
   let(:good) { MKIt::Watchdog::Result.pass }
   let(:bad) { MKIt::Watchdog::Result.fail('down') }

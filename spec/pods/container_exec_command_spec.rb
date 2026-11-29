@@ -6,7 +6,7 @@ require 'mkit/pods/container_exec_command'
 describe MKIt::ContainerExecCommand do
   let(:containers) { mock('containers') }
   let(:ws) { FakeWs.new }
-  let(:pod) { OpenStruct.new(name: 'p1') }
+  let(:pod) { stub(name: 'p1') }
 
   def exec_command(options)
     described_class.new(pod, ws, options: options, containers: containers)

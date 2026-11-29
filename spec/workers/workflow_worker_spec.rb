@@ -21,7 +21,7 @@ describe MKIt::WorkflowWorker do
   let(:worker) { described_class.new(engine: engine) }
 
   def job(topic, data)
-    OpenStruct.new(topic: topic, data: data)
+    stub(topic: topic, data: data)
   end
 
   it 'listens to workflow_run, workflow_signal and rollout_next' do
@@ -42,6 +42,6 @@ describe MKIt::WorkflowWorker do
     service = mock('service')
     service.expects(:rollout_next)
     Service.stubs(:find_by).with(id: 4).returns(service)
-    worker.do_the(OpenStruct.new(topic: 'rollout_next', service_id: 4, data: {}))
+    worker.do_the(stub(topic: 'rollout_next', service_id: 4, data: {}))
   end
 end

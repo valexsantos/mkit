@@ -39,7 +39,7 @@ describe Service do
   end
 
   def resource(min)
-    OpenStruct.new(min_replicas: min)
+    stub(min_replicas: min)
   end
 
   def create_saga(name)
