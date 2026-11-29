@@ -2,6 +2,7 @@
 
 require 'mkit/container/registry'
 require 'mkit/workflow/definition'
+require 'mkit/workflow/settings'
 
 module MKIt
   module Workflow
@@ -54,7 +55,12 @@ module MKIt
     class ReplacePodWorkflow < Definition
       include RunsPodContainer
       workflow_name 'replace_pod'
-      READY_TIMEOUT = 300
+
+      # settings: mkit.workflow.ready_timeout is how long the new pod has to become ready
+      def initialize(containers: Container::Registry.api.containers, settings: Workflow.settings)
+        super(containers: containers)
+        @ready_timeout = settings.dig('ready_timeout')
+      end
 
       step :run_container, compensate: :discard_new_pod do |ctx|
         run_pod_container(ctx['pod_name'])
@@ -63,7 +69,7 @@ module MKIt
       # parks until the new pod is ready (it may be already)
       step :wait_ready do |ctx|
         pod = Pod.find_by_name(ctx['pod_name'])
-        wait_for(:pod_ready, pod.id, timeout: READY_TIMEOUT) unless pod&.ready?
+        wait_for(:pod_ready, pod.id, timeout: @ready_timeout) unless pod&.ready?
       end
 
       # from here there is no way back: the new pod already serves

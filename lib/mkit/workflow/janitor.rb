@@ -7,11 +7,11 @@ module MKIt
     # Periodically removes the workflow runs that ended well (completed or compensated) and are older than
     # the retention. The failed ones stay: a compensation did not work and someone has to look at them.
     class Janitor
-      DEFAULT_RETENTION = 7 * 24 * 3600
       DEFAULT_INTERVAL = 3600
       PURGEABLE = [WorkflowRun::COMPLETED, WorkflowRun::COMPENSATED].freeze
 
-      def initialize(retention: DEFAULT_RETENTION, interval: DEFAULT_INTERVAL, clock: -> { Time.now })
+      # retention in seconds (mkit.workflow.retention_days in the configuration)
+      def initialize(retention:, interval: DEFAULT_INTERVAL, clock: -> { Time.now })
         @retention = retention
         @interval = interval
         @clock = clock

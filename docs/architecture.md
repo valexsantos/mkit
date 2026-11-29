@@ -146,3 +146,36 @@ missing to reach `min_replicas` (`spawn_pods`), and `Pod#start` recreates a cont
 Server: `mkit_config.yml` (HAProxy control commands, network, container runtime, DB env, authorized `clients` ids),
 `database.yml`, `mkitd_config.sh`; defaults in `config/` and `lib/mkit/config/`. Client: `~/.mkit/mkitc_config.yml`
 (`mkit init` registers a client id). Service definitions are YAML, see `samples/apps/`.
+
+### Tuning the watchdog and the workflows
+
+Both read their section of `mkit_config.yml` with the defaults of the code behind it (`MKIt::Settings`): a key the
+file does not have keeps its default, so the file only lists what differs. An invalid value (not an integer, below
+the minimum) stops the daemon at startup with the name of the key. All values below are the defaults.
+
+```yaml
+mkit:
+  watchdog:
+    tick: 1               # seconds between the runs of the probes that are due
+    backoff_base: 5       # a pod restarted by its liveness waits base * 2^(n-1) seconds before it is probed again
+    backoff_max: 300      # ... at most this long
+    probes:               # for what a service probe does not say (copied into the probe when the service is created or updated)
+      interval: 10
+      timeout: 2
+      failure_threshold: 3
+      success_threshold: 1
+      initial_delay: 0
+  workflow:
+    retention_days: 7     # finished (completed / compensated) runs are kept this long
+    timer_interval: 5     # seconds between the checks for expired waits and due retries
+    ready_timeout: 300    # a rollout waits this long for the new pod to be ready
+    defaults:             # for the steps that neither `steps` nor their definition set
+      retries: 0          # extra attempts after the first one
+      backoff: 5          # seconds before the first retry, doubled on each attempt
+    steps:                # one step of one workflow, wins over everything else
+      create_pod:
+        run_container: { retries: 2, backoff: 10 }
+```
+
+A workflow step takes the first it finds of: its entry in `workflow.steps`, what its definition declares
+(`step :x, retries: 2`), `workflow.defaults`. Workflow names are `create_pod`, `replace_pod` and `destroy_pod`.

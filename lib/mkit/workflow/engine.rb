@@ -2,6 +2,7 @@
 
 require 'mkit/app/model/workflow_run'
 require 'mkit/workflow/wait'
+require 'mkit/workflow/settings'
 
 module MKIt
   module Workflow
@@ -11,9 +12,17 @@ module MKIt
     # Everything that executes steps (start, advance, signal) is meant to run in the job thread; the timer only
     # flags the expired workflows (expire) and queues them, a `workflow_run` job compensates them.
     class Engine
-      def initialize(definitions:, clock: -> { Time.now })
+      # How often a step is tried again, and how long to wait: delay(n) doubles on each attempt
+      RetryPolicy = Struct.new(:retries, :backoff) do
+        def delay(attempt)
+          backoff * (2**(attempt - 1))
+        end
+      end
+
+      def initialize(definitions:, clock: -> { Time.now }, settings: Workflow.settings)
         @definitions = definitions.to_h { |definition| [definition.name, definition] }
         @clock = clock
+        @settings = settings
       end
 
       # Creates the execution and runs it until it ends or parks.
@@ -100,16 +109,24 @@ module MKIt
 
       def step_failed(run, step, error)
         MKItLogger.error("workflow #{run.name}##{run.id} failed at step #{step&.name}: #{error.message}")
-        return schedule_retry(run, step, error) if step && run.attempts < step.retries.to_i
+        policy = step && retry_policy(run, step)
+        return schedule_retry(run, step, policy, error) if policy && run.attempts < policy.retries
 
         # the step that failed is not undone, the ones before it are
         run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1, error: error.message)
       end
 
-      def schedule_retry(run, step, error)
+      # the step's entry in the configuration, else what its definition declares, else the configured defaults
+      def retry_policy(run, step)
+        configured = @settings.dig('steps', run.name, step.name.to_s) || {}
+        RetryPolicy.new(configured['retries'] || step.retries || @settings.dig('defaults', 'retries'),
+                        configured['backoff'] || step.backoff || @settings.dig('defaults', 'backoff'))
+      end
+
+      def schedule_retry(run, step, policy, error)
         run.attempts += 1
-        delay = step.delay(run.attempts)
-        MKItLogger.warn("workflow #{run.name}##{run.id} retries #{step.name} in #{delay}s (#{run.attempts}/#{step.retries})")
+        delay = policy.delay(run.attempts)
+        MKItLogger.warn("workflow #{run.name}##{run.id} retries #{step.name} in #{delay}s (#{run.attempts}/#{policy.retries})")
         run.update!(status: WorkflowRun::RETRYING, wait_until: @clock.call + delay, error: error.message)
       end
 
