@@ -20,8 +20,17 @@ module MKIt
     # `wait_for(event, key, timeout:)` to park the workflow until that event is signalled. A step that raises
     # fails the workflow: the steps already done are compensated, newest first. Steps must be idempotent, a step
     # (or a compensation) may run again after a restart.
+    #
+    # A step may declare `retries:` (default 0) and `backoff:` (seconds, default 5, doubled on each attempt): when
+    # it raises it is run again later and the workflow is compensated only when the retries are used up.
     class Definition
-      Step = Struct.new(:name, :action, :compensation)
+      DEFAULT_BACKOFF = 5
+      Step = Struct.new(:name, :action, :compensation, :retries, :backoff) do
+        # seconds to wait before the retry number `attempt` (1, 2, ...)
+        def delay(attempt)
+          backoff * (2**(attempt - 1))
+        end
+      end
 
       class << self
         def workflow_name(name = nil)
@@ -33,8 +42,8 @@ module MKIt
           @steps ||= []
         end
 
-        def step(name, compensate: nil, &action)
-          steps << Step.new(name, action, compensate)
+        def step(name, compensate: nil, retries: 0, backoff: DEFAULT_BACKOFF, &action)
+          steps << Step.new(name, action, compensate, retries, backoff)
         end
       end
 

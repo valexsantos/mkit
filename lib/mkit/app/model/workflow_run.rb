@@ -5,11 +5,13 @@ require 'json'
 # One execution of a workflow definition. The record is the whole state, so an execution survives a restart:
 #  - RUNNING:      step_index is the next step to run
 #  - WAITING:      step_index is the step that parked, waiting_for / wait_until say for what and until when
+#  - RETRYING:     step_index is the step that failed and will run again at wait_until (attempts retries so far)
 #  - COMPENSATING: step_index is the next step to undo (going down, -1 when there is none left)
 #  - COMPLETED, COMPENSATED (rolled back) and FAILED (a compensation failed too) are final
 class WorkflowRun < ActiveRecord::Base
   RUNNING = 'RUNNING'
   WAITING = 'WAITING'
+  RETRYING = 'RETRYING'
   COMPENSATING = 'COMPENSATING'
   COMPLETED = 'COMPLETED'
   COMPENSATED = 'COMPENSATED'

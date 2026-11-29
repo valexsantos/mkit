@@ -42,6 +42,10 @@ with an optional compensation:
   step, so an execution survives a restart (`resume_all` queues the unfinished ones at startup);
 * a step that raises fails the workflow: the steps already done are compensated, newest first (`COMPENSATED`; a
   compensation that fails too ends it `FAILED`). Steps and compensations must be idempotent;
+* a step may declare `retries:` (default 0) and `backoff:` (seconds, default 5, doubled on each attempt):
+  when it raises, the workflow parks in `RETRYING` (`attempts` counts them, `wait_until` is the next try) instead of
+  being compensated; `Workflow::Timer` queues the due retries (`retry_due`) and the compensation only starts when
+  they are used up. Migration 014 adds `attempts`;
 * a step may return `wait_for(event, key, timeout:)`: the workflow parks (`WAITING`) without holding a thread until
   `Engine#signal(event, key)` (a `workflow_signal` job) resumes it with the next step. `Workflow::Timer` flags the
   ones that waited too long (`expire`) and a `workflow_run` job compensates them, the parked step included;

@@ -7,8 +7,11 @@ require 'mkit/app/model/workflow_run'
 require 'mkit/workflow/definition'
 require 'mkit/workflow/engine'
 require_relative '../../db/migrate/013_create_workflow_runs'
+require_relative '../../db/migrate/014_workflow_run_attempts'
 
 CreateWorkflowRuns.new.up
+WorkflowRunAttempts.new.up
+WorkflowRun.reset_column_information
 class MkitJob; end unless defined?(MkitJob)
 
 # steps record what they did; 'fail_at' makes a step raise, 'fail_undo' makes a compensation raise
