@@ -14,8 +14,10 @@ describe MKIt::Watchdog::Monitor do
   let(:http) { mock('http check') }
   let(:cmd) { mock('cmd check') }
   let(:pods) { [] }
+  let(:known_ids) { [1, 2] } # the pods that still exist, live or not
   let(:monitor) do
-    described_class.new(containers: containers, checks: { 'http' => http, 'cmd' => cmd }, pods: -> { pods })
+    described_class.new(containers: containers, checks: { 'http' => http, 'cmd' => cmd }, pods: -> { pods },
+                        known_ids: -> { known_ids })
   end
   let(:ok) { MKIt::Watchdog::Result.pass }
   let(:down) { MKIt::Watchdog::Result.fail('http /health answered 503') }
@@ -115,6 +117,19 @@ describe MKIt::Watchdog::Monitor do
       monitor.tick(t0 + 24)
       http.expects(:call).once.returns(ok)
       monitor.tick(t0 + 25)
+    end
+
+    it 'forgets the backoff of a pod that was destroyed' do
+      pods << pod([probe('liveness', failure_threshold: 1)])
+      http.stubs(:call).returns(down)
+      monitor.tick(t0)
+      pods.clear
+      known_ids.clear # the pod is gone, not just stopped
+      monitor.tick(t0 + 1)
+      known_ids << 1
+      pods << pod([probe('liveness', failure_threshold: 1)], started_at: t0 + 20)
+      http.expects(:call).once.returns(ok) # no backoff: it is probed as soon as it is due
+      monitor.tick(t0 + 20)
     end
 
     it 'forgets the backoff once the pod is healthy again' do
