@@ -79,7 +79,7 @@ class ServicesController < MKIt::Server
     if params[:file]
       tempfile = params[:file][:tempfile]
       yaml = YAML.safe_load(tempfile.read)
-      srv.update!(yaml.to_o)
+      srv.update!(yaml)
     end
     format_response(srv)
   end
@@ -97,7 +97,7 @@ class ServicesController < MKIt::Server
     if params[:file]
       tempfile = params[:file][:tempfile]
       yaml = YAML.safe_load(tempfile.read)
-      srv = Service.create(yaml.to_o)
+      srv = Service.create(yaml)
     end
     format_response(srv)
   end

@@ -37,7 +37,7 @@ module MKIt
       YAML::load(ERB.new(IO.read("#{db_config_dir}/database.yml")).result)
     end
 
-    def db_config_to_uri(env = MKIt::Config.mkit.database.env)
+    def db_config_to_uri(env = MKIt::Config.mkit.dig('database', 'env'))
       config = self.load_db_config[env]
 
       if config["username"] || config["password"]

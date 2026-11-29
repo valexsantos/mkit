@@ -5,7 +5,6 @@ require 'bundler'
 require 'json'
 require 'yaml'
 require 'optparse'
-require 'ostruct'
 require 'timeout'
 require 'net/http'
 require 'sinatra/base'
@@ -88,12 +87,12 @@ module MKIt
     MKIt::EasySSL.create_self_certificate(@config_dir)
     #
     # run config based tasks
-    FileUtils.mkdir_p(MKIt::Config.mkit.haproxy.config_dir)
+    FileUtils.mkdir_p(MKIt::Config.mkit.dig('haproxy', 'config_dir'))
     # ...haproxy defaults file
-    unless File.exist?("#{MKIt::Config.mkit.haproxy.config_dir}/0000_defaults.cfg")
+    unless File.exist?("#{MKIt::Config.mkit.dig('haproxy', 'config_dir')}/0000_defaults.cfg")
       FileUtils.cp(
         "#{MKIt::Utils.root}/lib/mkit/app/templates/haproxy/0000_defaults.cfg",
-        MKIt::Config.mkit.haproxy.config_dir
+        MKIt::Config.mkit.dig('haproxy', 'config_dir')
       )
     end
     #
@@ -104,7 +103,7 @@ module MKIt
     #  DatabaseTasks.db_dir = 'db'
     #
     DatabaseTasks.database_configuration = MKIt::Utils.load_db_config
-    DatabaseTasks.env = MKIt::Config.mkit.database.env
+    DatabaseTasks.env = MKIt::Config.mkit.dig('database', 'env')
     DatabaseTasks.migrations_paths = ["#{@root}/db/migrate"]
     DatabaseTasks.db_dir = 'db'
     DatabaseTasks.root = @root
