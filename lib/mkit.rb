@@ -20,6 +20,7 @@ require_relative 'mkit/pods/container_listener'
 require_relative 'mkit/watchdog/monitor'
 require_relative 'mkit/workflow/engine'
 require_relative 'mkit/workflow/timer'
+require_relative 'mkit/workflow/janitor'
 require_relative 'mkit/workflow/pod_workflows'
 require 'mkit/app/helpers/haproxy'
 require 'mkit/app/controllers/services_controller'
@@ -196,6 +197,11 @@ module MKIt
     System.register(:workflow_timer, memoize: true) do
       MKIt::Workflow::Timer.new(engine: System[:workflow_engine])
     end
+    # mkit.workflow.retention_days: how long the finished workflow runs are kept (default 7)
+    System.register(:workflow_janitor, memoize: true) do
+      days = MKIt::Config.mkit.dig('workflow', 'retention_days')
+      MKIt::Workflow::Janitor.new(retention: (days || 7) * 24 * 3600)
+    end
 
     # register workers
     WorkerManager.register_workers
@@ -204,6 +210,7 @@ module MKIt
     System[:container_listener].start
     System[:watchdog].start
     System[:workflow_timer].start
+    System[:workflow_janitor].start
     # the workflows that were running when the daemon stopped go on in the job thread
     System[:workflow_engine].resume_all
     System[:mkit_dns].run
