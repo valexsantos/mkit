@@ -11,6 +11,7 @@ ActiveRecord::Schema.define do
     t.string :name
     t.string :image
     t.string :pods_network
+    t.integer :version
   end
   create_table :pods, force: true do |t|
     t.string :name
@@ -19,6 +20,13 @@ ActiveRecord::Schema.define do
     t.string :image
     t.string :status
     t.integer :service_id
+    t.integer :version
+  end
+  create_table :dns_hosts, force: true do |t|
+    t.integer :pod_id
+    t.integer :service_id
+    t.string :name
+    t.string :ip
   end
 end
 
@@ -115,6 +123,56 @@ describe Service do
     it 'creates nothing for zero' do
       MkitJob.expects(:publish).never
       service.spawn_pods(0)
+    end
+  end
+
+  describe '#rollout_next' do
+    let(:service) { described_class.create!(name: 'web', version: 2) }
+
+    before do
+      service.stubs(:resource).returns(resource(2))
+      MkitJob.stubs(:publish)
+    end
+
+    def replace_jobs
+      jobs = []
+      MkitJob.stubs(:publish).with { |args| jobs << args if args[:topic] == :replace_pod_saga }
+      jobs
+    end
+
+    it 'replaces one old pod, creating the new one first' do
+      old = Pod.create!(name: 'a', service_id: service.id, version: 1)
+      Pod.create!(name: 'b', service_id: service.id, version: 1)
+      jobs = replace_jobs
+      service.rollout_next
+      assert_equal 1, jobs.size
+      assert_equal old.id, jobs.first[:data][:old_pod_id]
+      assert_equal 3, Pod.where(service_id: service.id).count
+      assert_equal 2, Pod.find_by(name: jobs.first[:data][:pod_name]).version
+    end
+
+    it 'treats a pod without version as old' do
+      Pod.create!(name: 'a', service_id: service.id)
+      Pod.create!(name: 'b', service_id: service.id, version: 2)
+      jobs = replace_jobs
+      service.rollout_next
+      assert_equal 1, jobs.size
+    end
+
+    it 'removes the old pods without replacing them when the current version is enough' do
+      Pod.create!(name: 'a', service_id: service.id, version: 2)
+      Pod.create!(name: 'b', service_id: service.id, version: 2)
+      Pod.create!(name: 'c', service_id: service.id, version: 1)
+      MkitJob.expects(:publish).with(has_entries(topic: :replace_pod_saga)).never
+      service.rollout_next
+      assert_equal %w[a b], Pod.where(service_id: service.id).pluck(:name).sort
+    end
+
+    it 'completes the replicas once nothing is old' do
+      Pod.create!(name: 'a', service_id: service.id, version: 2)
+      MkitJob.expects(:publish).with(has_entries(topic: :create_pod_saga)).once
+      service.rollout_next
+      assert_equal 2, Pod.where(service_id: service.id).count
     end
   end
 end

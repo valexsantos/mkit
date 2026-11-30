@@ -14,6 +14,8 @@ module MKIt
 end
 require 'mkit/workers/workflow_worker'
 
+class Service; end unless defined?(Service)
+
 describe MKIt::WorkflowWorker do
   let(:engine) { mock('engine') }
   let(:worker) { described_class.new(engine: engine) }
@@ -22,8 +24,8 @@ describe MKIt::WorkflowWorker do
     OpenStruct.new(topic: topic, data: data)
   end
 
-  it 'listens to workflow_run and workflow_signal' do
-    assert_equal %w[workflow_run workflow_signal], worker.topics
+  it 'listens to workflow_run, workflow_signal and rollout_next' do
+    assert_equal %w[workflow_run workflow_signal rollout_next], worker.topics
   end
 
   it 'advances the workflow of a workflow_run job' do
@@ -34,5 +36,12 @@ describe MKIt::WorkflowWorker do
   it 'signals the event of a workflow_signal job' do
     engine.expects(:signal).with('pod_ready', '5').returns(1)
     worker.do_the(job('workflow_signal', 'event' => 'pod_ready', 'key' => '5'))
+  end
+
+  it 'continues the rollout of the service of a rollout_next job' do
+    service = mock('service')
+    service.expects(:rollout_next)
+    Service.stubs(:find_by).with(id: 4).returns(service)
+    worker.do_the(OpenStruct.new(topic: 'rollout_next', service_id: 4, data: {}))
   end
 end
