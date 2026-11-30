@@ -1,0 +1,44 @@
+# frozen_string_literal: true
+
+module MKIt
+  # Whether the daemon loops (MKIt::Ticker) are still ticking. The loops are what keeps the daemon working by
+  # itself, so one that is stuck or dead has to be visible: GET /mkit/health answers with this report.
+  class Health
+    Line = Struct.new(:name, :healthy, :last_tick_at, :last_error)
+
+    # the components of the daemon that run in a Ticker (registered in MKIt::System)
+    LOOPS = %i[watchdog supervisor workflow_timer workflow_janitor].freeze
+
+    def self.of(system)
+      new(LOOPS.to_h { |name| [name.to_s, system[name].ticker] })
+    end
+
+    # loops: { 'watchdog' => ticker, ... }
+    def initialize(loops)
+      @loops = loops
+    end
+
+    def lines
+      @loops.map do |name, ticker|
+        Line.new(name, ticker.healthy?, ticker.last_tick_at, ticker.last_error)
+      end
+    end
+
+    def healthy?
+      lines.all?(&:healthy)
+    end
+
+    def to_s
+      width = @loops.keys.map(&:length).max.to_i
+      lines.map { |line| format_line(line, width) }.join("\n") << "\n"
+    end
+
+    private
+
+    def format_line(line, width)
+      tick = line.last_tick_at ? "last tick #{line.last_tick_at.utc.iso8601}" : 'never ticked'
+      error = line.last_error ? " (last error: #{line.last_error.message})" : ''
+      "#{line.name.ljust(width)}  #{line.healthy ? 'ok     ' : 'STUCK  '}  #{tick}#{error}"
+    end
+  end
+end

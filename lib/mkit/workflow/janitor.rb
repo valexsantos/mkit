@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/app/model/workflow_run'
+require 'mkit/ticker'
 
 module MKIt
   module Workflow
@@ -17,13 +18,16 @@ module MKIt
         @clock = clock
       end
 
+      def ticker
+        @ticker ||= Ticker.new(name: 'workflow janitor', interval: @interval) { purge }
+      end
+
       def start
-        @thread ||= Thread.new { loop_purge }
+        ticker.start
       end
 
       def stop
-        @thread&.kill
-        @thread = nil
+        ticker.stop
       end
 
       # returns how many runs were removed
@@ -31,19 +35,6 @@ module MKIt
         removed = WorkflowRun.where(status: PURGEABLE).where('updated_at < ?', @clock.call - @retention).delete_all
         MKItLogger.info("workflow janitor removed #{removed} finished run(s)") if removed.positive?
         removed
-      end
-
-      private
-
-      def loop_purge
-        loop do
-          begin
-            purge
-          rescue StandardError => e
-            MKItLogger.error("workflow janitor failed: #{e.message}")
-          end
-          sleep(@interval)
-        end
       end
     end
   end
