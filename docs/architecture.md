@@ -114,11 +114,12 @@ Container::Http::UnixClient  generic JSON/HTTP client over a unix socket
 ## Watchdog (probes)
 
 A service may define a `startup`, a `liveness` and a `readiness` probe (`probes` section, `Probe` model): `type: http` (host to pod
-`port` + `path`, 2xx/3xx passes) or `type: cmd` (`command` run inside the container, exit 0 passes), with `interval`,
+`port` + `path`, 2xx/3xx passes), `type: tcp` (host to pod `port` accepts a connection: databases, caches, anything that
+does not speak http) or `type: cmd` (`command` run inside the container, exit 0 passes), with `interval`,
 `timeout`, `failure_threshold`, `success_threshold` and `initial_delay`. Probes are optional.
 
 `MKIt::Watchdog::Monitor` (started in `MKIt.startup`) ticks every second over the `live` pods: it runs the probes
-that are due (`HttpCheck` / `CmdCheck`, in parallel), feeds each result to a `Tracker` (thresholds, per run of the
+that are due (`HttpCheck` / `TcpCheck` / `CmdCheck`, in parallel), feeds each result to a `Tracker` (thresholds, per run of the
 container) and, when a probe turns healthy / unhealthy, stores it with `Pod#apply_probe` and calls `Pod#sync`.
 
 * startup: for applications that take long (and variably) to start. Until it passes it is the only probe that runs
