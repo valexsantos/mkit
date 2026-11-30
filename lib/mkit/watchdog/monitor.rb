@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/container/registry'
+require 'mkit/ticker'
 require 'mkit/watchdog/result'
 require 'mkit/watchdog/tracker'
 require 'mkit/watchdog/http_check'
@@ -33,13 +34,17 @@ module MKIt
         @runs = {} # pod id => { started_at:, trackers: { kind => Tracker } }
       end
 
+      # the loop that runs #tick every settings.tick seconds (start / stop it, ask when it last ticked)
+      def ticker
+        @ticker ||= Ticker.new(name: 'watchdog', interval: @settings.dig('tick')) { tick }
+      end
+
       def start
-        @thread ||= Thread.new { loop_ticks }
+        ticker.start
       end
 
       def stop
-        @thread&.kill
-        @thread = nil
+        ticker.stop
       end
 
       def tick(now = Time.now)
@@ -53,17 +58,6 @@ module MKIt
 
       def live_pods
         Pod.where(live: true).includes(service: :probes)
-      end
-
-      def loop_ticks
-        loop do
-          begin
-            tick
-          rescue StandardError => e
-            MKItLogger.error("watchdog tick failed: #{e.message}")
-          end
-          sleep(@settings.dig('tick'))
-        end
       end
 
       def forget_gone(pods)

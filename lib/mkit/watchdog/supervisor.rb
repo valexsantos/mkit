@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/container/registry'
+require 'mkit/ticker'
 require 'mkit/watchdog/settings'
 require 'mkit/watchdog/backoff'
 
@@ -24,13 +25,17 @@ module MKIt
         @creating = creating
       end
 
+      # the loop that runs #tick every settings.tick seconds (start / stop it, ask when it last ticked)
+      def ticker
+        @ticker ||= Ticker.new(name: 'supervisor', interval: @settings.dig('tick')) { tick }
+      end
+
       def start
-        @thread ||= Thread.new { loop_ticks }
+        ticker.start
       end
 
       def stop
-        @thread&.kill
-        @thread = nil
+        ticker.stop
       end
 
       def tick(now = Time.now)
@@ -38,17 +43,6 @@ module MKIt
       end
 
       private
-
-      def loop_ticks
-        loop do
-          begin
-            tick
-          rescue StandardError => e
-            MKItLogger.error("supervisor tick failed: #{e.message}")
-          end
-          sleep(@settings.dig('tick'))
-        end
-      end
 
       # a failing pod must not stop the others from being supervised
       def supervise(pod, now)

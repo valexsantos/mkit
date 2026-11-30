@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'mkit/ticker'
+
 module MKIt
   module Workflow
     # Periodically flags the workflows that waited too long for an event (Engine#expire) and wakes the ones whose
@@ -10,27 +12,19 @@ module MKIt
         @interval = interval
       end
 
+      def ticker
+        @ticker ||= Ticker.new(name: 'workflow timer', interval: @interval) do
+          @engine.expire
+          @engine.retry_due
+        end
+      end
+
       def start
-        @thread ||= Thread.new { loop_expire }
+        ticker.start
       end
 
       def stop
-        @thread&.kill
-        @thread = nil
-      end
-
-      private
-
-      def loop_expire
-        loop do
-          begin
-            @engine.expire
-            @engine.retry_due
-          rescue StandardError => e
-            MKItLogger.error("workflow timer failed: #{e.message}")
-          end
-          sleep(@interval)
-        end
+        ticker.stop
       end
     end
   end
