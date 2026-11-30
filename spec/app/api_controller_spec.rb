@@ -1,0 +1,341 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'rack/test'
+require 'sinatra/base'
+require 'json'
+require 'yaml'
+require 'tempfile'
+require 'time'
+require 'support/logger'
+require 'mkit/config/config'
+require 'mkit/container/models'
+
+# the models need the whole application: stand-ins with the used interface are enough here
+class Service; end unless defined?(Service)
+class MkitJob; end unless defined?(MkitJob)
+MKIt::System = {} unless MKIt.const_defined?(:System)
+
+require 'mkit/app/controllers/api_controller'
+
+describe ApiController do
+  include Rack::Test::Methods
+
+  KEY = 'test-key'
+  Frontend = Struct.new(:mode, :port, :ssl) { def ssl? = ssl } unless defined?(Frontend)
+  ApiPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
+                      :creation_error) do
+    def ready? = ready
+    def live? = live
+  end
+  ApiVolume = Struct.new(:name, :ctype)
+  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume)
+  Lease = Struct.new(:ip) unless defined?(Lease)
+  Ingress = Struct.new(:frontends) unless defined?(Ingress)
+
+  def app
+    ApiController
+  end
+
+  def self.config_file
+    @config_file ||= Tempfile.new(['mkit', '.yml']).tap do |f|
+      f.write({ 'mkit' => { 'clients' => [{ 'id' => KEY }] } }.to_yaml)
+      f.flush
+    end
+  end
+
+  def pod(name = 'web-1')
+    ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil)
+  end
+
+  def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [])
+    ApiService.new(id, name, Lease.new('10.0.0.2'), Ingress.new([Frontend.new('http', 80, false)]), pods, 'RUNNING',
+                   image, volumes)
+  end
+
+  def authorized
+    header 'X-API-KEY', KEY
+  end
+
+  def body
+    JSON.parse(last_response.body)
+  end
+
+  before do
+    MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+    ApiController.set :usage_cache, MKIt::TtlCache.new(ttl: 60)
+    @services = [service]
+    Service.stubs(:all).returns(@services)
+    Service.stubs(:find_by_id).returns(nil)
+    Service.stubs(:find_by_name).returns(nil)
+  end
+
+  describe 'authentication' do
+    it 'answers 401 in JSON without the key' do
+      get '/api/v1/services'
+
+      assert_equal 401, last_response.status
+      assert_match(%r{application/json}, last_response.content_type)
+      assert_equal 401, body['error']['code']
+      assert_match(/Unauthorized/, body['error']['message'])
+    end
+
+    it 'answers 401 for a key that is not a client' do
+      header 'X-API-KEY', 'someone-else'
+      get '/api/v1/overview'
+
+      assert_equal 401, last_response.status
+    end
+
+    it 'keeps the text of the 401 for the paths that are not the api' do
+      get '/services'
+
+      assert_equal 401, last_response.status
+      refute_match(/"error"/, last_response.body)
+    end
+  end
+
+  describe 'services' do
+    it 'lists the services with their pods' do
+      authorized
+      get '/api/v1/services'
+
+      assert_equal 200, last_response.status
+      assert_equal ['web'], body.map { |s| s['name'] }
+      assert_equal [1, 1], body.first.values_at('pods_ready', 'pods_total')
+      assert_equal 'web-1', body.first['pods'].first['name']
+    end
+
+    it 'is an empty list without services' do
+      Service.stubs(:all).returns([])
+      authorized
+      get '/api/v1/services'
+
+      assert_equal [], body
+    end
+
+    it 'gets one by id' do
+      Service.stubs(:find_by_id).with('1').returns(@services.first)
+      authorized
+      get '/api/v1/services/1'
+
+      assert_equal 200, last_response.status
+      assert_equal 'web', body['name']
+    end
+
+    it 'gets one by name' do
+      Service.stubs(:find_by_name).with('web').returns(@services.first)
+      authorized
+      get '/api/v1/services/web'
+
+      assert_equal 1, body['id']
+    end
+
+    it 'answers 404 in JSON for a service that does not exist' do
+      authorized
+      get '/api/v1/services/nope'
+
+      assert_equal 404, last_response.status
+      assert_equal "Couldn't find Service 'nope'", body['error']['message']
+    end
+  end
+
+  describe 'what the container runtime lists' do
+    let(:api) { stub('api', containers: containers, images: images, volumes: volumes, system: system) }
+    let(:containers) { stub('containers') }
+    let(:images) { stub('images') }
+    let(:volumes) { stub('volumes') }
+    let(:system) { stub('system') }
+
+    before { MKIt::Container::Registry.stubs(:api).returns(api) }
+
+    it 'lists the containers with the pod that owns each one' do
+      containers.stubs(:list).returns([
+        MKIt::Container::ContainerSummary.new(id: 'a', name: 'web-1', image: 'nginx:1.25', state: 'running', status: 'Up',
+                                              created_at: Time.now),
+        MKIt::Container::ContainerSummary.new(id: 'b', name: 'other', image: 'redis', state: 'exited', status: 'Exited',
+                                              created_at: Time.now)
+      ])
+      authorized
+      get '/api/v1/containers'
+
+      assert_equal({ 'service_id' => 1, 'service_name' => 'web', 'pod' => 'web-1' }, body[0]['used_by'])
+      assert_nil body[1]['used_by']
+    end
+
+    it 'lists the images with the services that use them (nginx matches nginx:latest)' do
+      @services << service(id: 2, name: 'proxy', image: 'nginx')
+      images.stubs(:list).returns([
+        MKIt::Container::Image.new(id: 'i1', tags: ['nginx:1.25'], bytes: 10, shared_size: nil, containers: 1, created_at: Time.now),
+        MKIt::Container::Image.new(id: 'i2', tags: ['nginx:latest'], bytes: 10, shared_size: nil, containers: 1, created_at: Time.now)
+      ])
+      authorized
+      get '/api/v1/images'
+
+      assert_equal [[1], [2]], body.map { |i| i['used_by'].map { |o| o['service_id'] } }
+    end
+
+    it 'lists the volumes with the services that mount them' do
+      @services << service(id: 2, name: 'db', volumes: [ApiVolume.new('data', 'docker')])
+      volumes.stubs(:list).returns([
+        MKIt::Container::VolumeInfo.new(name: 'data', driver: 'local', mountpoint: '/v', bytes: 1, ref_count: 1, created_at: Time.now),
+        MKIt::Container::VolumeInfo.new(name: 'lost', driver: 'local', mountpoint: '/w', bytes: 0, ref_count: 0, created_at: Time.now)
+      ])
+      authorized
+      get '/api/v1/volumes'
+
+      assert_equal [[2], []], body.map { |v| v['used_by'].map { |o| o['service_id'] } }
+    end
+
+    %w[containers images volumes].each do |kind|
+      it "answers 503 in JSON when the runtime is down (#{kind})" do
+        send(kind).stubs(:list).raises(MKIt::Container::Error, 'cannot reach socket')
+        authorized
+        get "/api/v1/#{kind}"
+
+        assert_equal 503, last_response.status
+        assert_match(/not available: cannot reach socket/, body['error']['message'])
+      end
+    end
+
+    describe 'the overview' do
+      let(:info) do
+        MKIt::Container::SystemInfo.new(name: 'h', version: '29', api_version: '1.57', os: 'L', kernel: '5', driver: 'overlay2',
+                                        root_dir: '/d', cpus: 1, memory: 1, containers_total: 1, containers_running: 1, images: 1)
+      end
+
+      before do
+        cat = MKIt::Container::UsageCategory.new(total: 1, active: 1, bytes: 1, reclaimable: 0)
+        system.stubs(:usage).returns(MKIt::Container::DiskUsage.new(images: cat, containers: cat, volumes: cat, build_cache: cat))
+        MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 1, 'load' => nil, 'memory' => nil }))
+        MKIt::Health.stubs(:of).returns(stub(to_h: { 'healthy' => true, 'loops' => [] }))
+      end
+
+      it 'has mkit, the services, the pods, the host and the runtime' do
+        system.stubs(:info).returns(info)
+        authorized
+        get '/api/v1/overview'
+
+        assert_equal 200, last_response.status
+        assert_equal %w[docker host mkit pods services], body.keys.sort
+        assert_equal [1, true], [body['services']['total'], body['docker']['available']]
+        assert_equal({ 'RUNNING' => 1 }, body['pods']['by_phase'])
+      end
+
+      it 'still answers, with docker not available, when the runtime is down' do
+        system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
+        authorized
+        get '/api/v1/overview'
+
+        assert_equal 200, last_response.status
+        assert_equal false, body['docker']['available']
+        assert_equal 1, body['services']['total']
+      end
+    end
+  end
+
+  describe 'host and health' do
+    it 'has the host' do
+      MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 2, 'load' => [0.1, 0.2, 0.3], 'memory' => nil }))
+      authorized
+      get '/api/v1/host'
+
+      assert_equal 2, body['cpus']
+    end
+
+    it 'is 200 when the loops of the daemon tick' do
+      MKIt::Health.stubs(:of).returns(stub(healthy?: true, to_h: { 'healthy' => true, 'loops' => [] }))
+      authorized
+      get '/api/v1/health'
+
+      assert_equal 200, last_response.status
+      assert_equal true, body['healthy']
+    end
+
+    it 'is 503 when one is stuck, and says which' do
+      loops = [{ 'name' => 'supervisor', 'healthy' => false, 'last_tick_at' => nil, 'last_error' => 'boom' }]
+      MKIt::Health.stubs(:of).returns(stub(healthy?: false, to_h: { 'healthy' => false, 'loops' => loops }))
+      authorized
+      get '/api/v1/health'
+
+      assert_equal 503, last_response.status
+      assert_equal 'supervisor', body['loops'].first['name']
+    end
+  end
+
+  describe 'a path that is not an endpoint' do
+    it 'answers 404 in JSON' do
+      authorized
+      get '/api/v1/nope'
+
+      assert_equal 404, last_response.status
+      assert_match(/No such endpoint/, body['error']['message'])
+    end
+  end
+
+  describe 'operations on a service' do
+    before { Service.stubs(:find_by_id).with('1').returns(@services.first) }
+
+    it 'starts it: publishes the job and answers 202 with the service' do
+      MkitJob.expects(:publish).with(topic: :start_service, service_id: 1)
+      authorized
+      put '/api/v1/services/1/start'
+
+      assert_equal 202, last_response.status
+      assert_equal 'web', body['name']
+    end
+
+    it 'stops it' do
+      MkitJob.expects(:publish).with(topic: :stop_service, service_id: 1)
+      authorized
+      put '/api/v1/services/1/stop'
+
+      assert_equal 202, last_response.status
+    end
+
+    it 'restarts it: stops and then starts' do
+      order = sequence('jobs')
+      MkitJob.expects(:publish).with(topic: :stop_service, service_id: 1).in_sequence(order)
+      MkitJob.expects(:publish).with(topic: :start_service, service_id: 1).in_sequence(order)
+      authorized
+      put '/api/v1/services/1/restart'
+
+      assert_equal 202, last_response.status
+    end
+
+    it 'finds the service by name too' do
+      Service.stubs(:find_by_name).with('web').returns(@services.first)
+      MkitJob.expects(:publish).with(topic: :start_service, service_id: 1)
+      authorized
+      put '/api/v1/services/web/start'
+
+      assert_equal 202, last_response.status
+    end
+
+    %w[start stop restart].each do |operation|
+      it "answers 404 in JSON and publishes nothing for a service that does not exist (#{operation})" do
+        MkitJob.expects(:publish).never
+        authorized
+        put "/api/v1/services/nope/#{operation}"
+
+        assert_equal 404, last_response.status
+        assert_match(/Couldn't find Service 'nope'/, body['error']['message'])
+      end
+
+      it "needs the key (#{operation})" do
+        MkitJob.expects(:publish).never
+        put "/api/v1/services/1/#{operation}"
+
+        assert_equal 401, last_response.status
+      end
+    end
+
+    it 'does not start anything with a GET' do
+      MkitJob.expects(:publish).never
+      authorized
+      get '/api/v1/services/1/start'
+
+      assert_equal 404, last_response.status
+    end
+  end
+end

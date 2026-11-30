@@ -1,0 +1,54 @@
+# frozen_string_literal: true
+
+require 'json'
+require 'mkit/container/registry'
+require 'mkit/container/errors'
+
+module MKIt
+  # What the routes of ApiController share: the JSON answers and what they read the data from.
+  module ApiHelpers
+    PREFIX = '/api/v1'
+
+    # a body the api already formatted (an error handler must not wrap it again)
+    def json(data, status = 200)
+      request.env['mkit.api.rendered'] = true
+      status(status)
+      content_type :json
+      JSON.generate(data)
+    end
+
+    def api_request?
+      request.path_info.start_with?("#{PREFIX}/")
+    end
+
+    # { "error": { "code": 404, "message": "..." } }
+    def api_error(code, message)
+      json({ 'error' => { 'code' => code, 'message' => message.to_s } }, code)
+    end
+
+    def now
+      Time.now
+    end
+
+    def runtime
+      MKIt::Container::Registry.api
+    end
+
+    def services
+      Service.all.to_a
+    end
+
+    def find_service
+      srv = Service.find_by_id(params[:id]) || Service.find_by_name(params[:id])
+      halt 404, "Couldn't find Service '#{params[:id]}'" unless srv
+      srv
+    end
+
+    # the container runtime may be down: that is a 503 of the endpoint that needs it
+    def from_runtime
+      yield
+    rescue MKIt::Container::Error => e
+      halt 503, "container runtime not available: #{e.message}"
+    end
+  end
+end
