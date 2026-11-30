@@ -143,9 +143,18 @@ class Pod < ActiveRecord::Base
     desired_state == RUNNING
   end
 
-  # down, and the supervisor is bringing it back (after a crash)
+  # It ran before, should run, and is down: the supervisor is bringing it back (crash or failed liveness).
   def restarting?
-    wanted_running? && !live && crash_count.positive?
+    wanted_running? && !live && !started_at.nil?
+  end
+
+  # Where the pod is in its life, derived from what we know (the status column is only written by the runtime
+  # events): CREATING (never ran: image pull, container being created), RUNNING, RESTARTING, STOPPED.
+  def phase
+    return MKIt::Status::RUNNING if live
+    return MKIt::Status::CREATING if started_at.nil?
+
+    restarting? ? MKIt::Status::RESTARTING : MKIt::Status::STOPPED
   end
 
   # MKIt::Container::Info of the pod's container, nil when it does not exist
@@ -183,7 +192,7 @@ class Pod < ActiveRecord::Base
       'name' => self.name,
       'ip' => self.dns_host.nil? || self.dns_host.ip.nil? ? self.ip : self.dns_host.ip,
       'dns' => self.dns_host.nil? || self.dns_host.name.nil? ? self.ip : self.dns_host.name,
-      'status' => restarting? ? MKIt::Status::RESTARTING : self.status,
+      'status' => phase,
       'live' => self.live,
       'ready' => self.ready,
       'restarts' => self.restart_count,

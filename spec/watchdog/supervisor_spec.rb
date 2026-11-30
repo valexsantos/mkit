@@ -23,7 +23,10 @@ describe MKIt::Watchdog::Supervisor do
   let(:t0) { Time.utc(2026, 11, 30, 10, 0, 0) }
   let(:containers) { mock('containers') }
   let(:settings) { MKIt::Watchdog.settings({ 'backoff_base' => 5, 'backoff_max' => 20, 'stable_after' => 60 }) }
-  let(:supervisor) { described_class.new(containers: containers, settings: settings) }
+  let(:creating) { false }
+  let(:supervisor) do
+    described_class.new(containers: containers, settings: settings, creating: ->(_pod) { creating })
+  end
 
   def info(running)
     MKIt::Container::Info.new(id: 'abc', name: 'web', running: running)
@@ -78,6 +81,18 @@ describe MKIt::Watchdog::Supervisor do
       containers.stubs(:find).returns(nil)
       MkitJob.expects(:publish).with(topic: :create_pod_saga, data: { pod_name: 'web' })
       supervisor.tick(t0)
+    end
+  end
+
+  describe 'a pod whose container is still being created' do
+    let(:creating) { true }
+
+    it 'does not start (nor count) another creation' do
+      record = pod
+      containers.stubs(:find).returns(nil)
+      MkitJob.expects(:publish).never
+      supervisor.tick(t0)
+      assert_equal 0, record.reload.crash_count
     end
   end
 

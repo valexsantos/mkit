@@ -146,16 +146,38 @@ describe Pod do
     end
   end
 
+  describe '#phase' do
+    it 'is CREATING until the pod ran for the first time' do
+      pod.desired_state = 'running'
+      assert_equal 'CREATING', pod.phase
+    end
+
+    it 'is RUNNING while live' do
+      pod.assign_attributes(live: true, started_at: Time.now)
+      assert_equal 'RUNNING', pod.phase
+    end
+
+    it 'is RESTARTING when it ran, should run and is down' do
+      pod.assign_attributes(desired_state: 'running', started_at: Time.now)
+      assert_equal 'RESTARTING', pod.phase
+    end
+
+    it 'is STOPPED when it ran and was stopped on purpose' do
+      pod.assign_attributes(desired_state: 'stopped', started_at: Time.now)
+      assert_equal 'STOPPED', pod.phase
+    end
+  end
+
   describe '#to_h' do
-    it 'shows a pod the supervisor is bringing back as RESTARTING, with the next attempt' do
-      pod.assign_attributes(status: 'RUNNING', desired_state: 'running', crash_count: 2,
+    it 'shows the phase, and the next attempt while restarting' do
+      pod.assign_attributes(desired_state: 'running', started_at: Time.now, crash_count: 2,
                             next_restart_at: Time.utc(2026, 11, 30, 10, 0, 5))
       assert_equal 'RESTARTING', pod.to_h['status']
       assert_equal '2026-11-30T10:00:05Z', pod.to_h['next_restart_at']
     end
 
-    it 'shows the status of a pod that is up or was stopped on purpose' do
-      pod.assign_attributes(status: 'STOPPED', desired_state: 'stopped', crash_count: 2)
+    it 'has no next attempt when it is not restarting' do
+      pod.assign_attributes(desired_state: 'stopped', started_at: Time.now, crash_count: 2)
       assert_equal 'STOPPED', pod.to_h['status']
       assert_nil pod.to_h['next_restart_at']
     end

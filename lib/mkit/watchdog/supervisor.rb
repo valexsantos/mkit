@@ -15,11 +15,13 @@ module MKIt
     class Supervisor
       # settings: see Watchdog::DEFAULTS (tick, backoff_base, backoff_max, stable_after)
       def initialize(containers: Container::Registry.api.containers, settings: Watchdog.settings,
-                     pods: -> { Pod.where(desired_state: Pod::RUNNING) })
+                     pods: -> { Pod.where(desired_state: Pod::RUNNING) },
+                     creating: ->(pod) { WorkflowRun.creating_pod?(pod.name) })
         @containers = containers
         @settings = settings
         @backoff = Backoff.from(settings)
         @pods = pods
+        @creating = creating
       end
 
       def start
@@ -68,6 +70,7 @@ module MKIt
 
       def revive(pod, now)
         return if pod.next_restart_at && now < pod.next_restart_at
+        return if @creating.call(pod) # its container is being created (e.g. pulling the image): do not start another
 
         crashes = pod.crash_count + 1
         # recorded first: a start that fails must back off too
