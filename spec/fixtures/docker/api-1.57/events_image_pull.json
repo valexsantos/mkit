@@ -1,0 +1,15 @@
+[
+  {
+    "Type": "image",
+    "Action": "pull",
+    "Actor": {
+      "ID": "busybox:1.36",
+      "Attributes": {
+        "name": "busybox"
+      }
+    },
+    "scope": "local",
+    "time": 1767225600,
+    "timeNano": 1767225600000000000
+  }
+]

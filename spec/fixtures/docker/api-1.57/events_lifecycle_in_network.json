@@ -1,0 +1,119 @@
+[
+  {
+    "Type": "container",
+    "Action": "create",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000001",
+      "Attributes": {
+        "image": "alpine:3.20",
+        "name": "web-1"
+      }
+    },
+    "scope": "local",
+    "time": 1767225600,
+    "timeNano": 1767225600000000000
+  },
+  {
+    "Type": "network",
+    "Action": "connect",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000004",
+      "Attributes": {
+        "container": "0000000000000000000000000000000000000000000000000000000000000001",
+        "name": "mkit-net",
+        "type": "bridge"
+      }
+    },
+    "scope": "local",
+    "time": 1767225601,
+    "timeNano": 1767225601000000000
+  },
+  {
+    "Type": "container",
+    "Action": "start",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000001",
+      "Attributes": {
+        "image": "alpine:3.20",
+        "name": "web-1"
+      }
+    },
+    "scope": "local",
+    "time": 1767225602,
+    "timeNano": 1767225602000000000
+  },
+  {
+    "Type": "container",
+    "Action": "kill",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000001",
+      "Attributes": {
+        "image": "alpine:3.20",
+        "name": "web-1",
+        "signal": "15"
+      }
+    },
+    "scope": "local",
+    "time": 1767225603,
+    "timeNano": 1767225603000000000
+  },
+  {
+    "Type": "network",
+    "Action": "disconnect",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000004",
+      "Attributes": {
+        "container": "0000000000000000000000000000000000000000000000000000000000000001",
+        "name": "mkit-net",
+        "type": "bridge"
+      }
+    },
+    "scope": "local",
+    "time": 1767225604,
+    "timeNano": 1767225604000000000
+  },
+  {
+    "Type": "container",
+    "Action": "stop",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000001",
+      "Attributes": {
+        "image": "alpine:3.20",
+        "name": "web-1"
+      }
+    },
+    "scope": "local",
+    "time": 1767225605,
+    "timeNano": 1767225605000000000
+  },
+  {
+    "Type": "container",
+    "Action": "die",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000001",
+      "Attributes": {
+        "execDuration": "1",
+        "exitCode": "3",
+        "image": "alpine:3.20",
+        "name": "web-1"
+      }
+    },
+    "scope": "local",
+    "time": 1767225606,
+    "timeNano": 1767225606000000000
+  },
+  {
+    "Type": "container",
+    "Action": "destroy",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000001",
+      "Attributes": {
+        "image": "alpine:3.20",
+        "name": "web-1"
+      }
+    },
+    "scope": "local",
+    "time": 1767225607,
+    "timeNano": 1767225607000000000
+  }
+]
