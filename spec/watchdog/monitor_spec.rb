@@ -119,6 +119,21 @@ describe MKIt::Watchdog::Monitor do
       monitor.tick(t0 + 25)
     end
 
+    it 'takes the backoff from the settings (mkit.watchdog)' do
+      settings = MKIt::Watchdog.settings({ 'backoff_base' => 1, 'backoff_max' => 2 })
+      monitor = described_class.new(containers: containers, checks: { 'http' => http, 'cmd' => cmd },
+                                    pods: -> { pods }, known_ids: -> { known_ids }, settings: settings)
+      pods << pod([probe('liveness', failure_threshold: 1)])
+      http.stubs(:call).returns(down)
+      monitor.tick(t0)
+      pods.clear
+      pods << pod([probe('liveness', failure_threshold: 1)], started_at: t0 + 20)
+      http.expects(:call).never
+      monitor.tick(t0 + 20)
+      http.expects(:call).once.returns(ok)
+      monitor.tick(t0 + 21)
+    end
+
     it 'forgets the backoff of a pod that was destroyed' do
       pods << pod([probe('liveness', failure_threshold: 1)])
       http.stubs(:call).returns(down)

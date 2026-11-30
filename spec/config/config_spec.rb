@@ -19,4 +19,14 @@ describe MKIt::Config do
   it 'keeps the path of the loaded file' do
     assert_equal file, described_class.config_file
   end
+
+  describe '.section' do
+    it 'answers a section of the mkit configuration' do
+      assert_equal({ 'config_dir' => '/etc/haproxy' }, described_class.section('haproxy'))
+    end
+
+    it 'answers an empty hash for a section the file does not have' do
+      assert_equal({}, described_class.section('watchdog'))
+    end
+  end
 end

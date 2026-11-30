@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'mkit/watchdog/settings'
+
 # An optional health check of a service, run against each of its pods by the watchdog.
 #  - liveness:  the container is working; when it keeps failing the container is restarted
 #  - readiness: the container can take traffic; while it fails the pod stays out of the proxy
@@ -12,23 +14,25 @@ class Probe < ActiveRecord::Base
   belongs_to :service
 
   # { 'liveness' => {...}, 'readiness' => {...} } (the `probes` section of a service), nil without it
-  def self.build_all(yaml)
+  # `defaults` are the settings the probe does not give (mkit.watchdog.probes), kept in the probe when it is built
+  def self.build_all(yaml, defaults = MKIt::Watchdog.settings.dig('probes'))
     return [] if yaml.nil?
 
     yaml.map do |kind, config|
       raise_bad_configuration "probe #{kind} is unknown, use #{KINDS.join(' or ')}" unless KINDS.include?(kind.to_s)
 
-      build(kind.to_s, config)
+      build(kind.to_s, config, defaults)
     end
   end
 
-  def self.build(kind, yaml)
+  def self.build(kind, yaml, defaults = MKIt::Watchdog.settings.dig('probes'))
     validate(kind, yaml)
+    validate_settings(kind, defaults, 'watchdog.probes default ')
     probe = new(kind: kind, probe_type: yaml['type'])
     probe.path = yaml['path'] || '/' if probe.http?
     probe.port = yaml['port'] if probe.http?
     probe.command = yaml['command'] if probe.cmd?
-    SETTINGS.each_key { |name| probe[name] = yaml[name] unless yaml[name].nil? }
+    SETTINGS.each_key { |name| probe[name] = yaml[name].nil? ? defaults[name] : yaml[name] }
     probe
   end
 
@@ -55,12 +59,12 @@ class Probe < ActiveRecord::Base
     raise_bad_configuration "probe #{kind} path must start with /" unless yaml['path'].nil? || yaml['path'].to_s.start_with?('/')
   end
 
-  def self.validate_settings(kind, yaml)
+  def self.validate_settings(kind, yaml, prefix = '')
     SETTINGS.each do |name, minimum|
       value = yaml[name]
       next if value.nil?
 
-      raise_bad_configuration "probe #{kind} #{name} must be an integer >= #{minimum}" unless value.is_a?(Integer) && value >= minimum
+      raise_bad_configuration "probe #{kind} #{prefix}#{name} must be an integer >= #{minimum}" unless value.is_a?(Integer) && value >= minimum
     end
   end
 

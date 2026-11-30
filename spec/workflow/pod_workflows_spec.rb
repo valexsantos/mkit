@@ -90,6 +90,15 @@ describe 'pod workflows' do
       assert_equal 9, result.key
     end
 
+    it 'waits as long as mkit.workflow.ready_timeout says' do
+      flow = described_class.new(containers: containers, settings: MKIt::Workflow.settings({ 'ready_timeout' => 45 }))
+      assert_equal 45, flow.run_step(flow.steps.find { |s| s.name == :wait_ready }, context).timeout
+    end
+
+    it 'waits 300 seconds when nothing is configured' do
+      assert_equal 300, flow.run_step(step(:wait_ready), context).timeout
+    end
+
     it 'does not wait when the new pod is already ready' do
       Pod.stubs(:find_by_name).with('new').returns(stub(id: 9, ready?: true))
       assert_nil flow.run_step(step(:wait_ready), context)

@@ -5,6 +5,7 @@ require 'mkit/watchdog/result'
 require 'mkit/watchdog/tracker'
 require 'mkit/watchdog/http_check'
 require 'mkit/watchdog/cmd_check'
+require 'mkit/watchdog/settings'
 
 module MKIt
   module Watchdog
@@ -17,13 +18,11 @@ module MKIt
     #
     # The trackers live in memory: they begin again with every run of the container, and after a daemon restart.
     class Monitor
-      TICK = 1
-      BACKOFF_BASE = 5
-      BACKOFF_MAX = 300
-
+      # settings: see Watchdog::DEFAULTS (tick, backoff_base, backoff_max)
       def initialize(containers: Container::Registry.api.containers, checks: nil, pods: -> { live_pods },
-                     known_ids: -> { Pod.pluck(:id) })
+                     known_ids: -> { Pod.pluck(:id) }, settings: Watchdog.settings)
         @containers = containers
+        @settings = settings
         @checks = checks || { 'http' => HttpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
         @pods = pods
         @known_ids = known_ids
@@ -61,7 +60,7 @@ module MKIt
           rescue StandardError => e
             MKItLogger.error("watchdog tick failed: #{e.message}")
           end
-          sleep(TICK)
+          sleep(@settings.dig('tick'))
         end
       end
 
@@ -104,7 +103,7 @@ module MKIt
       end
 
       def backoff(restarts)
-        restarts.zero? ? 0 : [BACKOFF_BASE * (2**(restarts - 1)), BACKOFF_MAX].min
+        restarts.zero? ? 0 : [@settings.dig('backoff_base') * (2**(restarts - 1)), @settings.dig('backoff_max')].min
       end
 
       def run(due)

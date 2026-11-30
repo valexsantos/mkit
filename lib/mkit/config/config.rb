@@ -19,5 +19,10 @@ module MKIt
     def mkit
       @config['mkit']
     end
+
+    # one section of `mkit` ({} when there is none, or no file was loaded)
+    def section(name)
+      (@config && mkit&.dig(name)) || {}
+    end
   end
 end

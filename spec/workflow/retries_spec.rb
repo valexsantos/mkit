@@ -35,8 +35,9 @@ class RetryFlow < MKIt::Workflow::Definition
     raise "attempt #{@tries} failed" if @tries <= ctx['fail_times'].to_i
   end
 
-  step :last do |_ctx|
+  step :last do |ctx|
     @calls << :last
+    raise 'last failed' if ctx['fail_last']
   end
 
   def undo_first(_ctx)
@@ -48,7 +49,9 @@ describe 'workflow step retries' do
   let(:t0) { Time.utc(2026, 11, 29, 10, 0, 0) }
   let(:clock) { [t0] }
   let(:flow) { RetryFlow.new }
-  let(:engine) { MKIt::Workflow::Engine.new(definitions: [flow], clock: -> { clock[0] }) }
+  let(:section) { {} }
+  let(:settings) { MKIt::Workflow.settings(section) }
+  let(:engine) { MKIt::Workflow::Engine.new(definitions: [flow], clock: -> { clock[0] }, settings: settings) }
 
   before do
     WorkflowRun.delete_all
@@ -114,5 +117,47 @@ describe 'workflow step retries' do
     engine.start('retry', { 'fail_times' => 1 })
     MkitJob.expects(:publish).never
     engine.resume_all
+  end
+
+  describe 'the configuration (mkit.workflow)' do
+    describe 'a step that declares nothing' do
+      it 'is not retried by default: it compensates at once' do
+        run = engine.start('retry', { 'fail_last' => true })
+        assert_equal WorkflowRun::COMPENSATED, run.reload.status
+      end
+
+      describe 'with defaults' do
+        let(:section) { { 'defaults' => { 'retries' => 1, 'backoff' => 3 } } }
+
+        it 'takes the default retries and backoff' do
+          run = engine.start('retry', { 'fail_last' => true }).reload
+          assert_equal WorkflowRun::RETRYING, run.status
+          assert_equal t0 + 3, run.wait_until
+        end
+
+        it 'keeps what the step declares over the defaults' do
+          run = engine.start('retry', { 'fail_times' => 1 }).reload
+          assert_equal t0 + 10, run.wait_until
+        end
+      end
+    end
+
+    describe 'an entry of the step' do
+      let(:section) do
+        { 'defaults' => { 'retries' => 1 },
+          'steps' => { 'retry' => { 'flaky' => { 'retries' => 0 }, 'last' => { 'retries' => 1, 'backoff' => 7 } } } }
+      end
+
+      it 'wins over what the step declares' do
+        run = engine.start('retry', { 'fail_times' => 1 })
+        assert_equal WorkflowRun::COMPENSATED, run.reload.status
+      end
+
+      it 'wins over the defaults, key by key' do
+        run = engine.start('retry', { 'fail_last' => true }).reload
+        assert_equal WorkflowRun::RETRYING, run.status
+        assert_equal t0 + 7, run.wait_until
+      end
+    end
   end
 end

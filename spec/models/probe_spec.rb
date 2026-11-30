@@ -83,4 +83,30 @@ describe Probe do
       refute h.key?('port')
     end
   end
+
+  describe 'the global defaults (mkit.watchdog.probes)' do
+    let(:defaults) { { 'interval' => 30, 'timeout' => 4, 'failure_threshold' => 5, 'success_threshold' => 2, 'initial_delay' => 7 } }
+
+    it 'fills what the service probe does not say' do
+      probe = described_class.build('liveness', http(timeout: 1), defaults)
+      assert_equal [30, 1, 5, 2, 7], %w[interval timeout failure_threshold success_threshold initial_delay].map { |n| probe[n] }
+    end
+
+    it 'uses the watchdog defaults of the code when none are given' do
+      probe = described_class.build('liveness', http)
+      assert_equal [10, 2, 3, 1, 0], %w[interval timeout failure_threshold success_threshold initial_delay].map { |n| probe[n] }
+    end
+
+    it 'applies them to every probe of the service' do
+      probes = described_class.build_all({ 'liveness' => http, 'readiness' => http }, defaults)
+      assert_equal [30, 30], probes.map(&:interval)
+    end
+
+    it 'rejects a default that is not valid, saying where it comes from' do
+      err = assert_raises(MKIt::InvalidConfigurationException) do
+        described_class.build('liveness', http, defaults.merge('interval' => 0))
+      end
+      assert_match(/watchdog.probes default interval/, err.message)
+    end
+  end
 end
