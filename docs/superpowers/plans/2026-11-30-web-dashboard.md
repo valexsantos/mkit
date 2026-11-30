@@ -40,7 +40,7 @@
 **Interfaces:**
 - Produces (value objects, `Struct` with `keyword_init`, in `MKIt::Container`):
   `ContainerSummary(id, name, image, state, status, created_at)`, `Image(id, tags, size, shared_size, containers, created_at)`, `VolumeInfo(name, driver, mountpoint, size, ref_count, created_at)`, `SystemInfo(name, version, api_version, os, kernel, driver, root_dir, cpus, memory, containers_total, containers_running, images)`, `DiskUsage(images, containers, volumes, build_cache)` where each is `UsageCategory(count, active, size, reclaimable)`.
-- Produces (contract): `Containers#list -> [ContainerSummary]` (all, running or not), `Volumes#list -> [VolumeInfo]` (size / ref_count nil when the runtime does not say), `Images#list -> [Image]`, `Images#find(id) -> Image|nil`, `System#info -> SystemInfo`, `System#usage -> DiskUsage`. `Container::Api` exposes `images` and `system`.
+- Produces (contract): `Containers#list -> [ContainerSummary]` (all, running or not), `Volumes#list -> [VolumeInfo]` (size / ref_count nil when the runtime does not say), `Images#list -> [Image]`, `System#info -> SystemInfo`, `System#usage -> DiskUsage`. `Container::Api` exposes `images` and `system`.
 - Consumes: the Docker endpoints `GET /containers/json?all=1`, `GET /volumes` and `GET /system/df?type=volume`, `GET /images/json`, `GET /info`, `GET /system/df`.
 
 - [ ] **Step 1:** extend `scripts`: add the scenario `listings` to `integration/capture_fixtures.rb` (one container, one volume, the images present) recording `containers_list`, `images_list`, `volumes_list`, `info` and `system_df` as `spec/fixtures/docker/api-<v>/*.json` (normalize hostname `Name`, `ID`, `SystemTime`, timestamps already handled). Run `make capture-fixtures` on the VM, copy the files back.

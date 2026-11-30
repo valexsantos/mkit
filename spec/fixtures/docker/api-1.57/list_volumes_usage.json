@@ -1,0 +1,36 @@
+{
+  "Volumes": [
+    {
+      "CreatedAt": "2026-01-01T00:00:00.000000000Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/data-1/_data",
+      "Name": "data-1",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 1,
+        "Size": 0
+      }
+    }
+  ],
+  "VolumeUsage": {
+    "ActiveCount": 1,
+    "Items": [
+      {
+        "CreatedAt": "2026-01-01T00:00:00.000000000Z",
+        "Driver": "local",
+        "Labels": null,
+        "Mountpoint": "/var/lib/docker/volumes/data-1/_data",
+        "Name": "data-1",
+        "Options": null,
+        "Scope": "local",
+        "UsageData": {
+          "RefCount": 1,
+          "Size": 0
+        }
+      }
+    ],
+    "TotalCount": 1
+  }
+}

@@ -5,17 +5,21 @@ require 'mkit/container/docker/api'
 
 # Every runtime implementation must provide the whole contract.
 CONTRACTS = {
-  MKIt::Container::Containers => %i[run start stop remove find exec logs log_path follow_logs attach_exec],
+  MKIt::Container::Containers => %i[run start stop remove find list exec logs log_path follow_logs attach_exec],
   MKIt::Container::Networks => %i[create find attach detach remove exists?],
-  MKIt::Container::Volumes => %i[create find remove],
-  MKIt::Container::Events => %i[each]
+  MKIt::Container::Volumes => %i[create find list remove],
+  MKIt::Container::Events => %i[each],
+  MKIt::Container::Images => %i[list],
+  MKIt::Container::System => %i[info usage]
 }.freeze
 
 IMPLEMENTATIONS = {
   MKIt::Container::Containers => MKIt::Container::Docker::Containers,
   MKIt::Container::Networks => MKIt::Container::Docker::Networks,
   MKIt::Container::Volumes => MKIt::Container::Docker::Volumes,
-  MKIt::Container::Events => MKIt::Container::Docker::Events
+  MKIt::Container::Events => MKIt::Container::Docker::Events,
+  MKIt::Container::Images => MKIt::Container::Docker::Images,
+  MKIt::Container::System => MKIt::Container::Docker::System
 }.freeze
 
 describe 'container contracts' do

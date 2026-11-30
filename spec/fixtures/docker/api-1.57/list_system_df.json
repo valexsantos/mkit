@@ -1,0 +1,209 @@
+{
+  "LayersSize": 12191537,
+  "Images": [
+    {
+      "Containers": 1,
+      "Created": 1776383606,
+      "Id": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+      "Labels": {},
+      "ParentId": "",
+      "Descriptor": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "size": 9226
+      },
+      "RepoDigests": [
+        "alpine@sha256:0000000000000000000000000000000000000000000000000000000000000002"
+      ],
+      "RepoTags": [
+        "alpine:3.20"
+      ],
+      "SharedSize": 0,
+      "Size": 12182311
+    }
+  ],
+  "Containers": [
+    {
+      "Id": "0000000000000000000000000000000000000000000000000000000000000010",
+      "Names": [
+        "/web-0"
+      ],
+      "Image": "alpine:3.20",
+      "ImageID": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+      "Command": "sh -c 'trap \"exit 3\" TERM; while true; do sleep 1; done'",
+      "Created": 1796059927,
+      "Ports": [],
+      "SizeRw": 8192,
+      "SizeRootFs": 8499200,
+      "Labels": {},
+      "State": "running",
+      "Status": "Up Less than a second",
+      "HostConfig": {
+        "NetworkMode": "bridge"
+      },
+      "Health": {
+        "Status": "none",
+        "FailingStreak": 0
+      },
+      "NetworkSettings": {
+        "Networks": {
+          "bridge": {
+            "IPAMConfig": null,
+            "Links": null,
+            "Aliases": null,
+            "DriverOpts": null,
+            "GwPriority": 0,
+            "NetworkID": "0000000000000000000000000000000000000000000000000000000000000008",
+            "EndpointID": "0000000000000000000000000000000000000000000000000000000000000011",
+            "Gateway": "172.17.0.1",
+            "IPAddress": "172.17.0.2",
+            "MacAddress": "02:42:ac:11:00:02",
+            "IPPrefixLen": 16,
+            "IPv6Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "DNSNames": null
+          }
+        }
+      },
+      "Mounts": [
+        {
+          "Type": "volume",
+          "Name": "data-1",
+          "Source": "/var/lib/docker/volumes/data-1/_data",
+          "Destination": "/data",
+          "Driver": "local",
+          "Mode": "z",
+          "RW": true,
+          "Propagation": ""
+        }
+      ]
+    }
+  ],
+  "Volumes": [
+    {
+      "CreatedAt": "2026-01-01T00:00:00.000000000Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/data-1/_data",
+      "Name": "data-1",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 1,
+        "Size": 0
+      }
+    }
+  ],
+  "BuildCache": [],
+  "ImageUsage": {
+    "ActiveCount": 1,
+    "Items": [
+      {
+        "Containers": 1,
+        "Created": 1776383606,
+        "Id": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "Labels": {},
+        "ParentId": "",
+        "Descriptor": {
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "size": 9226
+        },
+        "RepoDigests": [
+          "alpine@sha256:0000000000000000000000000000000000000000000000000000000000000002"
+        ],
+        "RepoTags": [
+          "alpine:3.20"
+        ],
+        "SharedSize": 0,
+        "Size": 12182311
+      }
+    ],
+    "TotalCount": 1,
+    "TotalSize": 12191537
+  },
+  "ContainerUsage": {
+    "ActiveCount": 1,
+    "Items": [
+      {
+        "Id": "0000000000000000000000000000000000000000000000000000000000000010",
+        "Names": [
+          "/web-0"
+        ],
+        "Image": "alpine:3.20",
+        "ImageID": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "Command": "sh -c 'trap \"exit 3\" TERM; while true; do sleep 1; done'",
+        "Created": 1796059927,
+        "Ports": [],
+        "SizeRw": 8192,
+        "SizeRootFs": 8499200,
+        "Labels": {},
+        "State": "running",
+        "Status": "Up Less than a second",
+        "HostConfig": {
+          "NetworkMode": "bridge"
+        },
+        "Health": {
+          "Status": "none",
+          "FailingStreak": 0
+        },
+        "NetworkSettings": {
+          "Networks": {
+            "bridge": {
+              "IPAMConfig": null,
+              "Links": null,
+              "Aliases": null,
+              "DriverOpts": null,
+              "GwPriority": 0,
+              "NetworkID": "0000000000000000000000000000000000000000000000000000000000000008",
+              "EndpointID": "0000000000000000000000000000000000000000000000000000000000000011",
+              "Gateway": "172.17.0.1",
+              "IPAddress": "172.17.0.2",
+              "MacAddress": "02:42:ac:11:00:02",
+              "IPPrefixLen": 16,
+              "IPv6Gateway": "",
+              "GlobalIPv6Address": "",
+              "GlobalIPv6PrefixLen": 0,
+              "DNSNames": null
+            }
+          }
+        },
+        "Mounts": [
+          {
+            "Type": "volume",
+            "Name": "data-1",
+            "Source": "/var/lib/docker/volumes/data-1/_data",
+            "Destination": "/data",
+            "Driver": "local",
+            "Mode": "z",
+            "RW": true,
+            "Propagation": ""
+          }
+        ]
+      }
+    ],
+    "TotalCount": 1,
+    "TotalSize": 8192
+  },
+  "VolumeUsage": {
+    "ActiveCount": 1,
+    "Items": [
+      {
+        "CreatedAt": "2026-01-01T00:00:00.000000000Z",
+        "Driver": "local",
+        "Labels": null,
+        "Mountpoint": "/var/lib/docker/volumes/data-1/_data",
+        "Name": "data-1",
+        "Options": null,
+        "Scope": "local",
+        "UsageData": {
+          "RefCount": 1,
+          "Size": 0
+        }
+      }
+    ],
+    "TotalCount": 1
+  },
+  "BuildCacheUsage": {}
+}

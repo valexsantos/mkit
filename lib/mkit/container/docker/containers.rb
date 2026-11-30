@@ -45,6 +45,11 @@ module MKIt
           inspect.nil? ? nil : Mapper.info(inspect)
         end
 
+        # every container, running or not
+        def list
+          Array(@client.get('/containers/json', all: 1)).map { |payload| Mapper.container_summary(payload) }
+        end
+
         def exec(id, cmd)
           exec_id = create_exec(id, exec_config(Shellwords.split(cmd)))
           output = @client.post_raw("/exec/#{exec_id}/start", { 'Detach' => false, 'Tty' => true })
