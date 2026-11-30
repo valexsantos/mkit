@@ -248,13 +248,17 @@ Example:
 
 ```
 $ mkit ps
-+----+-------+---------------+-------------------+--------------+---------+
-| id | name  |     addr      |       ports       |     pods     | status  |
-+----+-------+---------------+-------------------+--------------+---------+
-| 1  | mongo | 10.210.198.10 | tcp/27017         | 106e2b59cb11 | RUNNING |
-| 2  | nexus | 10.210.198.11 | http/80,https/443 | 68e239e5102a | RUNNING |
-+----+-------+---------------+-------------------+--------------+---------+
+ID  NAME   ADDR           PORTS              STATUS   PODS
+1   mongo  10.210.198.10  tcp/27017          RUNNING  1/1
+      106e2b59cb11  RUNNING  ready  172.17.0.4  restarts=0  age=1h  up=1h
+2   nexus  10.210.198.11  http/80,https/443  RUNNING  1/1
+      68e239e5102a  RUNNING  ready  172.17.0.5  restarts=0  age=1h  up=1h
 ```
+`PODS` is the number of ready pods over the total. Each service is followed by its pods: `age` is the time since the pod
+was created, `up` the time since its container last started (`-` while it is not running). A pod that is waiting for a
+restart or failed to be created shows it at the end of its line: `RESTARTING ... (restart in 12s)`,
+`FAILED ... (<creation error>)`.
+
 The service `mongo` is available on IP `10.210.198.10:27017`
 The service `nexus` is available on IP `10.210.198.11:80` and on port `443` with ssl.
 

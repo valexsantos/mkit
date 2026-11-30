@@ -38,7 +38,6 @@ Gem::Specification.new do |s|
   s.add_runtime_dependency 'sqlite3', '~> 1.5', '>= 1.5.4'
   s.add_runtime_dependency 'standalone_migrations', '~> 7.1', '< 7.2.0'
   s.add_runtime_dependency 'thin', '~> 1.8', '= 1.8.2'
-  s.add_runtime_dependency 'text-table', '~> 1.2', '>= 1.2.4'
   s.add_runtime_dependency 'faye-websocket', '= 0.11.3'
   s.add_runtime_dependency 'json_schemer', '~> 2.5', '>= 2.5.0'
   s.add_development_dependency 'minitest', '~> 5.20'
