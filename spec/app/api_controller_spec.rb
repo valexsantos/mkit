@@ -338,4 +338,47 @@ describe ApiController do
       assert_equal 404, last_response.status
     end
   end
+
+  # the order of bin/mkitd: the api in front of the controllers of the text endpoints
+  describe 'in front of the other controllers' do
+    LEGACY = Class.new(MKIt::Server) { get('/services') { "legacy\n" } } unless defined?(LEGACY)
+
+    def app
+      Rack::Builder.new do
+        use ApiController
+        run LEGACY
+      end
+    end
+
+    it 'answers the 401 of an api path in JSON' do
+      get '/api/v1/services'
+
+      assert_equal 401, last_response.status
+      assert_equal 401, body['error']['code']
+    end
+
+    it 'leaves the 401 of the other paths as text' do
+      get '/services'
+
+      assert_equal 401, last_response.status
+      assert_match(/Unauthorized/, last_response.body)
+      assert_nil((JSON.parse(last_response.body) rescue nil))
+    end
+
+    it 'lets a request with the key through to the other controllers' do
+      authorized
+      get '/services'
+
+      assert_equal 200, last_response.status
+      assert_equal "legacy\n", last_response.body
+    end
+
+    it 'answers a path of the api that does not exist in JSON, not with the page of the last app' do
+      authorized
+      get '/api/v1/nope'
+
+      assert_equal 404, last_response.status
+      assert_equal 404, body['error']['code']
+    end
+  end
 end
