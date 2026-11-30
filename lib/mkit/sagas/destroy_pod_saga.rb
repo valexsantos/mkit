@@ -1,9 +1,8 @@
-require 'mkit/container/registry'
-
 module MKIt
+  # Entry point of the destroy_pod_saga jobs: starts the destroy_pod workflow.
   class DestroyPodSaga < ASaga
-    def initialize(containers: Container::Registry.api.containers)
-      @containers = containers
+    def initialize(engine: System[:workflow_engine])
+      @engine = engine
       super()
     end
 
@@ -18,18 +17,9 @@ module MKIt
     #  * pod_name
     #  * pod.id
     #
-    # triggers
-    #  * pod_destroyed?
-    #
     def do_the(job)
       MKItLogger.info("#{self.class} <#{job.topic}> #{job.inspect}....")
-
-      begin
-        @containers.remove(job.data['pod_name'])
-      rescue => e
-        MKItLogger.warn(e)
-      end
-
+      @engine.start('destroy_pod', { 'pod_name' => job.data['pod_name'] }, service_id: job.service_id)
     end
   end
 end

@@ -19,6 +19,9 @@ require_relative 'mkit/mkit_dns'
 require 'mkit/container/registry'
 require_relative 'mkit/pods/container_listener'
 require_relative 'mkit/watchdog/monitor'
+require_relative 'mkit/workflow/engine'
+require_relative 'mkit/workflow/timer'
+require_relative 'mkit/workflow/pod_workflows'
 require 'mkit/app/helpers/haproxy'
 require 'mkit/app/controllers/services_controller'
 require 'mkit/app/controllers/mkitjobs_controller'
@@ -186,6 +189,13 @@ module MKIt
     System.register(:watchdog, memoize: true) do
       MKIt::Watchdog::Monitor.new
     end
+    System.register(:workflow_engine, memoize: true) do
+      MKIt::Workflow::Engine.new(definitions: [MKIt::Workflow::CreatePodWorkflow.new,
+                                               MKIt::Workflow::DestroyPodWorkflow.new])
+    end
+    System.register(:workflow_timer, memoize: true) do
+      MKIt::Workflow::Timer.new(engine: System[:workflow_engine])
+    end
 
     # register workers
     WorkerManager.register_workers
@@ -193,6 +203,9 @@ module MKIt
     System[:job_manager].start
     System[:container_listener].start
     System[:watchdog].start
+    System[:workflow_timer].start
+    # the workflows that were running when the daemon stopped go on in the job thread
+    System[:workflow_engine].resume_all
     System[:mkit_dns].run
     restore_operation
     MKItLogger.info 'MKIt is up and running!'

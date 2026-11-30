@@ -1,0 +1,65 @@
+# frozen_string_literal: true
+
+require 'mkit/workflow/wait'
+
+module MKIt
+  module Workflow
+    # Base of the workflows: a name and an ordered list of steps, each one with an optional compensation.
+    #
+    #   class CreatePodWorkflow < MKIt::Workflow::Definition
+    #     workflow_name 'create_pod'
+    #
+    #     step :run_container, compensate: :remove_container do |ctx|
+    #       ...                       # runs in the instance: it has the dependencies given to the constructor
+    #     end
+    #
+    #     def remove_container(ctx) ... end
+    #   end
+    #
+    # A step gets the context (a hash with string keys, saved after each step) and may return
+    # `wait_for(event, key, timeout:)` to park the workflow until that event is signalled. A step that raises
+    # fails the workflow: the steps already done are compensated, newest first. Steps must be idempotent, a step
+    # (or a compensation) may run again after a restart.
+    class Definition
+      Step = Struct.new(:name, :action, :compensation)
+
+      class << self
+        def workflow_name(name = nil)
+          @workflow_name = name unless name.nil?
+          @workflow_name
+        end
+
+        def steps
+          @steps ||= []
+        end
+
+        def step(name, compensate: nil, &action)
+          steps << Step.new(name, action, compensate)
+        end
+      end
+
+      def name
+        self.class.workflow_name
+      end
+
+      def steps
+        self.class.steps
+      end
+
+      # returns what the step returned
+      def run_step(step, context)
+        instance_exec(context, &step.action)
+      end
+
+      def undo_step(step, context)
+        send(step.compensation, context) if step.compensation
+      end
+
+      protected
+
+      def wait_for(event, key, timeout:)
+        Wait.new(event, key, timeout)
+      end
+    end
+  end
+end

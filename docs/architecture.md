@@ -32,6 +32,25 @@ polls `MkitJob.take` in a thread and hands each job to every worker registered f
   create/destroy pod) declare their topics in `topics` and register themselves in `initialize`.
 * New ones are added in `WorkerManager` / `SagaManager.register_workers`.
 
+## Workflows
+
+`MKIt::Workflow::Engine` (`lib/mkit/workflow/`) runs durable, compensable workflows; the sagas are now just the entry
+points of their jobs. A definition (`Definition` subclass, e.g. `CreatePodWorkflow`) is a named list of steps, each
+with an optional compensation:
+
+* the state is the `WorkflowRun` record (status, `step_index`, context as json, what it waits for), saved after every
+  step, so an execution survives a restart (`resume_all` queues the unfinished ones at startup);
+* a step that raises fails the workflow: the steps already done are compensated, newest first (`COMPENSATED`; a
+  compensation that fails too ends it `FAILED`). Steps and compensations must be idempotent;
+* a step may return `wait_for(event, key, timeout:)`: the workflow parks (`WAITING`) without holding a thread until
+  `Engine#signal(event, key)` (a `workflow_signal` job) resumes it with the next step. `Workflow::Timer` flags the
+  ones that waited too long (`expire`) and a `workflow_run` job compensates them, the parked step included;
+* everything that executes steps runs in the job thread (`WorkflowWorker`: `workflow_run`, `workflow_signal`); the
+  timer only flags. `PodWorker` signals `pod_ready` (key: pod id) when a pod becomes ready, which is what a rollout
+  waits for.
+
+New workflows are registered in `MKIt.startup` (`System[:workflow_engine]`).
+
 ## Models
 
 `lib/mkit/app/model/`: `Service` (owns ports, config, resources, ingress with frontends/backends), `Pod`, `Volume`,

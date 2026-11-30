@@ -1,9 +1,8 @@
-require 'mkit/container/registry'
-
 module MKIt
+  # Entry point of the create_pod_saga jobs: starts the create_pod workflow.
   class CreatePodSaga < ASaga
-    def initialize(containers: Container::Registry.api.containers)
-      @containers = containers
+    def initialize(engine: System[:workflow_engine])
+      @engine = engine
       super()
     end
 
@@ -17,31 +16,9 @@ module MKIt
     # payload:
     #  * pod_name
     #
-    # triggers
-    #  * nothing
-    #
     def do_the(job)
       MKItLogger.info("#{self.class} <#{job.topic}> #{job.inspect}....")
-
-      pod_name = job.data['pod_name']
-      pod = Pod.find_by_name(pod_name)
-      spec = pod.container_spec
-      MKItLogger.info("deploying pod #{pod_name} (#{spec.image})")
-      run(pod_name, spec)
-    end
-
-    private
-
-    # logs why the container could not be created or started, then lets the job fail
-    def run(pod_name, spec)
-      @containers.run(spec)
-    rescue Container::Error => e
-      MKItLogger.error("pod #{pod_name} (#{spec.image}) could not be started: #{e.message}#{status_of(e)}")
-      raise
-    end
-
-    def status_of(error)
-      error.status.nil? ? '' : " (status #{error.status})"
+      @engine.start('create_pod', { 'pod_name' => job.data['pod_name'] }, service_id: job.service_id)
     end
   end
 end

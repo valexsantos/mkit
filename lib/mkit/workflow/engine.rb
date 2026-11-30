@@ -1,0 +1,122 @@
+# frozen_string_literal: true
+
+require 'mkit/app/model/workflow_run'
+require 'mkit/workflow/wait'
+
+module MKIt
+  module Workflow
+    # Runs the workflow definitions and keeps their state in WorkflowRun, so they survive a restart and can
+    # wait for events without holding a thread.
+    #
+    # Everything that executes steps (start, advance, signal) is meant to run in the job thread; the timer only
+    # flags the expired workflows (expire) and queues them, a `workflow_run` job compensates them.
+    class Engine
+      def initialize(definitions:, clock: -> { Time.now })
+        @definitions = definitions.to_h { |definition| [definition.name, definition] }
+        @clock = clock
+      end
+
+      # Creates the execution and runs it until it ends or parks.
+      def start(name, context = {}, service_id: nil)
+        @definitions.fetch(name)
+        run = WorkflowRun.create!(name: name, status: WorkflowRun::RUNNING, context: context, service_id: service_id)
+        advance(run.id)
+        run
+      end
+
+      # Runs a workflow from where it is (also after a restart); does nothing for a waiting or finished one.
+      def advance(id)
+        run = WorkflowRun.find(id)
+        loop do
+          case run.status
+          when WorkflowRun::RUNNING then forward(run)
+          when WorkflowRun::COMPENSATING then backward(run)
+          else break
+          end
+        end
+        run
+      end
+
+      # Resumes the workflows waiting for the event; returns how many.
+      def signal(event, key)
+        waiting = WorkflowRun.where(status: WorkflowRun::WAITING, waiting_for: "#{event}:#{key}").to_a
+        waiting.each do |run|
+          run.update!(status: WorkflowRun::RUNNING, step_index: run.step_index + 1, waiting_for: nil, wait_until: nil)
+          advance(run.id)
+        end
+        waiting.size
+      end
+
+      # Flags the workflows that waited too long: they will be compensated by a `workflow_run` job.
+      # The step that parked already ran, so it is compensated too.
+      def expire(now = @clock.call)
+        expired = WorkflowRun.where(status: WorkflowRun::WAITING).where('wait_until <= ?', now).to_a
+        expired.each do |run|
+          run.update!(status: WorkflowRun::COMPENSATING, error: "timed out waiting for #{run.waiting_for}",
+                      waiting_for: nil, wait_until: nil)
+          queue(run)
+        end
+        expired
+      end
+
+      # After a restart: queues the workflows that were running or compensating.
+      def resume_all
+        WorkflowRun.where(status: WorkflowRun::UNFINISHED).each { |run| queue(run) }
+      end
+
+      private
+
+      def queue(run)
+        MkitJob.publish(topic: :workflow_run, data: { 'workflow_id' => run.id })
+      end
+
+      def definition(run)
+        @definitions.fetch(run.name)
+      end
+
+      def forward(run)
+        step = definition(run).steps[run.step_index]
+        return finish(run, WorkflowRun::COMPLETED) if step.nil?
+
+        result = definition(run).run_step(step, run.context)
+        return park(run, result) if result.is_a?(Wait)
+
+        run.step_index += 1
+        run.save_context
+      rescue StandardError => e
+        MKItLogger.error("workflow #{run.name}##{run.id} failed at step #{step&.name}: #{e.message}")
+        # the step that failed is not undone, the ones before it are
+        run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1, error: e.message)
+      end
+
+      def park(run, wait)
+        run.status = WorkflowRun::WAITING
+        run.waiting_for = wait.waiting_for
+        run.wait_until = @clock.call + wait.timeout
+        run.save_context
+      end
+
+      def backward(run)
+        step = run.step_index.negative? ? nil : definition(run).steps[run.step_index]
+        return finish(run, run.compensation_failed ? WorkflowRun::FAILED : WorkflowRun::COMPENSATED) if step.nil?
+
+        undo(run, step)
+        run.step_index -= 1
+        run.save_context
+      end
+
+      # a compensation that fails does not stop the others
+      def undo(run, step)
+        definition(run).undo_step(step, run.context)
+      rescue StandardError => e
+        MKItLogger.error("workflow #{run.name}##{run.id} could not undo step #{step.name}: #{e.message}")
+        run.compensation_failed = true
+      end
+
+      def finish(run, status)
+        run.update!(status: status)
+        MKItLogger.info("workflow #{run.name}##{run.id} #{status.downcase}")
+      end
+    end
+  end
+end
