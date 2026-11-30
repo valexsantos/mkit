@@ -91,6 +91,18 @@ describe MKIt::Workflow::Engine do
       assert_equal 'c failed', run.error
     end
 
+    it 'tells the definition when a step fails for good, before compensating' do
+      flow.expects(:failed).with(has_entry('fail_at', 'c'), responds_with(:message, 'c failed'))
+      engine.start('test', { 'fail_at' => 'c' })
+    end
+
+    it 'compensates even when the failure hook raises' do
+      flow.stubs(:failed).raises('hook broke')
+      run = engine.start('test', { 'fail_at' => 'c' })
+      assert_equal %i[a b c undo_b undo_a], flow.calls
+      assert_equal WorkflowRun::COMPENSATED, run.reload.status
+    end
+
     it 'does not compensate the step that failed' do
       engine.start('test', { 'fail_at' => 'b' })
       assert_equal %i[a b undo_a], flow.calls

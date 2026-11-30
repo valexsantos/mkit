@@ -23,20 +23,24 @@ describe 'pod workflows' do
 
     before { containers.stubs(:find).with('p1').returns(nil) }
 
+    def spec_for_p1
+      MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
+    end
+
     it 'is named create_pod' do
       assert_equal 'create_pod', flow.name
     end
 
     it 'runs the pod container spec' do
       spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
-      Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec, want: true))
+      Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec, want: true, creation_error: nil))
       containers.expects(:run).with(spec)
       run_all(flow)
     end
 
     it 'wants the pod running once its container runs' do
       spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
-      pod = stub(container_spec: spec)
+      pod = stub(container_spec: spec, creation_error: nil)
       Pod.stubs(:find_by_name).with('p1').returns(pod)
       containers.stubs(:run)
       pod.expects(:want).with('running')
@@ -45,7 +49,7 @@ describe 'pod workflows' do
 
     it 'logs why the container could not be started and lets the step fail' do
       spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx:9'))
-      pod = stub(container_spec: spec)
+      pod = stub(container_spec: spec, creation_error: nil)
       pod.expects(:want).never
       Pod.stubs(:find_by_name).with('p1').returns(pod)
       containers.stubs(:run).raises(MKIt::Container::Error.new('image not found', status: 404))
@@ -59,11 +63,31 @@ describe 'pod workflows' do
       flow.undo_step(flow.steps.first, context)
     end
 
+    it 'forgets an earlier creation error once the container runs' do
+      pod = stub(container_spec: spec_for_p1, want: true, creation_error: 'old')
+      Pod.stubs(:find_by_name).with('p1').returns(pod)
+      containers.stubs(:run)
+      pod.expects(:update).with(creation_error: nil)
+      run_all(flow)
+    end
+
+    it 'records why the creation failed in the pod' do
+      pod = mock('pod')
+      Pod.stubs(:find_by_name).with('p1').returns(pod)
+      pod.expects(:update).with(creation_error: 'image not found')
+      flow.failed(context, MKIt::Container::Error.new('image not found'))
+    end
+
+    it 'does not fail when the pod is gone' do
+      Pod.stubs(:find_by_name).with('p1').returns(nil)
+      flow.failed(context, StandardError.new('x'))
+    end
+
     describe 'run again, or racing with another creation' do
       let(:spec) { MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx')) }
 
       it 'starts the container that already exists instead of creating another' do
-        pod = stub(container_spec: spec, want: true)
+        pod = stub(container_spec: spec, want: true, creation_error: nil)
         Pod.stubs(:find_by_name).with('p1').returns(pod)
         containers.stubs(:find).with('p1').returns(MKIt::Container::Info.new(id: 'abc', name: 'p1', running: false))
         containers.expects(:run).never

@@ -24,6 +24,9 @@ module MKIt
     # A step may declare `retries:` and `backoff:` (seconds, doubled on each attempt): when it raises it is run
     # again later and the workflow is compensated only when the retries are used up. What it does not declare
     # comes from mkit.workflow.defaults, and mkit.workflow.steps overrides both (see Workflow::DEFAULTS).
+    #
+    # When a step fails for good (no retries left) the engine calls `failed(context, error)` before compensating:
+    # a definition overrides it to record the failure where it is seen.
     class Definition
       Step = Struct.new(:name, :action, :compensation, :retries, :backoff)
 
@@ -54,6 +57,8 @@ module MKIt
       def run_step(step, context)
         instance_exec(context, &step.action)
       end
+
+      def failed(_context, _error); end
 
       def undo_step(step, context)
         send(step.compensation, context) if step.compensation

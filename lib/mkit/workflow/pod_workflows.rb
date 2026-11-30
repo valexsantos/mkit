@@ -26,6 +26,7 @@ module MKIt
 
         @containers.find(pod_name) ? start(pod_name) : create(pod_name, pod)
         pod.want(Pod::RUNNING) # once it runs: a failed creation is not retried by the supervisor
+        pod.update(creation_error: nil) if pod.creation_error
         true
       end
 
@@ -64,6 +65,11 @@ module MKIt
 
       def remove_container(ctx)
         @containers.remove(ctx['pod_name'])
+      end
+
+      # the pod never ran: say why (it shows as FAILED), `mkit start` creates it again
+      def failed(ctx, error)
+        Pod.find_by_name(ctx['pod_name'])&.update(creation_error: error.message)
       end
     end
 

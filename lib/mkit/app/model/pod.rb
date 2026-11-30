@@ -69,6 +69,7 @@ class Pod < ActiveRecord::Base
     self.startup_ok = self.service&.probe(:startup).nil?
     self.readiness_ok = self.service&.probe(:readiness).nil?
     self.last_probe_error = nil
+    self.creation_error = nil
     self.save
   end
 
@@ -159,11 +160,12 @@ class Pod < ActiveRecord::Base
   end
 
   # Where the pod is in its life, derived from what we know (the status column is only written by the runtime
-  # events): CREATING (never ran: image pull, container being created), STARTING (runs, its startup probe has not
+  # events): CREATING (never ran: image pull, container being created), FAILED (never ran, its container could not
+  # be created: see creation_error), STARTING (runs, its startup probe has not
   # passed yet), RUNNING, RESTARTING, STOPPED.
   def phase
     return live && !startup_ok ? MKIt::Status::STARTING : MKIt::Status::RUNNING if live
-    return MKIt::Status::CREATING if started_at.nil?
+    return creation_error ? MKIt::Status::FAILED : MKIt::Status::CREATING if started_at.nil?
 
     restarting? ? MKIt::Status::RESTARTING : MKIt::Status::STOPPED
   end
@@ -210,6 +212,7 @@ class Pod < ActiveRecord::Base
       'image' => self.image,
       'last_exit_code' => self.last_exit_code,
       'last_probe_error' => self.last_probe_error,
+      'creation_error' => creation_error,
       'next_restart_at' => (restarting? ? self.next_restart_at&.utc&.iso8601 : nil),
       'created_at' => self.created_at&.utc&.iso8601,
       'started_at' => self.started_at&.utc&.iso8601

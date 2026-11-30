@@ -114,6 +114,14 @@ module MKIt
 
         # the step that failed is not undone, the ones before it are
         run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1, error: error.message)
+        notify_failed(run, error)
+      end
+
+      # a hook that raises must not stop the compensation
+      def notify_failed(run, error)
+        definition(run).failed(run.context, error)
+      rescue StandardError => e
+        MKItLogger.error("workflow #{run.name}##{run.id} failure hook failed: #{e.message}")
       end
 
       # the step's entry in the configuration, else what its definition declares, else the configured defaults

@@ -9,6 +9,7 @@ require 'mkit/app/model/dns_host'
 require 'mkit/watchdog/supervisor'
 require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
+require_relative '../../db/migrate/017_pod_creation_error'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -20,6 +21,7 @@ ActiveRecord::Schema.define do
 end
 PodDesiredState.new.up
 PodStartupOk.new.up
+PodCreationError.new.up
 
 describe MKIt::Watchdog::Supervisor do
   let(:t0) { Time.utc(2026, 11, 30, 10, 0, 0) }
