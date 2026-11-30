@@ -59,6 +59,16 @@ module MKIt
         expired
       end
 
+      # Queues the retries whose backoff has elapsed: the step runs again in a `workflow_run` job.
+      def retry_due(now = @clock.call)
+        due = WorkflowRun.where(status: WorkflowRun::RETRYING).where('wait_until <= ?', now).to_a
+        due.each do |run|
+          run.update!(status: WorkflowRun::RUNNING, wait_until: nil)
+          queue(run)
+        end
+        due
+      end
+
       # After a restart: queues the workflows that were running or compensating.
       def resume_all
         WorkflowRun.where(status: WorkflowRun::UNFINISHED).each { |run| queue(run) }
@@ -82,11 +92,25 @@ module MKIt
         return park(run, result) if result.is_a?(Wait)
 
         run.step_index += 1
+        run.attempts = 0
         run.save_context
       rescue StandardError => e
-        MKItLogger.error("workflow #{run.name}##{run.id} failed at step #{step&.name}: #{e.message}")
+        step_failed(run, step, e)
+      end
+
+      def step_failed(run, step, error)
+        MKItLogger.error("workflow #{run.name}##{run.id} failed at step #{step&.name}: #{error.message}")
+        return schedule_retry(run, step, error) if step && run.attempts < step.retries.to_i
+
         # the step that failed is not undone, the ones before it are
-        run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1, error: e.message)
+        run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1, error: error.message)
+      end
+
+      def schedule_retry(run, step, error)
+        run.attempts += 1
+        delay = step.delay(run.attempts)
+        MKItLogger.warn("workflow #{run.name}##{run.id} retries #{step.name} in #{delay}s (#{run.attempts}/#{step.retries})")
+        run.update!(status: WorkflowRun::RETRYING, wait_until: @clock.call + delay, error: error.message)
       end
 
       def park(run, wait)
