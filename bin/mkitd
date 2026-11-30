@@ -13,6 +13,7 @@ def up
   MKIt.startup(options: PARAMS_CONFIG)
 
   use Rack::MethodOverride
+  use MKIt::UiMiddleware # first: the page loads without the key, the data does not
   use ServicesController
   use MkitJobsController
   use MkitController

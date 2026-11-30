@@ -265,6 +265,14 @@ The service `nexus` is available on IP `10.210.198.11:80` and on port `443` with
 **Note:** Don't forget to call `mkit init` to initialize client configuration and to add the `client-id`
 to the server authorized clients list.
 
+## Web dashboard
+
+`mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and
+phases (and start / stop / restart), the images, volumes and containers of the runtime and what they use, the cpu and
+memory of the server, and the health of the daemon loops. It is read from the JSON API (`/api/v1`, see
+[docs/api.md](docs/api.md)). The page asks for a client key once (the client id that `mkit init` made, the same one the
+CLI uses) and keeps it in the browser; the page itself loads without it, the data does not.
+
 ## Development
 
 * build the gem
