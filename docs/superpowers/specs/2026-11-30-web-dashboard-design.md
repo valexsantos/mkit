@@ -61,7 +61,8 @@ shown. Parsers are pure functions over the text, so they are tested with real sa
 The numbers come from the daemon (`GET /system/df`), not from the filesystem, so they work whatever the storage driver
 or the install is (a snap Docker keeps its data in `/var/snap/docker/...`) and when the daemon is not on the same machine:
 images, containers, local volumes and build cache, each with its count, how many are in use, the size and the
-reclaimable size. The daemon computes the sizes when asked and can take seconds with many volumes, so `/overview` reads
+reclaimable size. Docker does not report the capacity or the free space of the disk (the `overlay2` driver gives
+none), so there is no percentage of the disk: the dashboard shows what Docker uses and what it could free. The daemon computes the sizes when asked and can take seconds with many volumes, so `/overview` reads
 them from a cache of about 60 s and never on every poll.
 
 ### 3. The API (`/api/v1`, JSON, same filter and base class)
