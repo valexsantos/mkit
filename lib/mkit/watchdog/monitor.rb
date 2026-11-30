@@ -6,6 +6,7 @@ require 'mkit/watchdog/tracker'
 require 'mkit/watchdog/http_check'
 require 'mkit/watchdog/cmd_check'
 require 'mkit/watchdog/settings'
+require 'mkit/watchdog/backoff'
 
 module MKIt
   module Watchdog
@@ -23,6 +24,7 @@ module MKIt
                      known_ids: -> { Pod.pluck(:id) }, settings: Watchdog.settings)
         @containers = containers
         @settings = settings
+        @backoff = Backoff.from(settings)
         @checks = checks || { 'http' => HttpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
         @pods = pods
         @known_ids = known_ids
@@ -98,12 +100,8 @@ module MKIt
       end
 
       def tracker_for(pod, probe, started_at)
-        delay = probe.kind == 'liveness' ? backoff(@restarts[pod.id]) : 0
+        delay = probe.kind == 'liveness' ? @backoff.seconds(@restarts[pod.id]) : 0
         Tracker.new(probe, started_at: started_at, start_delay: delay)
-      end
-
-      def backoff(restarts)
-        restarts.zero? ? 0 : [@settings.dig('backoff_base') * (2**(restarts - 1)), @settings.dig('backoff_max')].min
       end
 
       def run(due)

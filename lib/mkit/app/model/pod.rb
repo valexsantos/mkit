@@ -7,6 +7,9 @@ class Pod < ActiveRecord::Base
   belongs_to :service
   has_one    :dns_host, dependent: :destroy
 
+  RUNNING = 'running'
+  STOPPED = 'stopped'
+
   before_destroy :clean_up
 
   # Updates the pod ip (and its dns) from the container info, publishing pod_ip_updated (which
@@ -77,8 +80,9 @@ class Pod < ActiveRecord::Base
   end
 
   # Stops the container and starts it again (it may be recreated if it no longer exists).
+  # The pod stays wanted running in between, so the supervisor does not start it too.
   def restart
-    self.stop
+    stop_container
     self.start
   end
 
@@ -120,6 +124,7 @@ class Pod < ActiveRecord::Base
 
   # Starts the container; recreates it when it does not exist (e.g. removed with `docker rm`).
   def start
+    want(RUNNING)
     info = container
     if info.nil?
       MKItLogger.warn("pod #{self.name} has no container, creating it")
@@ -130,7 +135,17 @@ class Pod < ActiveRecord::Base
   end
 
   def stop
-    containers.stop(self.name) if container&.running?
+    want(STOPPED)
+    stop_container
+  end
+
+  def wanted_running?
+    desired_state == RUNNING
+  end
+
+  # down, and the supervisor is bringing it back (after a crash)
+  def restarting?
+    wanted_running? && !live && crash_count.positive?
   end
 
   # MKIt::Container::Info of the pod's container, nil when it does not exist
@@ -142,7 +157,18 @@ class Pod < ActiveRecord::Base
     MKIt::Container::Registry.api.containers
   end
 
+  # what the pod should be doing; written before acting, so a failure leaves the intent for the supervisor
+  def want(state)
+    update_column(:desired_state, state) if persisted? && desired_state != state
+  end
+
+  def stop_container
+    containers.stop(self.name) if container&.running?
+  end
+
   def clean_up
+    # before the container goes: the supervisor must not bring the pod back
+    want(STOPPED)
     # stop and destroy pod
     MkitJob.publish(topic: :destroy_pod_saga,
                     service_id: self.service.id,
@@ -156,13 +182,14 @@ class Pod < ActiveRecord::Base
       'name' => self.name,
       'ip' => self.dns_host.nil? || self.dns_host.ip.nil? ? self.ip : self.dns_host.ip,
       'dns' => self.dns_host.nil? || self.dns_host.name.nil? ? self.ip : self.dns_host.name,
-      'status' => self.status,
+      'status' => restarting? ? MKIt::Status::RESTARTING : self.status,
       'live' => self.live,
       'ready' => self.ready,
       'restarts' => self.restart_count,
       'image' => self.image,
       'last_exit_code' => self.last_exit_code,
       'last_probe_error' => self.last_probe_error,
+      'next_restart_at' => (restarting? ? self.next_restart_at&.utc&.iso8601 : nil),
       'created_at' => self.created_at&.utc&.iso8601,
       'started_at' => self.started_at&.utc&.iso8601
     }

@@ -16,9 +16,11 @@ module MKIt
       private
 
       def run_pod_container(pod_name)
-        spec = Pod.find_by_name(pod_name).container_spec
+        pod = Pod.find_by_name(pod_name)
+        spec = pod.container_spec
         MKItLogger.info("deploying pod #{pod_name} (#{spec.image})")
         run(pod_name, spec)
+        pod.want(Pod::RUNNING) # once it runs: a failed creation is not retried by the supervisor
       end
 
       # logs why the container could not be created or started, then lets the step fail

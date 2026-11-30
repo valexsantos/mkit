@@ -141,6 +141,19 @@ configuration).
 missing to reach `min_replicas` (`spawn_pods`), and `Pod#start` recreates a container that was removed from outside
 (publishing `create_pod_saga`) instead of doing nothing.
 
+### Restart of dead pods (supervisor)
+
+Docker does not restart anything (`RestartPolicy: no` in the container payload): mkit does. `Pod#start` / `Pod#stop`
+write `pods.desired_state` (`running` | `stopped`); a pod is also wanted running once its container was created by the
+create/replace workflows. `MKIt::Watchdog::Supervisor` (started in `MKIt.startup`, separate from the Monitor) ticks
+every second and starts again every pod wanted running whose container is down (crash, kill, oom), in place (same
+name and ip). The first restart is immediate, then it waits `backoff_base`, 2x, 4x... up to `backoff_max`; a pod that
+stays live for `stable_after` seconds starts over. `crash_count` and `next_restart_at` are persisted, so the backoff
+survives a daemon restart. While it waits, `get` shows the pod as `RESTARTING` with `next_restart_at`.
+
+Stop a pod through mkit (`mkit stop`): a `docker stop` made from outside is undone by the supervisor. Nothing is
+restarted while mkitd is down; after a host reboot the containers start when mkitd does.
+
 ## Configuration
 
 Server: `mkit_config.yml` (HAProxy control commands, network, container runtime, DB env, authorized `clients` ids),
@@ -158,7 +171,8 @@ mkit:
   watchdog:
     tick: 1               # seconds between the runs of the probes that are due
     backoff_base: 5       # a pod restarted by its liveness waits base * 2^(n-1) seconds before it is probed again
-    backoff_max: 300      # ... at most this long
+    backoff_max: 300      # ... at most this long (also the wait between the restarts of a dead pod)
+    stable_after: 600     # a dead pod that was restarted and stayed live this long starts its backoff over
     probes:               # for what a service probe does not say (copied into the probe when the service is created or updated)
       interval: 10
       timeout: 2

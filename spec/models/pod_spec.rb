@@ -6,16 +6,23 @@ require 'support/logger'
 require 'mkit/app/model/pod'
 require 'mkit/app/model/mkit_job'
 require 'mkit/app/model/dns_host'
+require_relative '../../db/migrate/010_pod_state'
+require_relative '../../db/migrate/012_pod_probe_state'
+require_relative '../../db/migrate/015_pod_desired_state'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
     t.string :name
     t.string :pod_id
+    t.string :image
     t.string :ip
     t.string :status
     t.integer :service_id
   end
 end
+PodState.new.up
+PodProbeState.new.up
+PodDesiredState.new.up
 
 ActiveRecord::Schema.define do
   create_table :dns_hosts, force: true do |t|
@@ -66,6 +73,14 @@ describe Pod do
       pod.start
     end
 
+    it 'wants the pod running, even when the start fails' do
+      pod.save!
+      containers.stubs(:find).returns(info(running: false))
+      containers.stubs(:start).raises(MKIt::Container::Error, 'boom')
+      assert_raises(MKIt::Container::Error) { pod.start }
+      assert_equal 'running', described_class.find(pod.id).desired_state
+    end
+
     it 'does not start a running container' do
       containers.stubs(:find).returns(info(running: true))
       containers.expects(:start).never
@@ -94,11 +109,56 @@ describe Pod do
       pod.stop
     end
 
+    it 'wants the pod stopped' do
+      pod.update!(desired_state: 'running')
+      containers.stubs(:find).returns(info(running: true))
+      containers.stubs(:stop)
+      pod.stop
+      assert_equal 'stopped', described_class.find(pod.id).desired_state
+    end
+
     it 'does nothing when the container is stopped or missing' do
       containers.stubs(:find).returns(info(running: false)).then.returns(nil)
       containers.expects(:stop).never
       pod.stop
       pod.stop
+    end
+  end
+
+  describe '#restart' do
+    it 'keeps the pod wanted running while the container is down' do
+      pod.update!(desired_state: 'running')
+      containers.stubs(:find).returns(info(running: true), info(running: false))
+      containers.stubs(:stop)
+      containers.stubs(:start)
+      pod.restart
+      assert_equal 'running', described_class.find(pod.id).desired_state
+    end
+  end
+
+  describe '#to_h' do
+    it 'shows a pod the supervisor is bringing back as RESTARTING, with the next attempt' do
+      pod.assign_attributes(status: 'RUNNING', desired_state: 'running', crash_count: 2,
+                            next_restart_at: Time.utc(2026, 11, 30, 10, 0, 5))
+      assert_equal 'RESTARTING', pod.to_h['status']
+      assert_equal '2026-11-30T10:00:05Z', pod.to_h['next_restart_at']
+    end
+
+    it 'shows the status of a pod that is up or was stopped on purpose' do
+      pod.assign_attributes(status: 'STOPPED', desired_state: 'stopped', crash_count: 2)
+      assert_equal 'STOPPED', pod.to_h['status']
+      assert_nil pod.to_h['next_restart_at']
+    end
+  end
+
+  describe '#clean_up' do
+    it 'wants the pod stopped before the container is removed' do
+      pod.save!
+      pod.update!(desired_state: 'running')
+      pod.stubs(:service).returns(stub(id: 1))
+      MkitJob.stubs(:publish)
+      pod.clean_up
+      assert_equal 'stopped', described_class.find(pod.id).desired_state
     end
   end
 

@@ -24,7 +24,9 @@ module MKIt
           {
             'Binds' => @spec.binds,
             'NetworkMode' => @spec.network,
-            'Dns' => [@spec.dns].compact
+            'Dns' => [@spec.dns].compact,
+            # restarting is up to mkit (the supervisor), not the runtime
+            'RestartPolicy' => { 'Name' => 'no' }
           }.merge(limits)
         end
 
