@@ -32,7 +32,7 @@ services:
       - .:/mkit
       - bundle:/bundle
       - dind-sock:/var/run/dind
-    command: bash -c 'git config --global --add safe.directory /mkit && bundle install --quiet && make integration-run'
+    command: bash -c 'git config --global --add safe.directory /mkit && bundle install --quiet && make $${MKIT_TARGET:-integration-run}'
 
 volumes:
   dind-data:
