@@ -17,9 +17,12 @@ module Capture
     SHORT_ID = /\b[0-9a-f]{12}\b/
     TIME = /\b[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/
     MAC = /\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b/
+    IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/
+    UNIX_TIME = /"Created":\d{9,}/ # the creation time of a container, in seconds
 
     def initialize
       @ids = {}
+      @ips = {}
       @names = {}
     end
 
@@ -27,9 +30,12 @@ module Capture
       @names[real] = fake
     end
 
-    # every full id of the text gets its stable value (a short id is the prefix of a full one)
+    # every full id and every address of the text gets its stable value, by order of appearance (a short id is the
+    # prefix of a full one; the address a container is given depends on what was running before)
     def learn(object)
-      JSON.generate(object).scan(ID).each { |id| @ids[id] ||= format('%064x', @ids.size + 1) }
+      text = JSON.generate(object)
+      text.scan(ID).each { |id| @ids[id] ||= format('%064x', @ids.size + 1) }
+      text.scan(IPV4).each { |ip| @ips[ip] ||= "10.0.0.#{@ips.size + 1}" }
     end
 
     def call(object)
@@ -37,6 +43,7 @@ module Capture
       @ids.each { |real, fake| text = text.gsub(real, fake).gsub(real[0, 12], fake[0, 12]) }
       @names.each { |real, fake| text = text.gsub(real, fake) }
       text = text.gsub(TIME, '2026-01-01T00:00:00.000000000Z').gsub(MAC, '02:42:ac:11:00:02')
+      text = text.gsub(IPV4) { |ip| @ips.fetch(ip, ip) }.gsub(UNIX_TIME, '"Created":1767225600')
       JSON.parse(text.gsub(/"Pid":[1-9]\d*/, '"Pid":4242'))
     end
   end
@@ -45,13 +52,14 @@ module Capture
   class Scenarios
     include Integration::Helpers
 
-    attr_reader :inspects, :events, :logs
+    attr_reader :inspects, :events, :logs, :listings
 
     def initialize
       @client = MKIt::Container::Http::UnixClient.new(socket: ENV['MKIT_DOCKER_SOCKET'])
       @inspects = {}
       @events = {}
       @logs = {}
+      @listings = {}
       @names = {}
     end
 
@@ -90,6 +98,7 @@ module Capture
     end
 
     def scenarios(stream)
+      list_everything
       network_lifecycle(stream)
       exited(stream)
       oom(stream)
@@ -98,6 +107,27 @@ module Capture
       exec_events(stream)
       image_pull(stream)
       multiplexed_logs
+    end
+
+    # what the daemon lists: first, with only alpine around (no other container, no other image), one container using
+    # a named volume. The host name and the daemon id are replaced.
+    def list_everything
+      purge_leftovers
+      @client.delete('/images/busybox:1.36')
+      @client.post_raw('/images/create', nil, { fromImage: 'alpine', tag: '3.20' })
+      vol = unique(:volumes)
+      named('data-1', vol)
+      volumes.create(vol)
+      real = unique(:containers)
+      named('web-0', real)
+      start_container(name: real, binds: [Integration::FakeVolume.new(vol, '/data')])
+      @listings['containers'] = @client.get('/containers/json', all: 1)
+      @listings['images'] = @client.get('/images/json')
+      @listings['volumes'] = @client.get('/volumes')
+      @listings['volumes_usage'] = @client.get('/system/df', type: 'volume')
+      @listings['system_info'] = @client.get('/info').merge('Name' => 'docker-host', 'ID' => 'AAAA:BBBB:CCCC')
+      @listings['system_df'] = @client.get('/system/df')
+      @listings['version'] = @client.get('/version')
     end
 
     # a container created with a tty (the spec of mkit never asks for one: the daemon is asked directly)
@@ -141,9 +171,16 @@ module Capture
       all.select { |e| e.dig('Actor', 'ID') == id || e.dig('Actor', 'Attributes', 'container') == id }
     end
 
+    # what an earlier run left behind (a crash): only what this tool names, never anything else of the daemon
+    def purge_leftovers
+      containers.list.select { |c| c.name.start_with?('mkit-it-') }.each { |c| containers.remove(c.id) }
+      volumes.list.select { |v| v.name.start_with?('mkit-it-') }.each { |v| volumes.remove(v.name) }
+    end
+
     def cleanup
       created[:containers].each { |n| safely { containers.remove(n) } }
       created[:networks].each { |n| safely { networks.remove(n) } }
+      created[:volumes].each { |n| safely { volumes.remove(n) } }
     end
 
     def named(fake, real)
@@ -202,8 +239,9 @@ module Capture
       @events['start_failed'] = events_of(stream, inspect['Id'])
     end
 
+    # one second between the two: written together, the daemon reads the two streams in no fixed order
     def multiplexed_logs
-      id = start_container(name: unique(:containers), command: %q(sh -c 'echo to-stdout; echo to-stderr >&2'))
+      id = start_container(name: unique(:containers), command: %q(sh -c 'echo to-stdout; sleep 1; echo to-stderr >&2'))
       eventually { inspect_of(id).dig('State', 'Status') == 'exited' }
       body = @client.get_raw("/containers/#{id}/logs", stdout: 1, stderr: 1)
       @logs['multiplexed'] = { 'base64' => Base64.strict_encode64(body), 'stdout' => 'to-stdout', 'stderr' => 'to-stderr' }
@@ -223,11 +261,12 @@ module Capture
     scenarios = Scenarios.new.run
     normalizer = Normalizer.new
     scenarios.names.each { |real, fake| normalizer.name(real, fake) }
-    [scenarios.inspects, scenarios.events].each { |group| group.each_value { |v| normalizer.learn(v) } }
+    [scenarios.inspects, scenarios.events, scenarios.listings].each { |group| group.each_value { |v| normalizer.learn(v) } }
 
     dir = File.expand_path("../spec/fixtures/docker/api-#{scenarios.api_version}", __dir__)
     scenarios.inspects.each { |name, v| write(dir, "inspect_#{name}.json", normalizer.call(v)) }
     scenarios.events.each { |name, v| write(dir, "events_#{name}.json", normalizer.call(sequence_times(v))) }
+    scenarios.listings.each { |name, v| write(dir, "list_#{name}.json", normalizer.call(v)) }
     scenarios.logs.each { |name, v| write(dir, "logs_#{name}.json", v) }
     write(dir, 'VERSION.json', 'docker' => scenarios.docker_version, 'api' => scenarios.api_version)
     puts "fixtures of Docker #{scenarios.docker_version} (API #{scenarios.api_version}) written to #{dir}"

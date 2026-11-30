@@ -62,7 +62,7 @@
   "IndexServerAddress": "https://index.docker.io/v1/",
   "RegistryConfig": {
     "InsecureRegistryCIDRs": [
-      "127.0.0.0/8",
+      "10.0.0.6/8",
       "::1/128"
     ],
     "IndexConfigs": {
@@ -151,6 +151,6 @@
     }
   },
   "Warnings": [
-    "[DEPRECATION NOTICE]: API is accessible on http://0.0.0.0:2375 without encryption.\n         Access to the remote API is equivalent to root access on the host. Refer\n         to the 'Docker daemon attack surface' section in the documentation for\n         more information: https://docs.docker.com/go/attack-surface/\nIn future versions this will be a hard failure preventing the daemon from starting! Learn more at: https://docs.docker.com/go/api-security/"
+    "[DEPRECATION NOTICE]: API is accessible on http://10.0.0.7:2375 without encryption.\n         Access to the remote API is equivalent to root access on the host. Refer\n         to the 'Docker daemon attack surface' section in the documentation for\n         more information: https://docs.docker.com/go/attack-surface/\nIn future versions this will be a hard failure preventing the daemon from starting! Learn more at: https://docs.docker.com/go/api-security/"
   ]
 }
