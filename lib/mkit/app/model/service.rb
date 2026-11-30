@@ -342,13 +342,7 @@ class Service < ActiveRecord::Base
     srv['probes'] = self.probes.to_h { |p| [p.kind, p.to_h] } unless self.probes.empty?
 
     srv['volumes'] = []
-    self.volume.each { |v|
-      if v.ctype ==  MKIt::CType::DOCKER_STORAGE.to_s
-        srv['volumes'] << "docker://#{v.name}:#{v.path}"
-      elsif v.ctype ==  MKIt::CType::LOCAL_STORAGE.to_s
-        srv['volumes'] << "#{v.name}:#{v.path}"
-      end
-    }
+    self.volume.each { |v| srv['volumes'] << v.uri }
     srv['environment'] = {}
     self.service_config.each { |c|
       srv['environment'][c.key] = "#{c.value}"

@@ -21,10 +21,12 @@ module MKIt
       BACKOFF_BASE = 5
       BACKOFF_MAX = 300
 
-      def initialize(containers: Container::Registry.api.containers, checks: nil, pods: -> { live_pods })
+      def initialize(containers: Container::Registry.api.containers, checks: nil, pods: -> { live_pods },
+                     known_ids: -> { Pod.pluck(:id) })
         @containers = containers
         @checks = checks || { 'http' => HttpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
         @pods = pods
+        @known_ids = known_ids
         @runs = {} # pod id => { started_at:, trackers: { kind => Tracker } }
         @restarts = Hash.new(0) # pod id => liveness restarts in a row
       end
@@ -41,6 +43,7 @@ module MKIt
       def tick(now = Time.now)
         pods = @pods.call.to_a
         forget_gone(pods)
+        forget_destroyed
         due = pods.flat_map { |pod| due_probes(pod, now) }
         run(due).each { |pod, probe, tracker, result| apply(pod, probe, tracker, result, now) }
       end
@@ -65,6 +68,14 @@ module MKIt
       def forget_gone(pods)
         ids = pods.map(&:id)
         @runs.delete_if { |id, _| !ids.include?(id) }
+      end
+
+      # the restart count outlives a stopped pod (the backoff needs it), not a destroyed one
+      def forget_destroyed
+        return if @restarts.empty?
+
+        ids = @known_ids.call
+        @restarts.delete_if { |id, _| !ids.include?(id) }
       end
 
       def due_probes(pod, now)
