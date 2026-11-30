@@ -69,6 +69,38 @@ describe MKIt::Ticker do
     end
   end
 
+  describe '#healthy?' do
+    # alive (a thread that sleeps), without ticking by itself: the specs call #tick
+    def started(interval: 10)
+      t = ticker(interval: interval)
+      @sleepers = (@sleepers || []) << Thread.new { sleep }
+      t.instance_variable_set(:@thread, @sleepers.last)
+      t
+    end
+
+    after { @sleepers&.each(&:kill) }
+
+    it 'is not healthy when the loop was never started' do
+      refute ticker.healthy?
+    end
+
+    it 'is healthy while the last tick is within a few intervals plus the grace of a slow tick' do
+      t = started
+      t.tick
+      now[0] += 30 + described_class::TICK_GRACE
+      assert t.healthy?
+      now[0] += 1
+      refute t.healthy?
+    end
+
+    it 'is not healthy when the thread is dead, however recent its last tick' do
+      t = started
+      t.tick
+      t.stop
+      refute t.healthy?
+    end
+  end
+
   describe '#ticked_within?' do
     it 'is false before the first tick' do
       refute ticker.ticked_within?(10)

@@ -166,7 +166,8 @@ error is cleared when it runs.
 The daemon loops (watchdog, supervisor, workflow timer and janitor) run in a `MKIt::Ticker`: a tick that raises,
 whatever the exception, is logged and the next one runs, so a loop does not die silently (a daemon restart is
 expensive: HAProxy is restarted at startup). `ticker.last_tick_at` / `ticked_within?(seconds)` tell whether a loop
-is still answering.
+is still answering: `GET /mkit/health` (client: `mkit health`) lists the loops with their last tick and last
+error, and answers 503 when one is stuck or dead (no tick for 3 intervals plus 60s).
 
 Stop a pod through mkit (`mkit stop`): a `docker stop` made from outside is undone by the supervisor. Nothing is
 restarted while mkitd is down; after a host reboot the containers start when mkitd does.

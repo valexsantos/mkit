@@ -8,7 +8,12 @@ module MKIt
   # next one runs; only SystemExit and signals go through (and Thread#kill, which `stop` uses, is not an exception).
   # A tick that never returns is not handled here: the calls it makes have their own timeouts.
   class Ticker
-    attr_reader :name, :last_tick_at, :last_error
+    # a tick may take as long as one call to the runtime (its client timeout), on top of the interval
+    TICK_GRACE = 60
+    # how many intervals without a tick before the loop counts as stuck
+    TOLERANCE = 3
+
+    attr_reader :name, :interval, :last_tick_at, :last_error
 
     # the block is the tick; interval in seconds
     def initialize(name:, interval:, clock: -> { Time.now }, &tick)
@@ -49,6 +54,11 @@ module MKIt
     # true when the last tick ended less than `within` seconds ago (a loop that is stuck or dead stops answering)
     def ticked_within?(within)
       !@last_tick_at.nil? && @clock.call - @last_tick_at <= within
+    end
+
+    # alive and ticking: its last tick is not older than a few intervals (plus the time a slow tick may take)
+    def healthy?
+      alive? && ticked_within?((@interval * TOLERANCE) + TICK_GRACE)
     end
 
     private

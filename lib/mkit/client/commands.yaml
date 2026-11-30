@@ -282,6 +282,11 @@
   request:
     verb: get
     uri: "/mkit/version"
+- cmd: health
+  help: shows whether the daemon loops (probes, supervisor, workflows) are running
+  request:
+    verb: get
+    uri: "/mkit/health"
 - cmd: proxy
   usage:
     - "<start|stop|restart|status>"

@@ -1,10 +1,18 @@
 # frozen_string_literal: true
 
 require 'mkit/version'
+require 'mkit/health'
 
 class MkitController < MKIt::Server
   get '/mkit/version' do
     "MKIt Server version #{MKIt::VERSION}\n"
+  end
+
+  # 200 when every daemon loop is ticking, 503 when one is stuck or dead (usable as a check: curl -f)
+  get '/mkit/health' do
+    health = MKIt::Health.of(MKIt::System)
+    status(health.healthy? ? 200 : 503)
+    health.to_s
   end
 
   put '/mkit/proxy/restart' do
