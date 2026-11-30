@@ -1,4 +1,4 @@
-.PHONY: help build install test lint console server clean all
+.PHONY: help build install test integration integration-run capture-fixtures capture-fixtures-run lint console server clean all
 
 help:
 	@echo "MKIt - available targets:"
@@ -6,6 +6,8 @@ help:
 	@echo "  make build    - Build the gem (rake package)"
 	@echo "  make install  - Build and install the gem locally"
 	@echo "  make test     - Run specs in spec/ (Minitest)"
+	@echo "  make integration - Run integration/ against a real Docker (docker:dind, needs docker compose)"
+	@echo "  make capture-fixtures - Record real Docker payloads into spec/fixtures/docker/"
 	@echo "  make lint     - Run RuboCop on lib/ and bin/"
 	@echo "  make console  - Open a Pry console (rake console)"
 	@echo "  make server   - Run mkitd in development (no ssl, ./config)"
@@ -24,6 +26,28 @@ test:
 		echo "== $$f"; \
 		RACK_ENV=test bundle exec ruby -Ilib -Ispec $$f || exit 1; \
 	done
+
+# real Docker daemon (docker:dind in compose), nothing touches the host daemon
+integration:
+	docker compose -f docker-compose.integration.yml run --rm tests; \
+	status=$$?; docker compose -f docker-compose.integration.yml down; exit $$status
+
+# runs inside the tests container of docker-compose.integration.yml (needs MKIT_DOCKER_SOCKET)
+integration-run:
+	@for f in $$(find integration -name '*_spec.rb' | sort); do \
+		echo "== $$f"; \
+		bundle exec ruby -Ilib -Iintegration $$f || exit 1; \
+	done
+
+# records the payloads of the real daemon into spec/fixtures/docker/ (commit them when the Docker version changes)
+capture-fixtures:
+	docker compose -f docker-compose.integration.yml run --rm -e MKIT_TARGET=capture-fixtures-run tests; \
+	status=$$?; docker compose -f docker-compose.integration.yml down; exit $$status
+
+# inside the tests container; the files it writes get the owner of the checkout, not root
+capture-fixtures-run:
+	bundle exec ruby -Ilib -Iintegration integration/capture_fixtures.rb
+	chown -R $$(stat -c %u:%g Makefile) spec/fixtures
 
 lint:
 	bundle exec rubocop lib/ bin/

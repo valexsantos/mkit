@@ -10,7 +10,7 @@ Payloads answered by a real Docker daemon, read by the `Container::Docker` unit 
 | `events_*.json` | `GET /events` for one scenario: lifecycle in a network, exec, oom, start failed, exited, image pull |
 | `logs_multiplexed.json` | the raw stream of `GET /containers/{id}/logs` (base64), stdout and stderr frames |
 
-Ids, names, times, mac addresses and pids are replaced by stable values, so recording again only changes what Docker
+Ids, names, times, addresses (ip and mac) and pids are replaced by stable values, so recording again only changes what Docker
 changed.
 
 Recorded with `make capture-fixtures` (`integration/capture_fixtures.rb`, it runs against a throwaway `docker:dind`).
