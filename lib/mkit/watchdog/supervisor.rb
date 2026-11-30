@@ -73,8 +73,9 @@ module MKIt
         return if @creating.call(pod) # its container is being created (e.g. pulling the image): do not start another
 
         crashes = pod.crash_count + 1
-        # recorded first: a start that fails must back off too
-        pod.update!(crash_count: crashes, next_restart_at: now + @backoff.seconds(crashes))
+        # recorded first: a start that fails must back off too; and only if the pod is still wanted running
+        return unless pod.claim_restart(crashes, now + @backoff.seconds(crashes))
+
         MKItLogger.warn("pod #{pod.name} is down, starting it again (attempt #{crashes})")
         pod.start
       end

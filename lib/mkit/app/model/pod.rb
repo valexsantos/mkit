@@ -144,6 +144,15 @@ class Pod < ActiveRecord::Base
     desired_state == RUNNING
   end
 
+  # Takes the right to restart the pod now: records the attempt only if the pod is still wanted running and nobody
+  # else counted one since it was read (compare and set). False when the pod was stopped, destroyed or restarted by
+  # someone else in the meantime: the caller must not start it.
+  def claim_restart(crashes, next_restart_at)
+    claimed = self.class.where(id: id, desired_state: RUNNING, crash_count: crash_count)
+                  .update_all(crash_count: crashes, next_restart_at: next_restart_at)
+    claimed == 1
+  end
+
   # It ran before, should run, and is down: the supervisor is bringing it back (crash or failed liveness).
   def restarting?
     wanted_running? && !live && !started_at.nil?

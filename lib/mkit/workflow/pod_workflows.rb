@@ -15,12 +15,29 @@ module MKIt
 
       private
 
+      # Idempotent: a container that already exists (another creation, or this step running again after a daemon
+      # restart) is started instead of created. Returns false, doing nothing, when the pod no longer exists.
       def run_pod_container(pod_name)
         pod = Pod.find_by_name(pod_name)
+        if pod.nil?
+          MKItLogger.warn("pod #{pod_name} no longer exists, not creating its container")
+          return false
+        end
+
+        @containers.find(pod_name) ? start(pod_name) : create(pod_name, pod)
+        pod.want(Pod::RUNNING) # once it runs: a failed creation is not retried by the supervisor
+        true
+      end
+
+      def start(pod_name)
+        MKItLogger.info("pod #{pod_name} already has a container, starting it")
+        @containers.start(pod_name)
+      end
+
+      def create(pod_name, pod)
         spec = pod.container_spec
         MKItLogger.info("deploying pod #{pod_name} (#{spec.image})")
         run(pod_name, spec)
-        pod.want(Pod::RUNNING) # once it runs: a failed creation is not retried by the supervisor
       end
 
       # logs why the container could not be created or started, then lets the step fail
@@ -64,8 +81,9 @@ module MKIt
         @ready_timeout = settings.dig('ready_timeout')
       end
 
+      # a new pod that is gone cannot replace the old one: the step fails and the old pod keeps serving
       step :run_container, compensate: :discard_new_pod do |ctx|
-        run_pod_container(ctx['pod_name'])
+        raise Container::Error, "pod #{ctx['pod_name']} no longer exists" unless run_pod_container(ctx['pod_name'])
       end
 
       # parks until the new pod is ready (it may be already)

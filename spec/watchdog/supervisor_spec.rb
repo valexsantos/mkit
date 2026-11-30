@@ -98,6 +98,44 @@ describe MKIt::Watchdog::Supervisor do
     end
   end
 
+  # the supervisor works on the pods it listed at the start of the tick; the world moves meanwhile
+  describe 'a pod that changes after the supervisor read it' do
+    it 'is not started when it was stopped meanwhile' do
+      record = pod
+      loaded = Pod.find(record.id)
+      supervisor = described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
+                                       pods: -> { [loaded] })
+      Pod.where(id: record.id).update_all(desired_state: 'stopped')
+      containers.expects(:start).never
+      MkitJob.expects(:publish).never
+      supervisor.tick(t0)
+      assert_equal 0, record.reload.crash_count
+    end
+
+    it 'is not recreated when it was destroyed meanwhile' do
+      record = pod
+      loaded = Pod.find(record.id)
+      supervisor = described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
+                                       pods: -> { [loaded] })
+      containers.stubs(:find).returns(nil)
+      Pod.where(id: record.id).delete_all
+      MkitJob.expects(:publish).never
+      supervisor.tick(t0)
+    end
+
+    it 'is started once when two supervisors race for the same attempt' do
+      record = pod
+      supervisors = Array.new(2) do
+        loaded = Pod.find(record.id) # both read the pod before either one acted
+        described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
+                            pods: -> { [loaded] })
+      end
+      containers.expects(:start).with('web').once
+      supervisors.each { |supervisor| supervisor.tick(t0) }
+      assert_equal 1, record.reload.crash_count
+    end
+  end
+
   it 'leaves alone the pods wanted stopped' do
     pod(desired_state: 'stopped')
     containers.expects(:start).never

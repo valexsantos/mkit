@@ -21,6 +21,8 @@ describe 'pod workflows' do
   describe MKIt::Workflow::CreatePodWorkflow do
     let(:flow) { described_class.new(containers: containers) }
 
+    before { containers.stubs(:find).with('p1').returns(nil) }
+
     it 'is named create_pod' do
       assert_equal 'create_pod', flow.name
     end
@@ -56,6 +58,27 @@ describe 'pod workflows' do
       containers.expects(:remove).with('p1')
       flow.undo_step(flow.steps.first, context)
     end
+
+    describe 'run again, or racing with another creation' do
+      let(:spec) { MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx')) }
+
+      it 'starts the container that already exists instead of creating another' do
+        pod = stub(container_spec: spec, want: true)
+        Pod.stubs(:find_by_name).with('p1').returns(pod)
+        containers.stubs(:find).with('p1').returns(MKIt::Container::Info.new(id: 'abc', name: 'p1', running: false))
+        containers.expects(:run).never
+        containers.expects(:start).with('p1')
+        pod.expects(:want).with('running')
+        run_all(flow)
+      end
+
+      it 'leaves a pod that no longer exists alone' do
+        Pod.stubs(:find_by_name).with('p1').returns(nil)
+        containers.expects(:run).never
+        containers.expects(:start).never
+        run_all(flow)
+      end
+    end
   end
 
   describe MKIt::Workflow::DestroyPodWorkflow do
@@ -88,6 +111,12 @@ describe 'pod workflows' do
 
     def step(name)
       flow.steps.find { |s| s.name == name }
+    end
+
+    it 'fails the step when the new pod no longer exists, so the old one keeps serving' do
+      Pod.stubs(:find_by_name).with('new').returns(nil)
+      containers.expects(:run).never
+      assert_raises(MKIt::Container::Error) { flow.run_step(step(:run_container), context) }
     end
 
     it 'is named replace_pod' do
