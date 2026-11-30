@@ -37,14 +37,14 @@ class Service < ActiveRecord::Base
 
   def self.create(yaml)
     config = yaml["service"]
-    raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config.name).nil?
+    raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config['name']).nil?
 
     ActiveRecord::Base.transaction do
       srv = Service.new(
-        name: config.name,
+        name: config['name'],
         version: 1,
-        image: config.image,
-        command: config.command,
+        image: config['image'],
+        command: config['command'],
         status: MKIt::Status::CREATING
       )
 
@@ -73,31 +73,31 @@ class Service < ActiveRecord::Base
   end
 
   def configure(config)
-    self.image = config.image if config.image != self.image
-    self.command = config.command if config.command != self.command
+    self.image = config['image'] if config['image'] != self.image
+    self.command = config['command'] if config['command'] != self.command
 
-    self.resource = Resource.create(config.resources)
+    self.resource = Resource.create(config['resources'])
     self.configure_probes(config)
 
     # docker network
-    if config.network.nil? || config.network.empty?
+    if config['network'].nil? || config['network'].empty?
       self.pods_network="mkit"
     else
-      self.pods_network=config.network
+      self.pods_network=config['network']
     end
     self.create_pods_network
 
     # haproxy config
-    self.ingress = Ingress.create(config.ingress)
+    self.ingress = Ingress.create(config['ingress'])
 
     # volumes
     self.volume = []
-    config.volumes&.each { |volume|
+    config['volumes']&.each { |volume|
       self.add_volume(volume)
     }
     # environment
     self.service_config=[]
-    config.environment&.each_pair { |key,value|
+    config['environment']&.each_pair { |key,value|
       self.add_service_config(key, value)
     }
     self.volume.each { | volume |
@@ -107,7 +107,7 @@ class Service < ActiveRecord::Base
 
   # liveness / readiness probes (optional)
   def configure_probes(config)
-    self.probes = Probe.build_all(config.probes)
+    self.probes = Probe.build_all(config['probes'])
   end
 
   def probe(kind)
@@ -117,7 +117,7 @@ class Service < ActiveRecord::Base
   def update!(yaml)
     ActiveRecord::Base.transaction do
       config = yaml["service"]
-      raise MKIt::ServiceNameMismatch.new unless config.name == self.name
+      raise MKIt::ServiceNameMismatch.new unless config['name'] == self.name
       self.version+=1
       self.configure(config)
 

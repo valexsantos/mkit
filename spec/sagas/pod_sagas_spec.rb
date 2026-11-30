@@ -17,7 +17,7 @@ require 'mkit/sagas/destroy_pod_saga'
 # the sagas only start the workflow that does the work
 describe 'pod sagas' do
   let(:engine) { mock('engine') }
-  let(:job) { OpenStruct.new(topic: 'x', service_id: 3, data: { 'pod_name' => 'p1' }) }
+  let(:job) { stub(topic: 'x', service_id: 3, data: { 'pod_name' => 'p1' }) }
 
   describe MKIt::CreatePodSaga do
     it 'listens to create_pod_saga' do

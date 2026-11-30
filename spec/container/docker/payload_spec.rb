@@ -6,10 +6,10 @@ require 'mkit/container/docker/payload'
 
 describe MKIt::Container::Docker::Payload do
   def payload(resource: nil, command: 'sh -c "echo hi"')
-    svc = OpenStruct.new(
+    svc = stub(
       image: 'nginx:1', command: command, pods_network: 'mkit', my_dns: '10.0.0.1', resource: resource,
-      service_config: [OpenStruct.new(ctype: MKIt::CType::ENVIRONMENT.to_s, key: 'A', value: 'b c')],
-      volume: [OpenStruct.new(name: 'v', path: '/data')]
+      service_config: [stub(ctype: MKIt::CType::ENVIRONMENT.to_s, key: 'A', value: 'b c')],
+      volume: [stub(name: 'v', path: '/data')]
     )
     described_class.new(MKIt::Container::Spec.new(name: 'p1', service: svc)).to_h
   end
@@ -25,7 +25,7 @@ describe MKIt::Container::Docker::Payload do
   end
 
   it 'sends no dns entry when the service has none' do
-    svc = OpenStruct.new(image: 'i', pods_network: 'n', my_dns: nil)
+    svc = stub(image: 'i', command: nil, pods_network: 'n', my_dns: nil, service_config: [], volume: [], resource: nil)
     h = described_class.new(MKIt::Container::Spec.new(name: 'p', service: svc)).to_h
     assert_empty h['HostConfig']['Dns']
   end
@@ -35,7 +35,7 @@ describe MKIt::Container::Docker::Payload do
   end
 
   it 'maps resource limits to NanoCpus and bytes' do
-    hc = payload(resource: OpenStruct.new(cpu_limits: '500m', memory_limits: '512m',
+    hc = payload(resource: stub(cpu_limits: '500m', memory_limits: '512m',
                                           memory_swap_limits: '1024m'))['HostConfig']
     assert_equal 500_000_000, hc['NanoCpus']
     assert_equal 512 * 1024 * 1024, hc['Memory']

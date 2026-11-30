@@ -16,7 +16,7 @@ module MKIt
       if Pool.find_by_name(MKIt::Utils.me).nil?
         st = Pool.new(
           name: MKIt::Utils.me,
-          ip: MKIt::Config.mkit.my_network.ip,
+          ip: MKIt::Config.mkit.dig('my_network', 'ip'),
           range: '10-200',
           netmask: '24',
           preferred: true

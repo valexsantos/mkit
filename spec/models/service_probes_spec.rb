@@ -25,25 +25,25 @@ describe Service do
 
   describe '#configure_probes' do
     it 'keeps the configured probes' do
-      service.configure_probes(OpenStruct.new(probes: section))
+      service.configure_probes({ 'probes' => section })
       assert_equal %w[liveness readiness], service.probes.map(&:kind)
     end
 
     it 'replaces the previous ones' do
-      service.configure_probes(OpenStruct.new(probes: section))
-      service.configure_probes(OpenStruct.new(probes: { 'liveness' => { 'type' => 'cmd', 'command' => 'x' } }))
+      service.configure_probes({ 'probes' => section })
+      service.configure_probes({ 'probes' => { 'liveness' => { 'type' => 'cmd', 'command' => 'x' } } })
       assert_equal ['liveness'], service.reload.probes.map(&:kind)
     end
 
     it 'clears them when the section is gone' do
-      service.configure_probes(OpenStruct.new(probes: section))
-      service.configure_probes(OpenStruct.new)
+      service.configure_probes({ 'probes' => section })
+      service.configure_probes({})
       assert_empty service.reload.probes
     end
   end
 
   describe '#probe' do
-    before { service.configure_probes(OpenStruct.new(probes: section)) }
+    before { service.configure_probes({ 'probes' => section }) }
 
     it 'finds the probe of a kind, by name or symbol' do
       assert_equal 'http', service.probe(:liveness).probe_type
@@ -51,7 +51,7 @@ describe Service do
     end
 
     it 'is nil for a kind that is not configured' do
-      service.configure_probes(OpenStruct.new)
+      service.configure_probes({})
       assert_nil service.probe(:readiness)
     end
   end

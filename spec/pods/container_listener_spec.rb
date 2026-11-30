@@ -9,7 +9,7 @@ class Pod; end unless defined?(Pod)
 describe MKIt::ContainerListener do
   let(:containers) { mock('containers') }
   let(:events) { mock('events') }
-  let(:api) { OpenStruct.new(containers: containers, events: events) }
+  let(:api) { stub(containers: containers, events: events) }
   let(:service) { mock('service') }
   let(:pod) { stub('pod', service: service, name: 'web') }
   let(:reconciler) { stub('reconciler', call: []) }

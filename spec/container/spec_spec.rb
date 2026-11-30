@@ -5,10 +5,10 @@ require 'mkit/container/spec'
 
 describe MKIt::Container::Spec do
   def service(**attrs)
-    OpenStruct.new({ image: 'nginx:1', command: 'sh -c "echo hi"', pods_network: 'mkit', my_dns: '10.0.0.1',
-                     service_config: [OpenStruct.new(ctype: MKIt::CType::ENVIRONMENT.to_s, key: 'A', value: 'b c'),
-                                     OpenStruct.new(ctype: 'other', key: 'X', value: 'y')],
-                     volume: [OpenStruct.new(name: 'v', path: '/data')] }.merge(attrs))
+    stub({ image: 'nginx:1', command: 'sh -c "echo hi"', pods_network: 'mkit', my_dns: '10.0.0.1',
+                     service_config: [stub(ctype: MKIt::CType::ENVIRONMENT.to_s, key: 'A', value: 'b c'),
+                                     stub(ctype: 'other', key: 'X', value: 'y')],
+                     volume: [stub(name: 'v', path: '/data')], resource: nil }.merge(attrs))
   end
 
   let(:spec) { described_class.new(name: 'p1', service: service) }
@@ -37,7 +37,7 @@ describe MKIt::Container::Spec do
   end
 
   it 'reads limits expressed as <n>m' do
-    res = OpenStruct.new(cpu_limits: '500m', memory_limits: '512m', memory_swap_limits: nil)
+    res = stub(cpu_limits: '500m', memory_limits: '512m', memory_swap_limits: nil)
     s = described_class.new(name: 'p', service: service(resource: res))
     assert_equal 500, s.cpu_millicores
     assert_equal 512, s.memory_mib

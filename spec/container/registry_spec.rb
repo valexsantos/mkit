@@ -29,11 +29,11 @@ describe MKIt::Container::Registry do
 
   describe '.configure_from' do
     def config(**attrs)
-      OpenStruct.new(attrs)
+      attrs.transform_keys(&:to_s)
     end
 
     def container(**attrs)
-      OpenStruct.new(attrs)
+      attrs.transform_keys(&:to_s)
     end
 
     it 'uses mkit.container.runtime and socket' do

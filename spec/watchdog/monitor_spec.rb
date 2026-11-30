@@ -24,12 +24,12 @@ describe MKIt::Watchdog::Monitor do
   let(:info) { MKIt::Container::Info.new(id: 'abc', name: 'web', running: true) }
 
   def probe(kind, type: 'http', **attrs)
-    OpenStruct.new({ kind: kind, probe_type: type, interval: 10, timeout: 1, failure_threshold: 2,
+    stub({ kind: kind, probe_type: type, interval: 10, timeout: 1, failure_threshold: 2,
                      success_threshold: 1, initial_delay: 0 }.merge(attrs))
   end
 
   def pod(probes, started_at: t0, id: 1)
-    service = OpenStruct.new(probes: probes)
+    service = stub(probes: probes)
     stub("pod #{id}", id: id, name: 'web', service_id: 9, ip: '10.0.0.5', started_at: started_at, service: service,
                       apply_probe: true, sync: true)
   end

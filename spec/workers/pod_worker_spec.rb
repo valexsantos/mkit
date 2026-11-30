@@ -22,7 +22,7 @@ describe MKIt::PodWorker do
   let(:pod) { mock('pod') }
 
   def job(topic)
-    OpenStruct.new(topic: topic, service_id: 1, pod_id: 5)
+    stub(topic: topic, service_id: 1, pod_id: 5)
   end
 
   it 'listens to restart_pod' do

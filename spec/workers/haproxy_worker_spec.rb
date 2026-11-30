@@ -21,7 +21,7 @@ describe MKIt::HAProxyWorker do
   let(:service) { stub('service', name: 'web', proxy_filename: '0012_web.cfg') }
 
   def job(topic, **attrs)
-    OpenStruct.new({ topic: topic, service_id: 1 }.merge(attrs))
+    stub({ topic: topic, service_id: 1 }.merge(attrs))
   end
 
   before { Service.stubs(:find).with(1).returns(service) }

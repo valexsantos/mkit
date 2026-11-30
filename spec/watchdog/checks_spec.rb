@@ -7,10 +7,10 @@ require 'mkit/watchdog/http_check'
 require 'mkit/watchdog/cmd_check'
 
 describe 'probe checks' do
-  let(:pod) { OpenStruct.new(name: 'web', ip: '10.0.0.5') }
+  let(:pod) { stub(name: 'web', ip: '10.0.0.5') }
 
   describe MKIt::Watchdog::HttpCheck do
-    let(:probe) { OpenStruct.new(port: 8080, path: '/health', timeout: 1) }
+    let(:probe) { stub(port: 8080, path: '/health', timeout: 1) }
 
     def check(code: nil, error: nil)
       fetcher = lambda do |host, port, path, timeout|
@@ -50,7 +50,7 @@ describe 'probe checks' do
     end
 
     it 'fails without an ip, without asking' do
-      pod.ip = nil
+      pod.stubs(:ip).returns(nil)
       result = described_class.new(fetcher: ->(*) { flunk }).call(pod, probe)
       refute result.ok?
     end
@@ -69,16 +69,16 @@ describe 'probe checks' do
 
       it 'talks http' do
         server = serve('200 OK')
-        pod.ip = '127.0.0.1'
-        assert described_class.new.call(pod, OpenStruct.new(port: server.addr[1], path: '/', timeout: 1)).ok?
+        pod.stubs(:ip).returns('127.0.0.1')
+        assert described_class.new.call(pod, stub(port: server.addr[1], path: '/', timeout: 1)).ok?
       ensure
         server&.close
       end
 
       it 'fails on a server error' do
         server = serve('503 Service Unavailable')
-        pod.ip = '127.0.0.1'
-        refute described_class.new.call(pod, OpenStruct.new(port: server.addr[1], path: '/', timeout: 1)).ok?
+        pod.stubs(:ip).returns('127.0.0.1')
+        refute described_class.new.call(pod, stub(port: server.addr[1], path: '/', timeout: 1)).ok?
       ensure
         server&.close
       end
@@ -87,15 +87,15 @@ describe 'probe checks' do
         server = TCPServer.new('127.0.0.1', 0)
         port = server.addr[1]
         server.close
-        pod.ip = '127.0.0.1'
-        refute described_class.new.call(pod, OpenStruct.new(port: port, path: '/', timeout: 1)).ok?
+        pod.stubs(:ip).returns('127.0.0.1')
+        refute described_class.new.call(pod, stub(port: port, path: '/', timeout: 1)).ok?
       end
     end
   end
 
   describe MKIt::Watchdog::CmdCheck do
     let(:containers) { mock('containers') }
-    let(:probe) { OpenStruct.new(command: 'pg_isready -q', timeout: 1) }
+    let(:probe) { stub(command: 'pg_isready -q', timeout: 1) }
     let(:check) { described_class.new(containers: containers) }
 
     it 'passes when the command succeeds in the container' do
@@ -117,7 +117,7 @@ describe 'probe checks' do
 
     it 'fails when the command takes longer than the timeout' do
       containers.stubs(:exec).with { sleep 2 }
-      result = check.call(pod, OpenStruct.new(command: 'slow', timeout: 0.1))
+      result = check.call(pod, stub(command: 'slow', timeout: 0.1))
       refute result.ok?
       assert_match(/timed out/i, result.message)
     end

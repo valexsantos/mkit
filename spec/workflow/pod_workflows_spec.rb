@@ -26,14 +26,14 @@ describe 'pod workflows' do
     end
 
     it 'runs the pod container spec' do
-      spec = MKIt::Container::Spec.new(name: 'p1', service: OpenStruct.new(image: 'nginx'))
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
       Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec))
       containers.expects(:run).with(spec)
       run_all(flow)
     end
 
     it 'logs why the container could not be started and lets the step fail' do
-      spec = MKIt::Container::Spec.new(name: 'p1', service: OpenStruct.new(image: 'nginx:9'))
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx:9'))
       Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec))
       containers.stubs(:run).raises(MKIt::Container::Error.new('image not found', status: 404))
       MKItLogger.expects(:error).with(all_of(includes('pod p1 (nginx:9) could not be started'),
