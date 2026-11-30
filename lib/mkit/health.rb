@@ -28,6 +28,17 @@ module MKIt
       lines.all?(&:healthy)
     end
 
+    # the same report for /api/v1: { 'healthy' => bool, 'loops' => [{ 'name', 'healthy', 'last_tick_at', 'last_error' }] }
+    def to_h
+      {
+        'healthy' => healthy?,
+        'loops' => lines.map do |l|
+          { 'name' => l.name, 'healthy' => l.healthy, 'last_tick_at' => l.last_tick_at&.utc&.iso8601,
+            'last_error' => l.last_error&.message }
+        end
+      }
+    end
+
     def to_s
       width = @loops.keys.map(&:length).max.to_i
       lines.map { |line| format_line(line, width) }.join("\n") << "\n"

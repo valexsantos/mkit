@@ -1,0 +1,96 @@
+# JSON API (`/api/v1`)
+
+What the web dashboard reads, and what any other client can use. The text endpoints of the CLI (`/services`, `/mkit/...`)
+are not changed.
+
+## Authentication
+Every call, like the rest of the server, needs the header `X-API-KEY: <client id>`, an id of the `clients` list of
+`mkit_config.yml` (the one `mkit init` makes). The server answers `https` by default. Without a valid key the answer is
+`401`.
+
+## Errors
+Any answer with a status of 400 or more, on a path of `/api/v1`, is
+
+```json
+{ "error": { "code": 404, "message": "Couldn't find Service 'nope'" } }
+```
+
+## Endpoints
+
+| endpoint | answer |
+|---|---|
+| `GET /api/v1/overview` | mkit, services, pods, host and container runtime in one answer |
+| `GET /api/v1/services` | the services |
+| `GET /api/v1/services/:id` | one service, by id or by name |
+| `PUT /api/v1/services/:id/start` | start it: `202` with the service |
+| `PUT /api/v1/services/:id/stop` | stop it: `202` |
+| `PUT /api/v1/services/:id/restart` | stop and start it: `202` |
+| `GET /api/v1/containers` | the containers of the runtime, running or not |
+| `GET /api/v1/images` | the images of the runtime |
+| `GET /api/v1/volumes` | the volumes of the runtime |
+| `GET /api/v1/host` | cpu and memory of the machine mkitd runs on |
+| `GET /api/v1/health` | the loops of the daemon: `200`, or `503` when one is stuck |
+
+The three operations are asynchronous (they publish a job): the `202` carries the service as it was when the request
+came; read it again a moment later. A path of `/api/v1` that is not in the table answers `404`.
+
+If the container runtime does not answer, `containers`, `images` and `volumes` answer `503`; `overview` still answers
+and says so in `docker`.
+
+### Service
+```json
+{
+  "id": 1, "name": "httpbin", "ip": "10.210.198.10",
+  "ports": [{ "mode": "http", "port": 80, "ssl": false }],
+  "status": "RUNNING", "pods_ready": 1, "pods_total": 1,
+  "pods": [{
+    "name": "ba4ef6f1d033", "phase": "RUNNING", "ready": true, "ip": "172.17.0.4", "restarts": 0,
+    "created_at": "2026-11-30T11:57:00Z", "started_at": "2026-11-30T11:58:00Z",
+    "age_seconds": 180, "up_seconds": 120, "next_restart_at": null, "creation_error": null
+  }]
+}
+```
+`phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
+container last started, `null` while it is not running. `next_restart_at` is only there while the supervisor waits to
+restart the pod, `creation_error` when the container could not be created.
+
+### Containers, images, volumes
+Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none does). The owner comes from the models
+(the image of the service, its `docker://` volumes, the names of its pods), not from labels of the runtime.
+
+```json
+{ "id": "...", "name": "httpbin-1", "image": "kennethreitz/httpbin", "state": "running", "status": "Up 2 hours",
+  "created_at": "2026-11-30T10:00:00Z",
+  "used_by": { "service_id": 1, "service_name": "httpbin", "pod": "httpbin-1" } }
+
+{ "id": "sha256:...", "tags": ["alpine:3.20"], "bytes": 12182311, "shared_bytes": null, "containers": 1,
+  "created_at": "2026-04-17T00:00:00Z", "used_by": [{ "service_id": 2, "service_name": "web" }] }
+
+{ "name": "data", "driver": "local", "mountpoint": "/var/lib/docker/volumes/data/_data", "bytes": 0, "ref_count": 1,
+  "created_at": "2026-11-30T10:00:00Z", "used_by": [{ "service_id": 3, "service_name": "db" }] }
+```
+A size or a count that the runtime does not know is `null`.
+
+### Overview
+```json
+{
+  "mkit": { "version": "0.40.0", "started_at": "...", "uptime_seconds": 9005,
+            "health": { "healthy": true, "loops": [{ "name": "watchdog", "healthy": true, "last_tick_at": "...", "last_error": null }] } },
+  "services": { "total": 3, "by_status": { "RUNNING": 2, "STOPPED": 1 } },
+  "pods": { "total": 6, "by_phase": { "RUNNING": 5, "RESTARTING": 1 } },
+  "host": { "cpus": 4, "load": [1.2, 0.9, 0.6], "memory": { "total": 8589934592, "available": 5000000000, "used": 3589934592 } },
+  "docker": {
+    "available": true, "name": "host", "version": "29.8.0", "api_version": "1.56", "os": "Ubuntu 22.04", "kernel": "5.15",
+    "driver": "overlay2", "root_dir": "/var/lib/docker", "cpus": 4, "memory": 8589934592,
+    "containers_total": 11, "containers_running": 4, "images": 11,
+    "usage": { "images": { "total": 11, "active": 5, "bytes": 4482412810, "reclaimable": 2949000000 },
+               "containers": {}, "volumes": {}, "build_cache": {} }
+  }
+}
+```
+- `host.load` and `host.memory` are `null` when the machine has no `/proc` (not Linux).
+- `docker.usage` is what the daemon says it stores, by kind: how many objects (`total`), how many are in use (`active`),
+  their `bytes` and the bytes that could be freed (`reclaimable`). The runtime does not report the capacity or the free
+  space of the disk, so there is no percentage of the disk. The daemon works these numbers out when asked and it can
+  take seconds, so `overview` reads them from a cache of 60 seconds.
+- When the runtime does not answer, `docker` is `{ "available": false, "error": "..." }` and the rest is as usual.

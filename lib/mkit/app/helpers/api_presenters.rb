@@ -1,0 +1,92 @@
+# frozen_string_literal: true
+
+require 'time'
+
+module MKIt
+  # What /api/v1 says about each resource, as plain hashes with string keys (the controller only turns them into
+  # JSON). Times are ISO 8601 in UTC, durations are in seconds.
+  module ApiPresenters
+    module_function
+
+    def service(srv, now:)
+      pods = srv.pod.to_a
+      {
+        'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv), 'status' => srv.status,
+        'pods_ready' => pods.count(&:ready?), 'pods_total' => pods.size,
+        'pods' => pods.map { |p| pod(p, now: now) }
+      }
+    end
+
+    def pod(pod, now:)
+      {
+        'name' => pod.name, 'phase' => pod.phase, 'ready' => pod.ready? ? true : false, 'ip' => pod.ip,
+        'restarts' => pod.restart_count, 'creation_error' => pod.creation_error
+      }.merge(pod_times(pod, now))
+    end
+
+    def pod_times(pod, now)
+      {
+        'created_at' => iso(pod.created_at), 'started_at' => iso(pod.started_at),
+        'age_seconds' => seconds_since(pod.created_at, now),
+        'up_seconds' => pod.live? ? seconds_since(pod.started_at, now) : nil,
+        'next_restart_at' => iso(upcoming(pod.next_restart_at, now))
+      }
+    end
+
+    def container(summary, owner)
+      {
+        'id' => summary.id, 'name' => summary.name, 'image' => summary.image, 'state' => summary.state,
+        'status' => summary.status, 'created_at' => iso(summary.created_at), 'used_by' => owner
+      }
+    end
+
+    def image(image, owners)
+      {
+        'id' => image.id, 'tags' => image.tags, 'bytes' => image.bytes, 'shared_bytes' => image.shared_size,
+        'containers' => image.containers, 'created_at' => iso(image.created_at), 'used_by' => owners
+      }
+    end
+
+    def volume(volume, owners)
+      {
+        'name' => volume.name, 'driver' => volume.driver, 'mountpoint' => volume.mountpoint, 'bytes' => volume.bytes,
+        'ref_count' => volume.ref_count, 'created_at' => iso(volume.created_at), 'used_by' => owners
+      }
+    end
+
+    # what the runtime stores, by kind of object
+    def usage(usage)
+      %w[images containers volumes build_cache].to_h do |kind|
+        category = usage.public_send(kind)
+        [kind, { 'total' => category.total, 'active' => category.active, 'bytes' => category.bytes,
+                 'reclaimable' => category.reclaimable }]
+      end
+    end
+
+    def system(info)
+      {
+        'name' => info.name, 'version' => info.version, 'api_version' => info.api_version, 'os' => info.os,
+        'kernel' => info.kernel, 'driver' => info.driver, 'root_dir' => info.root_dir, 'cpus' => info.cpus,
+        'memory' => info.memory, 'containers_total' => info.containers_total,
+        'containers_running' => info.containers_running, 'images' => info.images
+      }
+    end
+
+    def ports(srv)
+      Array(srv.ingress&.frontends).map { |f| { 'mode' => f.mode, 'port' => f.port, 'ssl' => f.ssl? ? true : false } }
+    end
+
+    def iso(time)
+      time&.utc&.iso8601
+    end
+
+    def seconds_since(time, now)
+      time && (now - time).to_i
+    end
+
+    # a restart that is already past is not announced
+    def upcoming(time, now)
+      time if time && time > now
+    end
+  end
+end

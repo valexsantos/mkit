@@ -22,6 +22,11 @@ module DockerFixtures
     load("events_#{name}.json")
   end
 
+  # what a list endpoint answered (containers, images, volumes, volumes_usage, system_info, system_df, version)
+  def listing(name)
+    load("list_#{name}.json")
+  end
+
   # raw bytes of the log stream
   def logs(name)
     Base64.strict_decode64(load("logs_#{name}.json").fetch('base64'))

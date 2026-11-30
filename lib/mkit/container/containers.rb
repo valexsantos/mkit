@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/container/abstract'
+require 'mkit/container/models'
 
 module MKIt
   module Container
@@ -10,12 +11,13 @@ module MKIt
 
       # run(spec): creates (pulling the image if needed) and starts a container, returns its id
       # find(id): Container::Info, nil when the container does not exist
+      # list: [Container::ContainerSummary], every container of the runtime, running or not
       # exec(id, cmd): runs cmd inside the container and returns its output (raises ExecFailed)
       # logs(id, tail:): last log lines as text
       # log_path(id): log file in the host, nil when the log driver has none
       # follow_logs(id, **query) { |text| }: streams log text as it is produced
       # attach_exec(id, cmd, detached:): starts an interactive exec, returns a bidirectional IO
-      abstract_methods :run, :start, :stop, :remove, :find, :exec, :logs, :log_path,
+      abstract_methods :run, :start, :stop, :remove, :find, :list, :exec, :logs, :log_path,
                        :follow_logs, :attach_exec
     end
   end

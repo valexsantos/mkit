@@ -1,0 +1,94 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'time'
+require 'mkit/version'
+require 'mkit/ttl_cache'
+require 'mkit/container/models'
+require 'mkit/container/errors'
+require 'mkit/app/helpers/overview'
+
+describe MKIt::Overview do
+  OvPod = Struct.new(:phase)
+  OvService = Struct.new(:status, :pod)
+
+  STARTED = Time.utc(2026, 11, 30, 10, 0, 0)
+  NOW_OV = Time.utc(2026, 11, 30, 12, 30, 5)
+
+  def category(total)
+    MKIt::Container::UsageCategory.new(total: total, active: 1, bytes: 10 * total, reclaimable: 2)
+  end
+
+  let(:system) do
+    info = MKIt::Container::SystemInfo.new(name: 'h', version: '29.10.1', api_version: '1.57', os: 'Linux', kernel: '5',
+                                           driver: 'overlay2', root_dir: '/d', cpus: 2, memory: 100, containers_total: 3,
+                                           containers_running: 1, images: 2)
+    usage = MKIt::Container::DiskUsage.new(images: category(2), containers: category(3), volumes: category(1),
+                                           build_cache: category(0))
+    stub('system', info: info, usage: usage)
+  end
+  let(:host) { stub('host', snapshot: { 'cpus' => 2, 'load' => [0.1, 0.2, 0.3], 'memory' => nil }) }
+  let(:health) { stub('health', to_h: { 'healthy' => true, 'loops' => [] }) }
+  let(:cache) { MKIt::TtlCache.new(ttl: 60, clock: -> { NOW_OV }) }
+  let(:services) do
+    [OvService.new('RUNNING', [OvPod.new('RUNNING'), OvPod.new('STARTING')]), OvService.new('RUNNING', [OvPod.new('RUNNING')]),
+     OvService.new('STOPPED', [])]
+  end
+
+  def overview(**over)
+    described_class.new(**{ services: services, system: system, host: host, health: health, cache: cache,
+                            started_at: STARTED, now: -> { NOW_OV } }.merge(over)).to_h
+  end
+
+  it 'says which mkit it is, since when and how long it has been up, with the health of its loops' do
+    h = overview['mkit']
+
+    assert_equal MKIt::VERSION, h['version']
+    assert_equal '2026-11-30T10:00:00Z', h['started_at']
+    assert_equal 9005, h['uptime_seconds']
+    assert_equal({ 'healthy' => true, 'loops' => [] }, h['health'])
+  end
+
+  it 'counts the services by status and the pods by phase' do
+    h = overview
+
+    assert_equal({ 'total' => 3, 'by_status' => { 'RUNNING' => 2, 'STOPPED' => 1 } }, h['services'])
+    assert_equal({ 'total' => 3, 'by_phase' => { 'RUNNING' => 2, 'STARTING' => 1 } }, h['pods'])
+  end
+
+  it 'has zero and nothing to count without services' do
+    h = overview(services: [])
+
+    assert_equal({ 'total' => 0, 'by_status' => {} }, h['services'])
+    assert_equal({ 'total' => 0, 'by_phase' => {} }, h['pods'])
+  end
+
+  it 'has the host' do
+    assert_equal [2, nil], overview['host'].values_at('cpus', 'memory')
+  end
+
+  it 'has the daemon and what it stores' do
+    docker = overview['docker']
+
+    assert_equal [true, '29.10.1', 'overlay2'], docker.values_at('available', 'version', 'driver')
+    assert_equal({ 'total' => 3, 'active' => 1, 'bytes' => 30, 'reclaimable' => 2 }, docker['usage']['containers'])
+  end
+
+  it 'asks the daemon for what it stores once inside the cache ttl, not on every call' do
+    system.expects(:usage).once.returns(system.usage)
+    overview
+    overview
+  end
+
+  describe 'when the container runtime does not answer' do
+    before { system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket /var/run/docker.sock') }
+
+    it 'still answers, and says that docker is not available and why' do
+      h = overview
+
+      assert_equal({ 'available' => false, 'error' => 'cannot reach socket /var/run/docker.sock' }, h['docker'])
+      assert_equal 3, h['services']['total']
+      assert_equal MKIt::VERSION, h['mkit']['version']
+    end
+  end
+end

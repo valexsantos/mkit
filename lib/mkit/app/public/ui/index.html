@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mkit</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">mkit</span> <span id="version" class="muted"></span></div>
+    <nav id="tabs" aria-label="Sections">
+      <a href="#/overview">Overview</a>
+      <a href="#/services">Services</a>
+      <a href="#/images">Images</a>
+      <a href="#/volumes">Volumes</a>
+      <a href="#/containers">Containers</a>
+    </nav>
+    <div class="tools">
+      <span id="health"></span>
+      <span id="updated" class="muted"></span>
+      <button id="theme" type="button" class="button quiet">Theme</button>
+      <button id="forget-key" type="button" class="button quiet">Key</button>
+    </div>
+  </header>
+
+  <p id="problem" class="notice" data-tone="serious" role="alert" hidden></p>
+  <main id="view" aria-live="polite"></main>
+  <div id="toasts" class="toasts" role="status"></div>
+
+  <dialog id="key-dialog">
+    <form id="key-form" method="dialog" class="dialog-body">
+      <h2>Client key</h2>
+      <p>Paste the client id that <code>mkit init</code> made (the one in the <code>clients</code> list of the server). It stays in this browser.</p>
+      <p id="key-error" class="notice" data-tone="serious"></p>
+      <input id="key-input" type="password" autocomplete="off" aria-label="Client key" required>
+      <div class="dialog-actions"><button class="button primary" type="submit">Continue</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog">
+    <form method="dialog" class="dialog-body">
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button class="button" value="cancel">Cancel</button>
+        <button id="confirm-ok" class="button primary" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -172,6 +172,26 @@ error, and answers 503 when one is stuck or dead (no tick for 3 intervals plus 6
 Stop a pod through mkit (`mkit stop`): a `docker stop` made from outside is undone by the supervisor. Nothing is
 restarted while mkitd is down; after a host reboot the containers start when mkitd does.
 
+## JSON API and dashboard
+
+`ApiController` (`lib/mkit/app/controllers/api_controller.rb`, documented in [api.md](api.md)) serves `/api/v1` as JSON
+behind the same `X-API-KEY` filter as the other controllers; only its own paths answer errors as JSON. The data comes
+from plain objects, so the controller only turns it into JSON:
+
+* `MKIt::ApiPresenters` builds the hashes of a service, a pod, a container, an image, a volume and the runtime numbers.
+* `MKIt::UsedBy` says which service owns an image, a volume or a container, from the models (no labels in the runtime).
+* `MKIt::Overview` puts the overview together; what the runtime stores (`Container::System#usage`) goes through a
+  `MKIt::TtlCache` (60 s), and an unreachable runtime is `docker.available: false`, not a failure of the overview.
+* `MKIt::Host` reads cpu and memory from `/proc` (nil elsewhere).
+* The container contract has the listings for this: `Containers#list`, `Volumes#list`, `Images#list` and `System`
+  (`info`, `usage`), with runtime neutral values (`Container::ContainerSummary`, `Image`, `VolumeInfo`, `SystemInfo`,
+  `DiskUsage`).
+
+`MKIt::UiMiddleware` serves the dashboard (`lib/mkit/app/public/ui`, plain HTML, CSS and JS modules, no build step) at
+`/ui/`. It is the first of the stack, so the page loads without the key (the controllers' filter never sees it); every
+call the page makes to `/api/v1` sends the key in the header. Its answers carry `Content-Security-Policy: default-src
+'self'`: no inline script or style, no external origin.
+
 ## Configuration
 
 Server: `mkit_config.yml` (HAProxy control commands, network, container runtime, DB env, authorized `clients` ids),

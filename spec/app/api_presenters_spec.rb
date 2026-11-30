@@ -1,0 +1,150 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'time'
+require 'mkit/container/models'
+require 'mkit/app/helpers/api_presenters'
+
+describe MKIt::ApiPresenters do
+  NOW_P = Time.utc(2026, 11, 30, 12, 0, 0)
+
+  PFrontend = Struct.new(:mode, :port, :ssl) do
+    def ssl?
+      ssl
+    end
+  end
+  PIngress = Struct.new(:frontends)
+  PLease = Struct.new(:ip)
+  PPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
+                    :creation_error) do
+    def ready?
+      ready
+    end
+
+    def live?
+      live
+    end
+  end
+  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status)
+
+  def pod(name = 'web-1', **opts)
+    attrs = { phase: 'RUNNING', ready: true, restarts: 0, ip: '10.0.0.5', created: NOW_P - 180, started: NOW_P - 120,
+              live: true, next_restart: nil, error: nil }.merge(opts)
+    PPod.new(name, attrs[:phase], attrs[:ready], attrs[:restarts], attrs[:ip], attrs[:created], attrs[:started],
+             attrs[:live], attrs[:next_restart], attrs[:error])
+  end
+
+  def service(pods, **opts)
+    PService.new(opts.fetch(:id, 1), 'web', PLease.new('10.0.0.2'),
+                 PIngress.new([PFrontend.new('http', 80, false), PFrontend.new('http', 443, true)]), pods,
+                 opts.fetch(:status, 'RUNNING'))
+  end
+
+  describe '.pod' do
+    it 'has the state, the times and the ages in seconds' do
+      assert_equal(
+        { 'name' => 'web-1', 'phase' => 'RUNNING', 'ready' => true, 'ip' => '10.0.0.5', 'restarts' => 0,
+          'created_at' => '2026-11-30T11:57:00Z', 'started_at' => '2026-11-30T11:58:00Z', 'age_seconds' => 180,
+          'up_seconds' => 120, 'next_restart_at' => nil, 'creation_error' => nil },
+        described_class.pod(pod, now: NOW_P)
+      )
+    end
+
+    it 'has no up time for a pod that is not running' do
+      assert_nil described_class.pod(pod(live: false, phase: 'STOPPED'), now: NOW_P)['up_seconds']
+    end
+
+    it 'has the time of the next restart only while it is in the future' do
+      soon = pod(phase: 'RESTARTING', live: false, next_restart: NOW_P + 12)
+      past = pod(phase: 'RESTARTING', live: false, next_restart: NOW_P - 5)
+
+      assert_equal '2026-11-30T12:00:12Z', described_class.pod(soon, now: NOW_P)['next_restart_at']
+      assert_nil described_class.pod(past, now: NOW_P)['next_restart_at']
+    end
+
+    it 'has the creation error and tolerates a pod that was never created or started' do
+      failed = pod(phase: 'FAILED', live: false, ip: nil, created: nil, started: nil, error: 'no such image')
+      h = described_class.pod(failed, now: NOW_P)
+
+      assert_equal 'no such image', h['creation_error']
+      assert_nil h['age_seconds']
+      assert_nil h['started_at']
+    end
+  end
+
+  describe '.service' do
+    it 'has the address, the ports and how many pods are ready' do
+      h = described_class.service(service([pod('a'), pod('b', ready: false), pod('c', ready: false)]), now: NOW_P)
+
+      assert_equal [1, 'web', '10.0.0.2', 'RUNNING'], h.values_at('id', 'name', 'ip', 'status')
+      assert_equal [{ 'mode' => 'http', 'port' => 80, 'ssl' => false }, { 'mode' => 'http', 'port' => 443, 'ssl' => true }],
+                   h['ports']
+      assert_equal [1, 3], h.values_at('pods_ready', 'pods_total')
+      assert_equal %w[a b c], h['pods'].map { |p| p['name'] }
+    end
+
+    it 'is 0 of 0 for a service without pods' do
+      h = described_class.service(service([]), now: NOW_P)
+
+      assert_equal [0, 0, []], h.values_at('pods_ready', 'pods_total', 'pods')
+    end
+
+    it 'has no address while the service has no lease, and no ports without ingress' do
+      srv = service([])
+      srv.lease = nil
+      srv.ingress = PIngress.new(nil)
+      h = described_class.service(srv, now: NOW_P)
+
+      assert_nil h['ip']
+      assert_equal [], h['ports']
+    end
+  end
+
+  describe 'what the runtime lists' do
+    let(:owner) { { 'service_id' => 1, 'service_name' => 'web' } }
+
+    it 'container' do
+      c = MKIt::Container::ContainerSummary.new(id: 'abc', name: 'web-1', image: 'nginx', state: 'running',
+                                                status: 'Up 2 minutes', created_at: NOW_P)
+
+      assert_equal({ 'id' => 'abc', 'name' => 'web-1', 'image' => 'nginx', 'state' => 'running',
+                     'status' => 'Up 2 minutes', 'created_at' => '2026-11-30T12:00:00Z', 'used_by' => owner },
+                   described_class.container(c, owner))
+    end
+
+    it 'image, with the tags and the services that use it' do
+      i = MKIt::Container::Image.new(id: 'sha256:1', tags: ['nginx:1'], bytes: 100, shared_size: nil, containers: 2,
+                                     created_at: NOW_P)
+      h = described_class.image(i, [owner])
+
+      assert_equal [['nginx:1'], 100, nil, 2, [owner]], h.values_at('tags', 'bytes', 'shared_bytes', 'containers', 'used_by')
+    end
+
+    it 'volume' do
+      v = MKIt::Container::VolumeInfo.new(name: 'data', driver: 'local', mountpoint: '/v/data', bytes: 5, ref_count: 1,
+                                          created_at: NOW_P)
+      h = described_class.volume(v, [])
+
+      assert_equal ['data', 'local', 5, 1, []], h.values_at('name', 'driver', 'bytes', 'ref_count', 'used_by')
+    end
+
+    it 'what the runtime stores, by kind' do
+      cat = ->(t) { MKIt::Container::UsageCategory.new(total: t, active: 1, bytes: 10 * t, reclaimable: 3) }
+      usage = MKIt::Container::DiskUsage.new(images: cat.call(1), containers: cat.call(2), volumes: cat.call(3),
+                                             build_cache: cat.call(0))
+
+      assert_equal({ 'total' => 2, 'active' => 1, 'bytes' => 20, 'reclaimable' => 3 }, described_class.usage(usage)['containers'])
+      assert_equal %w[build_cache containers images volumes], described_class.usage(usage).keys.sort
+    end
+
+    it 'the daemon' do
+      info = MKIt::Container::SystemInfo.new(name: 'host', version: '29', api_version: '1.57', os: 'Linux',
+                                             kernel: '5', driver: 'overlay2', root_dir: '/d', cpus: 2, memory: 1000,
+                                             containers_total: 3, containers_running: 1, images: 4)
+      h = described_class.system(info)
+
+      assert_equal ['29', '1.57', 'overlay2', 2, 1000], h.values_at('version', 'api_version', 'driver', 'cpus', 'memory')
+      assert_equal [3, 1, 4], h.values_at('containers_total', 'containers_running', 'images')
+    end
+  end
+end
