@@ -194,12 +194,13 @@ class Service < ActiveRecord::Base
     MkitJob.publish(topic: :update_proxy_config, application_id: self.id, data: proxy_config)
   end
 
-  # pods that can receive traffic: the ones with a known ip (a stopped pod keeps its last ip)
+  # pods that can receive traffic: the ready ones (live and with an ip). The ip is checked again so
+  # that a stale ready flag can never render a server line without an address.
   def proxy_pods
-    self.pod.reject { |p| p.ip.to_s.empty? }
+    self.pod.select { |p| p.ready? && !p.ip.to_s.empty? }
   end
 
-  # a proxy config only makes sense when there is a pod to route to
+  # a proxy config only makes sense when there is a ready pod to route to
   def routable?
     proxy_pods.any?
   end
@@ -257,7 +258,7 @@ class Service < ActiveRecord::Base
   # Creates `count` pods and publishes the saga that creates (and starts) their containers.
   def spawn_pods(count)
     count.times do
-      pd = Pod.new(status: MKIt::Status::CREATED, name: SecureRandom.uuid.gsub('-', '')[0..11])
+      pd = Pod.new(status: MKIt::Status::CREATED, image: self.image, name: SecureRandom.uuid.gsub('-', '')[0..11])
       self.pod << pd
       MkitJob.publish(topic: :create_pod_saga, data: { pod_name: pd.name })
     end

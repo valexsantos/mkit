@@ -9,12 +9,14 @@ require 'mkit/app/model/mkit_job'
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
     t.string :name
+    t.string :image
     t.string :pods_network
   end
   create_table :pods, force: true do |t|
     t.string :name
     t.string :pod_id
     t.string :ip
+    t.string :image
     t.string :status
     t.integer :service_id
   end
@@ -101,6 +103,13 @@ describe Service do
       MkitJob.stubs(:publish).with { |args| published << args[:data][:pod_name] }
       service.spawn_pods(2)
       assert_equal Pod.where(service_id: service.id).pluck(:name).sort, published.sort
+    end
+
+    it 'records the image the pods are created with' do
+      service.stubs(:image).returns('nginx:1.27')
+      MkitJob.stubs(:publish)
+      service.spawn_pods(2)
+      assert_equal ['nginx:1.27'], Pod.where(service_id: service.id).pluck(:image).uniq
     end
 
     it 'creates nothing for zero' do

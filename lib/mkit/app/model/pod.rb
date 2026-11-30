@@ -30,6 +30,42 @@ class Pod < ActiveRecord::Base
     self.ip
   end
 
+  # Recomputes live / ready from the container info (nil: the container does not exist) and saves them.
+  #  - live:  the container runs
+  #  - ready: live and has an ip (a stopped pod keeps its last ip but is not ready)
+  # Without probes this is the whole state; readiness probes will further restrict ready.
+  # Returns true when ready changed, i.e. when the proxy config must be refreshed.
+  def sync_state(info)
+    was_ready = self.ready
+    self.live = info&.running? ? true : false
+    self.ready = self.live && !self.ip.to_s.empty?
+    self.save if self.changed?
+    was_ready != self.ready
+  end
+
+  # Brings the ip and the state of the pod in line with its container (nil: it does not exist).
+  # Publishes pod_ip_updated (which refreshes the proxy config) once, when the ip or ready changed.
+  # notify: false leaves the job to the caller (it must publish it, e.g. once per service).
+  # Returns true when the proxy config must be refreshed.
+  def sync(info, notify: true)
+    previous_ip = self.ip
+    sync_ip(info, notify: false)
+    changed = sync_state(info) | (self.ip != previous_ip)
+    MkitJob.publish(topic: :pod_ip_updated, service_id: self.service.id, pod_id: self.id) if changed && notify
+    changed
+  end
+
+  # The container started: a start after the first one is a restart.
+  def mark_started
+    self.restart_count += 1 unless self.started_at.nil?
+    self.started_at = Time.now
+    self.save
+  end
+
+  def mark_exited(exit_code)
+    self.update(last_exit_code: exit_code)
+  end
+
   # the dns server cannot answer with an empty address
   def clear_dns
     self.dns_host = nil
@@ -100,7 +136,13 @@ class Pod < ActiveRecord::Base
       'name' => self.name,
       'ip' => self.dns_host.nil? || self.dns_host.ip.nil? ? self.ip : self.dns_host.ip,
       'dns' => self.dns_host.nil? || self.dns_host.name.nil? ? self.ip : self.dns_host.name,
-      'status' => self.status
+      'status' => self.status,
+      'ready' => self.ready,
+      'restarts' => self.restart_count,
+      'image' => self.image,
+      'last_exit_code' => self.last_exit_code,
+      'created_at' => self.created_at&.utc&.iso8601,
+      'started_at' => self.started_at&.utc&.iso8601
     }
   end
 end

@@ -32,7 +32,7 @@ module MKIt
         MKItLogger.debug config.inspect
         MKIt::HAProxy.create_config_file(filename: config[:filename], data: config[:data])
       else
-        MKItLogger.warn("service #{srv.name} has no pod with an ip, removing its proxy config")
+        MKItLogger.warn("service #{srv.name} has no ready pod, removing its proxy config")
         MKIt::HAProxy.delete_config_file(filename: srv.proxy_filename)
       end
     end

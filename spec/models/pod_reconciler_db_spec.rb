@@ -7,6 +7,7 @@ require 'mkit/app/model/pod'
 require 'mkit/app/model/mkit_job'
 require 'mkit/app/model/dns_host'
 require 'mkit/pods/pod_reconciler'
+require_relative '../../db/migrate/010_pod_state'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -16,6 +17,7 @@ ActiveRecord::Schema.define do
     t.string :status
     t.integer :service_id
   end
+  PodState.new.up
   create_table :dns_hosts, force: true do |t|
     t.integer :service_id
     t.integer :pod_id
@@ -59,7 +61,7 @@ describe MKIt::PodReconciler do
   end
 
   it 'does nothing when everything is in sync' do
-    Pod.create!(name: 'same', ip: '10.0.0.6', pod_id: 'same-id')
+    Pod.create!(name: 'same', ip: '10.0.0.6', pod_id: 'same-id', live: true, ready: true)
     containers.stubs(:find).returns(info('same', 'same-id', '10.0.0.6'))
     MkitJob.expects(:publish).never
     assert_empty described_class.new(containers: containers).call
@@ -72,5 +74,16 @@ describe MKIt::PodReconciler do
     MkitJob.expects(:publish).never
     described_class.new(containers: containers).call
     assert_equal '10.0.0.6', Pod.find_by(name: 'stopped').ip
+  end
+
+  it 'takes a ready pod out of the proxy when its container is no longer running' do
+    Pod.create!(name: 'down', ip: '10.0.0.6', pod_id: 'd', live: true, ready: true)
+    containers.stubs(:find).returns(MKIt::Container::Info.new(id: 'd', name: 'down', running: false,
+                                                              addresses: { 'mkit' => '' }))
+    MkitJob.expects(:publish).with(topic: :update_proxy_config, service_id: 1).once
+    described_class.new(containers: containers).call
+    pod = Pod.find_by(name: 'down')
+    refute pod.ready?
+    assert_equal '10.0.0.6', pod.ip
   end
 end

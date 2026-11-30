@@ -2,11 +2,11 @@ require 'mkit/container/registry'
 require 'mkit/container/errors'
 
 module MKIt
-  # Brings the pods (container id, ip, dns) and the proxy config back in sync with the containers.
+  # Brings the pods (container id, ip, dns, live/ready state) and the proxy config back in sync with the containers.
   #
   # Needed when events may have been lost: on startup and every time the event stream is
   # reestablished (the runtime restarted, the socket dropped).
-  # A service whose pod ips changed gets a single update_proxy_config job, however many of its pods changed.
+  # A service whose pods changed (ip or ready) gets a single update_proxy_config job, however many of its pods changed.
   class PodReconciler
     def initialize(containers: Container::Registry.api.containers)
       @containers = containers
@@ -28,13 +28,12 @@ module MKIt
 
     private
 
-    # true when the ip of the pod changed
+    # true when the proxy config of the pod's service must be refreshed (ip or ready changed)
     def sync(pod)
       info = @containers.find(pod.name)
-      pod.sync_ip(info, notify: false)
-      ip_changed = pod.saved_change_to_ip?
+      changed = pod.sync(info, notify: false)
       pod.update!(pod_id: info.id) if info && pod.pod_id != info.id
-      ip_changed
+      changed
     rescue Container::Error => e
       MKItLogger.warn("could not reconcile pod #{pod.name}: #{e.message}")
       false

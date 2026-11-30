@@ -34,11 +34,12 @@ describe MKIt::ContainerListener do
       handle(event(:container, :create))
     end
 
-    it 'records the container id and syncs the ip on start' do
+    it 'records the container id, counts the start and syncs ip and state on start' do
       info = MKIt::Container::Info.new(id: 'abc', name: 'web', running: true, addresses: { 'mkit' => '10.0.0.5' })
       containers.expects(:find).with('abc').returns(info)
       pod.expects(:pod_id=).with('abc')
-      pod.expects(:sync_ip).with(info)
+      pod.expects(:mark_started)
+      pod.expects(:sync).with(info)
       pod.expects(:save)
       service.expects(:update_status!)
       handle(event(:container, :start))
@@ -60,7 +61,20 @@ describe MKIt::ContainerListener do
         MKIt::Container::Info.new(id: 'abc', name: 'web', **attrs)
       end
 
-      before { service.stubs(:update_status!) }
+      before do
+        service.stubs(:update_status!)
+        pod.stubs(:mark_exited)
+        pod.stubs(:sync)
+      end
+
+      it 'keeps the exit code and takes the pod out of the ready ones' do
+        info = info(running: false, exit_code: 137)
+        containers.stubs(:find).returns(info)
+        containers.stubs(:logs).returns('')
+        pod.expects(:mark_exited).with(137)
+        pod.expects(:sync).with(info)
+        handle(die(code: 137))
+      end
 
       it 'recomputes the service status' do
         containers.stubs(:find).returns(nil)
@@ -121,8 +135,7 @@ describe MKIt::ContainerListener do
     end
 
     it 'removes the pod from the proxy config when its container is destroyed' do
-      pod.expects(:sync_ip).with(nil)
-      pod.expects(:save)
+      pod.expects(:sync).with(nil)
       service.expects(:update_status!)
       handle(event(:container, :destroy))
     end
@@ -142,18 +155,17 @@ describe MKIt::ContainerListener do
   describe 'network events' do
     let(:info) { MKIt::Container::Info.new(id: 'abc', name: 'web') }
 
-    it 'syncs the pod ip when the container connects' do
+    it 'syncs the pod ip and state when the container connects' do
       containers.expects(:find).with('abc').returns(info)
       Pod.stubs(:find_by).with(name: 'web').returns(pod)
-      pod.expects(:sync_ip).with(info)
-      pod.expects(:save)
+      pod.expects(:sync).with(info)
       handle(event(:network, :connect, name: nil))
     end
 
     it 'does nothing on disconnect' do
       containers.stubs(:find).returns(info)
       Pod.stubs(:find_by).returns(pod)
-      pod.expects(:sync_ip).never
+      pod.expects(:sync).never
       handle(event(:network, :disconnect, name: nil))
     end
 
@@ -171,7 +183,7 @@ describe MKIt::ContainerListener do
     it 'ignores containers that are not pods' do
       containers.stubs(:find).returns(info)
       Pod.stubs(:find_by).returns(nil)
-      pod.expects(:sync_ip).never
+      pod.expects(:sync).never
       handle(event(:network, :connect, name: nil))
     end
   end

@@ -1,0 +1,183 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'support/in_memory_db'
+require 'support/logger'
+require 'mkit/app/model/pod'
+require 'mkit/app/model/mkit_job'
+require 'mkit/app/model/dns_host'
+require_relative '../../db/migrate/010_pod_state'
+
+ActiveRecord::Schema.define do
+  create_table :pods, force: true do |t|
+    t.string :name
+    t.string :pod_id
+    t.string :ip
+    t.string :image
+    t.string :status
+    t.integer :service_id
+  end
+end
+PodState.new.up
+
+# live / ready are always part of the pod state, with or without probes
+describe Pod do
+  let(:pod) { described_class.create!(name: 'web', ip: '10.0.0.5') }
+
+  def info(running:)
+    MKIt::Container::Info.new(id: 'abc', name: 'web', running: running)
+  end
+
+  describe 'state columns' do
+    it 'starts not live, not ready and without restarts' do
+      refute pod.live?
+      refute pod.ready?
+      assert_equal 0, pod.restart_count
+      assert_nil pod.started_at
+      assert_nil pod.last_exit_code
+    end
+  end
+
+  describe '#sync_state' do
+    it 'is live and ready when the container runs and the pod has an ip' do
+      pod.sync_state(info(running: true))
+      assert pod.live?
+      assert pod.ready?
+    end
+
+    it 'is live but not ready while the pod has no ip' do
+      pod.update!(ip: nil)
+      pod.sync_state(info(running: true))
+      assert pod.live?
+      refute pod.ready?
+    end
+
+    it 'a stopped pod keeps its ip but is neither live nor ready' do
+      pod.update!(live: true, ready: true)
+      pod.sync_state(info(running: false))
+      refute pod.live?
+      refute pod.ready?
+      assert_equal '10.0.0.5', pod.ip
+    end
+
+    it 'is neither live nor ready when the container does not exist' do
+      pod.update!(live: true, ready: true)
+      pod.sync_state(nil)
+      refute pod.live?
+      refute pod.ready?
+    end
+
+    it 'persists the state' do
+      pod.sync_state(info(running: true))
+      assert described_class.find(pod.id).ready?
+    end
+
+    it 'returns true only when ready changed' do
+      assert pod.sync_state(info(running: true))
+      refute pod.sync_state(info(running: true))
+      assert pod.sync_state(info(running: false))
+    end
+
+    it 'does not report a change when only live changed' do
+      pod.update!(ip: nil)
+      refute pod.sync_state(info(running: true))
+      assert pod.live?
+    end
+  end
+
+  describe '#sync' do
+    let(:service) { stub('service', id: 7, pods_network: 'mkit') }
+
+    before do
+      described_class.any_instance.stubs(:service).returns(service)
+      described_class.any_instance.stubs(:update_dns)
+      described_class.any_instance.stubs(:clear_dns)
+      MkitJob.stubs(:publish)
+    end
+
+    def running(ip)
+      MKIt::Container::Info.new(id: 'abc', name: 'web', running: true, addresses: ip ? { 'mkit' => ip } : {})
+    end
+
+    it 'takes the ip and the state from the container' do
+      pod = described_class.create!(name: 'web')
+      pod.sync(running('10.0.0.9'))
+      assert_equal '10.0.0.9', pod.ip
+      assert pod.ready?
+    end
+
+    it 'publishes once when the pod becomes ready' do
+      pod = described_class.create!(name: 'web')
+      MkitJob.expects(:publish).with(topic: :pod_ip_updated, service_id: 7, pod_id: pod.id).once
+      assert pod.sync(running('10.0.0.9'))
+    end
+
+    it 'publishes when the pod stops being ready though it keeps its ip' do
+      pod = described_class.create!(name: 'web', ip: '10.0.0.9', live: true, ready: true)
+      MkitJob.expects(:publish).once
+      pod.sync(MKIt::Container::Info.new(id: 'abc', name: 'web', running: false))
+      refute pod.ready?
+      assert_equal '10.0.0.9', pod.ip
+    end
+
+    it 'publishes when the container is gone' do
+      pod = described_class.create!(name: 'web', ip: '10.0.0.9', live: true, ready: true)
+      MkitJob.expects(:publish).once
+      pod.sync(nil)
+      assert_nil pod.ip
+      refute pod.ready?
+    end
+
+    it 'does not publish when nothing changed' do
+      pod = described_class.create!(name: 'web', ip: '10.0.0.9', live: true, ready: true)
+      MkitJob.expects(:publish).never
+      refute pod.sync(running('10.0.0.9'))
+    end
+
+    it 'leaves the publishing to the caller with notify: false' do
+      pod = described_class.create!(name: 'web')
+      MkitJob.expects(:publish).never
+      assert pod.sync(running('10.0.0.9'), notify: false)
+    end
+  end
+
+  describe 'restarts' do
+    it '#mark_started sets started_at and does not count the first start as a restart' do
+      pod.mark_started
+      refute_nil pod.started_at
+      assert_equal 0, pod.restart_count
+    end
+
+    it '#mark_started counts the next ones as restarts' do
+      2.times { pod.mark_started }
+      assert_equal 1, pod.restart_count
+      pod.mark_started
+      assert_equal 2, pod.restart_count
+    end
+
+    it '#mark_exited keeps the exit code' do
+      pod.mark_exited(137)
+      assert_equal 137, described_class.find(pod.id).last_exit_code
+    end
+  end
+
+  describe '#to_h' do
+    before { described_class.any_instance.stubs(:dns_host).returns(nil) }
+
+    it 'describes the state of the pod' do
+      pod.update!(image: 'nginx:1.27', live: true, ready: true, restart_count: 2, last_exit_code: 137,
+                  started_at: Time.utc(2026, 11, 25, 10, 0, 0))
+      h = pod.to_h
+      assert_equal true, h['ready']
+      assert_equal 2, h['restarts']
+      assert_equal 'nginx:1.27', h['image']
+      assert_equal 137, h['last_exit_code']
+      assert_equal '2026-11-25T10:00:00Z', h['started_at']
+      refute_nil h['created_at']
+    end
+
+    it 'has no started_at for a pod that never started' do
+      assert_nil pod.to_h['started_at']
+    end
+  end
+end
