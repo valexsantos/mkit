@@ -1,19 +1,10 @@
 # frozen_string_literal: true
 
-require 'text-table'
+require 'mkit/app/helpers/service_table'
 module MKIt
   module ServicesHelper
-    def format_response(data, _verbose = false)
-      table = Text::Table.new
-      table.head = %w[id name addr ports pods status]
-      if data.respond_to? 'each'
-        data.each do |srv|
-          table.rows << build_table_row(srv)
-        end
-      else
-        table.rows << build_table_row(data)
-      end
-      table.to_s
+    def format_response(data, pods = false)
+      MKIt::ServiceTable.new(data.respond_to?(:each) ? data : [data], pods: pods).to_s
     end
 
     def find_by_id_or_name
@@ -31,20 +22,6 @@ module MKIt
       end
       error 404, "Service pod not found." unless pod
       pod
-    end
-
-    def build_table_row(data)
-      ports = data.ingress.frontends&.each.map { |f| build_port(f) }.join(',')
-      pods = data.pod.each.map { |p| p.name.to_s }.join(' ')
-      [data.id, data.name, data.lease&.ip, ports, pods, data.status]
-    end
-
-    def build_port(p)
-      if p.ssl?
-        "#{p.mode}s/#{p.port}"
-      else
-        "#{p.mode}/#{p.port}"
-      end
     end
   end
 end

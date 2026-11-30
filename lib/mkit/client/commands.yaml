@@ -4,7 +4,7 @@
   request: {}
 - cmd: ps
   usage:
-    - "[service_id_or_name]"
+    - "[service_id_or_name] [-p]"
   help: show services status (alias for status)
   args:
     - name: id
@@ -13,12 +13,21 @@
         - Service id or name
       mandatory: false
       uri: "/<%=id%>"
+    - name: pods
+      help:
+        - -p
+        - also show the state of each pod
+      mandatory: false
+      param: "<%=true%>"
+      type: flag
+      switch:
+        - "-p"
   request:
     verb: get
     uri: "/services"
 - cmd: status
   usage:
-    - "[service_id_or_name]"
+    - "[service_id_or_name] [-p]"
   help: show services status
   args:
     - name: id
@@ -27,6 +36,15 @@
         - Service id or name
       mandatory: false
       uri: "/<%=id%>"
+    - name: pods
+      help:
+        - -p
+        - also show the state of each pod
+      mandatory: false
+      param: "<%=true%>"
+      type: flag
+      switch:
+        - "-p"
   request:
     verb: get
     uri: "/services"
