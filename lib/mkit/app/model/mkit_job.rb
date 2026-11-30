@@ -33,8 +33,9 @@ class MkitJob < ActiveRecord::Base
     self.payload=opt.to_json
   end
 
+  # a job may carry no data (e.g. rollout_next only needs its service)
   def data
-    JSON.parse(self.payload)
+    self.payload.to_s.empty? ? {} : JSON.parse(self.payload)
   end
 
   def done!
