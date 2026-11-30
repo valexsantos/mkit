@@ -9,6 +9,7 @@ require 'mkit/app/model/dns_host'
 require_relative '../../db/migrate/010_pod_state'
 require_relative '../../db/migrate/012_pod_probe_state'
 require_relative '../../db/migrate/015_pod_desired_state'
+require_relative '../../db/migrate/016_pod_startup_ok'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -23,6 +24,7 @@ end
 PodState.new.up
 PodProbeState.new.up
 PodDesiredState.new.up
+PodStartupOk.new.up
 
 # live / ready are always part of the pod state, with or without probes
 describe Pod do
@@ -208,6 +210,21 @@ describe Pod do
       refute pod.ready?
     end
 
+    it 'a pending startup probe keeps the pod live but not ready, and its phase is STARTING' do
+      pod.update!(startup_ok: false, started_at: Time.now)
+      pod.sync_state(info(running: true))
+      assert pod.live?
+      refute pod.ready?
+      assert_equal 'STARTING', pod.phase
+    end
+
+    it 'the pod is ready once the startup probe passed' do
+      pod.update!(startup_ok: false)
+      pod.apply_probe(:startup, true)
+      pod.sync_state(info(running: true))
+      assert pod.ready?
+    end
+
     describe '#apply_probe' do
       it 'keeps the outcome of a probe' do
         pod.apply_probe(:readiness, false, 'http /health answered 503')
@@ -226,9 +243,10 @@ describe Pod do
     end
 
     describe '#mark_started' do
-      def with_readiness_probe(present)
+      def with_readiness_probe(present, startup: false)
         service = stub('service')
         service.stubs(:probe).with(:readiness).returns(present ? Object.new : nil)
+        service.stubs(:probe).with(:startup).returns(startup ? Object.new : nil)
         described_class.any_instance.stubs(:service).returns(service)
       end
 
@@ -244,6 +262,19 @@ describe Pod do
         with_readiness_probe(true)
         pod.mark_started
         refute pod.readiness_ok?
+      end
+
+      it 'is not started until the startup probe passes when the service has one' do
+        with_readiness_probe(false, startup: true)
+        pod.mark_started
+        refute pod.startup_ok?
+      end
+
+      it 'is started right away when the service has no startup probe' do
+        pod.update!(startup_ok: false)
+        with_readiness_probe(false)
+        pod.mark_started
+        assert pod.startup_ok?
       end
 
       it 'is ready right away when the service has no readiness probe' do

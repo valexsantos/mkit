@@ -6,6 +6,7 @@ require 'support/logger'
 require 'mkit/app/model/service'
 require 'mkit/app/model/mkit_job'
 require_relative '../../db/migrate/015_pod_desired_state'
+require_relative '../../db/migrate/016_pod_startup_ok'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -33,6 +34,7 @@ ActiveRecord::Schema.define do
 end
 
 PodDesiredState.new.up
+PodStartupOk.new.up
 
 describe Service do
   let(:service) { described_class.create!(name: 'web') }

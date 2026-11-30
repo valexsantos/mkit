@@ -46,6 +46,7 @@ service:
       memory_swap: 250m
   # optional: without probes a pod is live while its container runs and ready as soon as it has an ip
   probes:
+    # startup:              # optional, for slow starts: liveness and readiness wait for it (failure_threshold * interval to start)
     liveness:               # failing it restarts the container (with a backoff)
       type: http
       port: 8080

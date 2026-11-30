@@ -3,23 +3,25 @@
 require 'mkit/watchdog/settings'
 
 # An optional health check of a service, run against each of its pods by the watchdog.
+#  - startup:   the application finished starting; until it passes liveness and readiness do not run, and when it
+#               keeps failing the container is restarted (it has failure_threshold * interval seconds to start)
 #  - liveness:  the container is working; when it keeps failing the container is restarted
 #  - readiness: the container can take traffic; while it fails the pod stays out of the proxy
 class Probe < ActiveRecord::Base
-  KINDS = %w[liveness readiness].freeze
+  KINDS = %w[startup liveness readiness].freeze
   TYPES = %w[http cmd].freeze
   SETTINGS = { 'interval' => 1, 'timeout' => 1, 'failure_threshold' => 1, 'success_threshold' => 1,
                'initial_delay' => 0 }.freeze
 
   belongs_to :service
 
-  # { 'liveness' => {...}, 'readiness' => {...} } (the `probes` section of a service), nil without it
+  # { 'startup' => {...}, 'liveness' => {...}, 'readiness' => {...} } (the `probes` section of a service), nil without it
   # `defaults` are the settings the probe does not give (mkit.watchdog.probes), kept in the probe when it is built
   def self.build_all(yaml, defaults = MKIt::Watchdog.settings.dig('probes'))
     return [] if yaml.nil?
 
     yaml.map do |kind, config|
-      raise_bad_configuration "probe #{kind} is unknown, use #{KINDS.join(' or ')}" unless KINDS.include?(kind.to_s)
+      raise_bad_configuration "probe #{kind} is unknown, use #{KINDS.join(', ')}" unless KINDS.include?(kind.to_s)
 
       build(kind.to_s, config, defaults)
     end

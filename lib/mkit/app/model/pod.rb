@@ -36,14 +36,14 @@ class Pod < ActiveRecord::Base
   # Recomputes live / ready from the container info (nil: the container does not exist) and the probes,
   # and saves them.
   #  - live:  the container runs and its liveness probe (if any) passes
-  #  - ready: live, has an ip (a stopped pod keeps its last ip but is not ready) and its readiness probe
-  #           (if any) passes
+  #  - ready: live, has an ip (a stopped pod keeps its last ip but is not ready), its startup probe (if any)
+  #           passed and its readiness probe (if any) passes
   # Without probes the outcomes stay true, so this is the whole state.
   # Returns true when ready changed, i.e. when the proxy config must be refreshed.
   def sync_state(info)
     was_ready = self.ready
     self.live = info&.running? && self.liveness_ok ? true : false
-    self.ready = self.live && !self.ip.to_s.empty? && self.readiness_ok
+    self.ready = self.live && !self.ip.to_s.empty? && self.startup_ok && self.readiness_ok
     self.save if self.changed?
     was_ready != self.ready
   end
@@ -66,12 +66,13 @@ class Pod < ActiveRecord::Base
     self.restart_count += 1 unless self.started_at.nil?
     self.started_at = Time.now
     self.liveness_ok = true
+    self.startup_ok = self.service&.probe(:startup).nil?
     self.readiness_ok = self.service&.probe(:readiness).nil?
     self.last_probe_error = nil
     self.save
   end
 
-  # Keeps the outcome of a probe (kind: :liveness or :readiness).
+  # Keeps the outcome of a probe (kind: :startup, :liveness or :readiness).
   def apply_probe(kind, healthy, message = nil)
     self["#{kind}_ok"] = healthy
     self.last_probe_at = Time.now
@@ -149,9 +150,10 @@ class Pod < ActiveRecord::Base
   end
 
   # Where the pod is in its life, derived from what we know (the status column is only written by the runtime
-  # events): CREATING (never ran: image pull, container being created), RUNNING, RESTARTING, STOPPED.
+  # events): CREATING (never ran: image pull, container being created), STARTING (runs, its startup probe has not
+  # passed yet), RUNNING, RESTARTING, STOPPED.
   def phase
-    return MKIt::Status::RUNNING if live
+    return live && !startup_ok ? MKIt::Status::STARTING : MKIt::Status::RUNNING if live
     return MKIt::Status::CREATING if started_at.nil?
 
     restarting? ? MKIt::Status::RESTARTING : MKIt::Status::STOPPED

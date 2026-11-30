@@ -113,7 +113,7 @@ Container::Http::UnixClient  generic JSON/HTTP client over a unix socket
 
 ## Watchdog (probes)
 
-A service may define a `liveness` and a `readiness` probe (`probes` section, `Probe` model): `type: http` (host to pod
+A service may define a `startup`, a `liveness` and a `readiness` probe (`probes` section, `Probe` model): `type: http` (host to pod
 `port` + `path`, 2xx/3xx passes) or `type: cmd` (`command` run inside the container, exit 0 passes), with `interval`,
 `timeout`, `failure_threshold`, `success_threshold` and `initial_delay`. Probes are optional.
 
@@ -121,11 +121,17 @@ A service may define a `liveness` and a `readiness` probe (`probes` section, `Pr
 that are due (`HttpCheck` / `CmdCheck`, in parallel), feeds each result to a `Tracker` (thresholds, per run of the
 container) and, when a probe turns healthy / unhealthy, stores it with `Pod#apply_probe` and calls `Pod#sync`.
 
+* startup: for applications that take long (and variably) to start. Until it passes it is the only probe that runs
+  (liveness and readiness are suspended, the pod is live but not ready, phase `STARTING`); once it passes it never
+  runs again in that run of the container (`startup_ok`, persisted). If it fails `failure_threshold` times in a row
+  the container is halted and the supervisor starts it again: the application has `failure_threshold * interval`
+  seconds to start. A rollout waits `workflow.ready_timeout` for the new pod to be ready, so keep it above that.
+  The `initial_delay` of the other probes still counts from the start of the container, not from the startup passing.
 * readiness: a pod is not ready after a start until its readiness probe passes (`mark_started` resets it), and it
   leaves the proxy while it fails. After a daemon restart pods keep their last readiness until probes disagree.
 * liveness: when it fails the pod is no longer live and a `halt_pod` job stops the container; the supervisor (below)
   starts it again, with the same backoff as for a crash. The Monitor only observes.
-* trackers live in memory; only the outcome (`liveness_ok`, `readiness_ok`, `last_probe_at`, `last_probe_error`) is
+* trackers live in memory; only the outcome (`startup_ok`, `liveness_ok`, `readiness_ok`, `last_probe_at`, `last_probe_error`) is
   persisted.
 
 ## HAProxy configuration
