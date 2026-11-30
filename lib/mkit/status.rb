@@ -31,6 +31,7 @@ module MKIt
     STOPPED  = 'STOPPED'
     STOPING  = 'STOPING'
     PAUSED   = 'PAUSED'
+    FAILED   = 'FAILED'
 
     # Service
     RESTARTING = 'RESTARTING'

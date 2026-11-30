@@ -10,6 +10,7 @@ require_relative '../../db/migrate/010_pod_state'
 require_relative '../../db/migrate/012_pod_probe_state'
 require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
+require_relative '../../db/migrate/017_pod_creation_error'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -25,6 +26,7 @@ PodState.new.up
 PodProbeState.new.up
 PodDesiredState.new.up
 PodStartupOk.new.up
+PodCreationError.new.up
 
 ActiveRecord::Schema.define do
   create_table :dns_hosts, force: true do |t|
@@ -167,6 +169,27 @@ describe Pod do
     it 'is STOPPED when it ran and was stopped on purpose' do
       pod.assign_attributes(desired_state: 'stopped', started_at: Time.now)
       assert_equal 'STOPPED', pod.phase
+    end
+  end
+
+  describe 'a creation that failed' do
+    it 'is FAILED, with the cause, until the pod runs' do
+      pod.assign_attributes(creation_error: 'image not found')
+      assert_equal 'FAILED', pod.phase
+      assert_equal 'image not found', pod.to_h['creation_error']
+    end
+
+    it 'is not FAILED once it ran' do
+      pod.assign_attributes(creation_error: 'old', started_at: Time.now, desired_state: 'stopped')
+      assert_equal 'STOPPED', pod.phase
+    end
+
+    it 'forgets the cause when the container starts' do
+      pod.save!
+      pod.update!(creation_error: 'image not found')
+      pod.stubs(:service).returns(nil)
+      pod.mark_started
+      assert_nil pod.reload.creation_error
     end
   end
 

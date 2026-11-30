@@ -24,6 +24,14 @@ describe MKIt::Container::Http::UnixClient do
     end
   end
 
+  it 'takes 304 (already started / stopped) as success, so starting a running container is harmless' do
+    with_daemon({ ['POST', '/containers/a/start'] => [304, ''], ['POST', '/containers/a/stop'] => [304, ''] }) do |sock, _|
+      c = described_class.new(socket: sock)
+      assert_nil c.post('/containers/a/start')
+      assert_nil c.post('/containers/a/stop')
+    end
+  end
+
   it 'sends the query string' do
     with_daemon({ ['DELETE', '/containers/a'] => [204, ''] }) do |sock, reqs|
       described_class.new(socket: sock).delete('/containers/a', force: true)

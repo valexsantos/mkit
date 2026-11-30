@@ -158,6 +158,11 @@ name and ip). The first restart is immediate, then it waits `backoff_base`, 2x, 
 stays live for `stable_after` seconds starts over. `crash_count` and `next_restart_at` are persisted, so the backoff
 survives a daemon restart. While it waits, `get` shows the pod as `RESTARTING` with `next_restart_at`.
 
+A pod whose container could not be created (after the step retries) never ran: the engine tells the workflow
+definition (`Definition#failed`) and `create_pod` stores the cause in `pods.creation_error`. `get` shows the pod as
+`FAILED` with `creation_error`; `mkit start` creates it again (`Pod#start` recreates a missing container) and the
+error is cleared when it runs.
+
 Stop a pod through mkit (`mkit stop`): a `docker stop` made from outside is undone by the supervisor. Nothing is
 restarted while mkitd is down; after a host reboot the containers start when mkitd does.
 

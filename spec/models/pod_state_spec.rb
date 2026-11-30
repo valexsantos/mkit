@@ -10,6 +10,7 @@ require_relative '../../db/migrate/010_pod_state'
 require_relative '../../db/migrate/012_pod_probe_state'
 require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
+require_relative '../../db/migrate/017_pod_creation_error'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -25,6 +26,7 @@ PodState.new.up
 PodProbeState.new.up
 PodDesiredState.new.up
 PodStartupOk.new.up
+PodCreationError.new.up
 
 # live / ready are always part of the pod state, with or without probes
 describe Pod do

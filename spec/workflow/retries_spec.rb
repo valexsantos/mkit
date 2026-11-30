@@ -113,6 +113,16 @@ describe 'workflow step retries' do
     assert_equal %i[first flaky flaky flaky undo_first], flow.calls
   end
 
+  it 'tells the definition only when the retries are used up' do
+    flow.expects(:failed).once
+    run = engine.start('retry', { 'fail_times' => 3 })
+    2.times do
+      clock[0] += 60
+      engine.retry_due
+      engine.advance(run.id)
+    end
+  end
+
   it 'is not picked up as unfinished: only the timer wakes it' do
     engine.start('retry', { 'fail_times' => 1 })
     MkitJob.expects(:publish).never

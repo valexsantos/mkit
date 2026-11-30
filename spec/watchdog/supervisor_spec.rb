@@ -9,6 +9,7 @@ require 'mkit/app/model/dns_host'
 require 'mkit/watchdog/supervisor'
 require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
+require_relative '../../db/migrate/017_pod_creation_error'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -20,6 +21,7 @@ ActiveRecord::Schema.define do
 end
 PodDesiredState.new.up
 PodStartupOk.new.up
+PodCreationError.new.up
 
 describe MKIt::Watchdog::Supervisor do
   let(:t0) { Time.utc(2026, 11, 30, 10, 0, 0) }
@@ -95,6 +97,44 @@ describe MKIt::Watchdog::Supervisor do
       MkitJob.expects(:publish).never
       supervisor.tick(t0)
       assert_equal 0, record.reload.crash_count
+    end
+  end
+
+  # the supervisor works on the pods it listed at the start of the tick; the world moves meanwhile
+  describe 'a pod that changes after the supervisor read it' do
+    it 'is not started when it was stopped meanwhile' do
+      record = pod
+      loaded = Pod.find(record.id)
+      supervisor = described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
+                                       pods: -> { [loaded] })
+      Pod.where(id: record.id).update_all(desired_state: 'stopped')
+      containers.expects(:start).never
+      MkitJob.expects(:publish).never
+      supervisor.tick(t0)
+      assert_equal 0, record.reload.crash_count
+    end
+
+    it 'is not recreated when it was destroyed meanwhile' do
+      record = pod
+      loaded = Pod.find(record.id)
+      supervisor = described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
+                                       pods: -> { [loaded] })
+      containers.stubs(:find).returns(nil)
+      Pod.where(id: record.id).delete_all
+      MkitJob.expects(:publish).never
+      supervisor.tick(t0)
+    end
+
+    it 'is started once when two supervisors race for the same attempt' do
+      record = pod
+      supervisors = Array.new(2) do
+        loaded = Pod.find(record.id) # both read the pod before either one acted
+        described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
+                            pods: -> { [loaded] })
+      end
+      containers.expects(:start).with('web').once
+      supervisors.each { |supervisor| supervisor.tick(t0) }
+      assert_equal 1, record.reload.crash_count
     end
   end
 
