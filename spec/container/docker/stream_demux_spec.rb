@@ -16,6 +16,10 @@ describe MKIt::Container::Docker::StreamDemux do
     assert_equal ["hello\n", 'err'], out
   end
 
+  it 'decodes the log stream recorded from Docker (stdout and stderr frames)' do
+    assert_equal "to-stdout\nto-stderr\n", described_class.decode(DockerFixtures.logs('multiplexed'))
+  end
+
   it 'decodes a whole buffer' do
     assert_equal 'ab', described_class.decode(frame(1, 'a') + frame(1, 'b'))
   end
