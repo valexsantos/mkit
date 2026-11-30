@@ -33,7 +33,7 @@ describe 'Docker listings' do
 
     it 'maps tags, size and how many containers use it' do
       assert_equal ['alpine:3.20'], image.tags
-      assert_equal 12_182_311, image.size
+      assert_equal 12_182_311, image.bytes
       assert_equal 1, image.containers
       assert_kind_of Time, image.created_at
     end
@@ -54,7 +54,7 @@ describe 'Docker listings' do
       assert_equal 'data-1', v.name
       assert_equal 'local', v.driver
       assert_match(%r{/data-1/_data\z}, v.mountpoint)
-      assert_equal [0, 1], [v.size, v.ref_count]
+      assert_equal [0, 1], [v.bytes, v.ref_count]
       assert_kind_of Time, v.created_at
     end
 
@@ -62,7 +62,7 @@ describe 'Docker listings' do
       v = M.volume_info(listing('volumes')['Volumes'].first)
 
       assert_equal 'data-1', v.name
-      assert_nil v.size
+      assert_nil v.bytes
       assert_nil v.ref_count
     end
   end
@@ -149,7 +149,7 @@ describe 'Docker listings' do
     it 'System#usage reads the usage report' do
       client.expects(:get).with('/system/df').returns(listing('system_df'))
 
-      assert_equal 1, MKIt::Container::Docker::System.new(client).usage.containers.count
+      assert_equal 1, MKIt::Container::Docker::System.new(client).usage.containers.total
     end
   end
 end

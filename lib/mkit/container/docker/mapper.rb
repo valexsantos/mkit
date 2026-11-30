@@ -50,7 +50,7 @@ module MKIt
         # GET /images/json (a size of -1 is a size the daemon did not work out)
         def image(payload)
           Image.new(
-            id: payload['Id'], tags: Array(payload['RepoTags']), size: known(payload['Size']),
+            id: payload['Id'], tags: Array(payload['RepoTags']), bytes: known(payload['Size']),
             shared_size: known(payload['SharedSize']), containers: known(payload['Containers']),
             created_at: unix_time(payload['Created'])
           )
@@ -61,7 +61,7 @@ module MKIt
           usage = payload['UsageData'] || {}
           VolumeInfo.new(
             name: payload['Name'], driver: payload['Driver'], mountpoint: payload['Mountpoint'],
-            size: known(usage['Size']), ref_count: known(usage['RefCount']),
+            bytes: known(usage['Size']), ref_count: known(usage['RefCount']),
             created_at: payload['CreatedAt'] && Time.parse(payload['CreatedAt'])
           )
         end
@@ -89,8 +89,8 @@ module MKIt
 
         def category(usage)
           usage ||= {}
-          UsageCategory.new(count: usage['TotalCount'].to_i, active: usage['ActiveCount'].to_i,
-                            size: usage['TotalSize'].to_i, reclaimable: usage['Reclaimable'].to_i)
+          UsageCategory.new(total: usage['TotalCount'].to_i, active: usage['ActiveCount'].to_i,
+                            bytes: usage['TotalSize'].to_i, reclaimable: usage['Reclaimable'].to_i)
         end
 
         def disk_usage_from_objects(report)
@@ -106,8 +106,8 @@ module MKIt
           objects = Array(objects)
           size = ->(o) { [o.dig(*Array(size_key)).to_i, 0].max }
           idle = objects.reject { |o| yield(o) }
-          UsageCategory.new(count: objects.size, active: objects.size - idle.size,
-                            size: objects.sum(&size), reclaimable: idle.sum(&size))
+          UsageCategory.new(total: objects.size, active: objects.size - idle.size,
+                            bytes: objects.sum(&size), reclaimable: idle.sum(&size))
         end
 
         def known(number)
