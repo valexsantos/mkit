@@ -72,4 +72,64 @@ describe 'Container::Docker::Events (real daemon)' do
       assert connect
     end
   end
+
+  # What Pod#sync_ip relies on: when the start event arrives, the container is already in its network.
+  describe 'start of a container that runs in a network' do
+    ATTEMPTS = 5
+
+    # inspects the container the instant its start event is read, before anything else can happen
+    def ip_at_start(net, name)
+      seen = Queue.new
+      thread = Thread.new do
+        api.events.each do |e|
+          next unless e.kind == :container && e.action == :start && e.container_name == name
+
+          seen << containers.find(e.container_id)&.ip_on(net)
+        end
+      end
+      yield
+      eventually(message: 'no start event') { !seen.empty? }
+      seen.pop
+    ensure
+      thread&.kill
+    end
+
+    it 'already has the ip of the network when the start event is read' do
+      net = unique(:networks)
+      networks.create(net)
+      ips = Array.new(ATTEMPTS) do
+        name = unique(:containers)
+        ip_at_start(net, name) do
+          sleep 0.5 # the stream is open
+          start_container(name: name, network: net)
+        end
+      end
+
+      assert_equal [], ips.each_index.select { |i| ips[i].nil? }, 'attempts whose start event came before the ip'
+    end
+
+    it 'connects the network before the container starts' do
+      listen do |events|
+        wait_for_stream(events)
+        net = unique(:networks)
+        networks.create(net)
+        name = unique(:containers)
+        id = start_container(name: name, network: net)
+        order = []
+        eventually(message: "events seen: #{order}") do
+          order.concat(drain(events).filter_map { |e| mine(e, id, name) })
+          order.include?('container start') && order.include?('network connect')
+        end
+
+        assert_operator order.index('network connect'), :<, order.index('container start'), order.inspect
+      end
+    end
+
+    def mine(event, id, name)
+      return "container #{event.action}" if event.kind == :container && event.container_name == name
+      return "network #{event.action}" if event.kind == :network && event.container_id == id
+
+      nil
+    end
+  end
 end
