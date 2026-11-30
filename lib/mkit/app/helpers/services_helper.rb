@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require 'mkit/app/helpers/service_table'
+require 'mkit/app/helpers/service_list'
 module MKIt
   module ServicesHelper
-    def format_response(data, pods = false)
-      MKIt::ServiceTable.new(data.respond_to?(:each) ? data : [data], pods: pods).to_s
+    def format_response(data)
+      MKIt::ServiceList.new(data.respond_to?(:each) ? data : [data]).to_s
     end
 
     def find_by_id_or_name

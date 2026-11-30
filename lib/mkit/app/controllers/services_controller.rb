@@ -14,16 +14,14 @@ class ServicesController < MKIt::Server
 
   # curl localhost:4567/services
   get '/services' do
-    pods = params[:pods] == 'true'
-
     if params[:id]
       redirect "/services/#{params[:id]}"
     elsif params[:name]
       srv = find_by_id_or_name
-      format_response(srv, pods)
+      format_response(srv)
     else
       services = Service.all
-      format_response(services, pods)
+      format_response(services)
     end
   end
 
@@ -34,7 +32,7 @@ class ServicesController < MKIt::Server
            elsif params[:format] == 'json'
              JSON.pretty_generate(srv.to_h({details: params[:details] == 'true'}))
            else
-             format_response(srv, params[:pods] == 'true')
+             format_response(srv)
            end
     resp
   end
