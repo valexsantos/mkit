@@ -2,7 +2,8 @@
 #   make integration
 services:
   dind:
-    image: docker:dind
+    # pinned: the tests must not change with the image (the daemon is part of what they check)
+    image: docker:29.10.1-dind
     privileged: true
     environment:
       DOCKER_TLS_CERTDIR: ''
