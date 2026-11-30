@@ -1,0 +1,39 @@
+# Integration tests against a real Docker daemon (docker:dind, throwaway and isolated from the host daemon).
+#   make integration
+services:
+  dind:
+    image: docker:dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ''
+    # the socket is shared with the tests through a volume, no tcp port
+    command: ['dockerd-entrypoint.sh', '--host=unix:///var/run/dind/docker.sock']
+    volumes:
+      - dind-data:/var/lib/docker
+      - dind-sock:/var/run/dind
+    healthcheck:
+      test: ['CMD', 'docker', '-H', 'unix:///var/run/dind/docker.sock', 'info']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  tests:
+    image: ruby:3.2
+    depends_on:
+      dind:
+        condition: service_healthy
+    working_dir: /mkit
+    environment:
+      MKIT_DOCKER_SOCKET: /var/run/dind/docker.sock
+      BUNDLE_PATH: /bundle
+      RACK_ENV: test
+    volumes:
+      - .:/mkit
+      - bundle:/bundle
+      - dind-sock:/var/run/dind
+    command: bash -c 'git config --global --add safe.directory /mkit && bundle install --quiet && make integration-run'
+
+volumes:
+  dind-data:
+  dind-sock:
+  bundle:
