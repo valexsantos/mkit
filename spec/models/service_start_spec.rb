@@ -5,6 +5,7 @@ require 'support/in_memory_db'
 require 'support/logger'
 require 'mkit/app/model/service'
 require 'mkit/app/model/mkit_job'
+require_relative '../../db/migrate/015_pod_desired_state'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -21,6 +22,7 @@ ActiveRecord::Schema.define do
     t.string :status
     t.integer :service_id
     t.integer :version
+    t.boolean :live, default: false, null: false
   end
   create_table :dns_hosts, force: true do |t|
     t.integer :pod_id
@@ -29,6 +31,8 @@ ActiveRecord::Schema.define do
     t.string :ip
   end
 end
+
+PodDesiredState.new.up
 
 describe Service do
   let(:service) { described_class.create!(name: 'web') }

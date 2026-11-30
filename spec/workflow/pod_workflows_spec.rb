@@ -7,7 +7,7 @@ require 'mkit/container/spec'
 require 'mkit/workflow/definition'
 require 'mkit/workflow/pod_workflows'
 
-class Pod; end unless defined?(Pod)
+class Pod; RUNNING = 'running'; end unless defined?(Pod)
 class MkitJob; end unless defined?(MkitJob)
 
 describe 'pod workflows' do
@@ -27,14 +27,25 @@ describe 'pod workflows' do
 
     it 'runs the pod container spec' do
       spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
-      Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec))
+      Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec, want: true))
       containers.expects(:run).with(spec)
+      run_all(flow)
+    end
+
+    it 'wants the pod running once its container runs' do
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
+      pod = stub(container_spec: spec)
+      Pod.stubs(:find_by_name).with('p1').returns(pod)
+      containers.stubs(:run)
+      pod.expects(:want).with('running')
       run_all(flow)
     end
 
     it 'logs why the container could not be started and lets the step fail' do
       spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx:9'))
-      Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec))
+      pod = stub(container_spec: spec)
+      pod.expects(:want).never
+      Pod.stubs(:find_by_name).with('p1').returns(pod)
       containers.stubs(:run).raises(MKIt::Container::Error.new('image not found', status: 404))
       MKItLogger.expects(:error).with(all_of(includes('pod p1 (nginx:9) could not be started'),
                                              includes('image not found'), includes('(status 404)')))

@@ -24,6 +24,10 @@ describe MKIt::Container::Docker::Payload do
     assert_equal ['10.0.0.1'], h['HostConfig']['Dns']
   end
 
+  it 'leaves restarting to mkit' do
+    assert_equal({ 'Name' => 'no' }, payload['HostConfig']['RestartPolicy'])
+  end
+
   it 'sends no dns entry when the service has none' do
     svc = stub(image: 'i', command: nil, pods_network: 'n', my_dns: nil, service_config: [], volume: [], resource: nil)
     h = described_class.new(MKIt::Container::Spec.new(name: 'p', service: svc)).to_h

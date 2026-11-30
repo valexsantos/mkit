@@ -17,6 +17,14 @@ class WorkflowRun < ActiveRecord::Base
   COMPENSATED = 'COMPENSATED'
   FAILED = 'FAILED'
   UNFINISHED = [RUNNING, COMPENSATING].freeze
+  # the workflows that create the container of a pod, and the statuses in which it does not exist yet
+  CONTAINER_CREATORS = %w[create_pod replace_pod].freeze
+  CREATING = [RUNNING, RETRYING].freeze
+
+  # true while a workflow is (still) creating the container of the pod, e.g. pulling its image
+  def self.creating_pod?(pod_name)
+    where(name: CONTAINER_CREATORS, status: CREATING).any? { |run| run.context['pod_name'] == pod_name }
+  end
 
   def context
     @context ||= payload.to_s.empty? ? {} : JSON.parse(payload)

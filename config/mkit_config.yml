@@ -19,8 +19,9 @@ mkit:
   # Optional: every key below is optional, a missing one keeps the value shown here.
   watchdog:
     tick: 1               # seconds between the runs of the probes that are due
-    backoff_base: 5       # a pod restarted by its liveness waits base * 2^(n-1) seconds before it is probed again
+    backoff_base: 5       # a dead pod (crash or failed liveness) waits base * 2^(n-1) seconds before its n-th restart (the first is immediate)
     backoff_max: 300      # ... at most this long
+    stable_after: 600     # a restarted pod that stays live this long starts its backoff over
     probes:               # for what a service probe does not say (copied into the probe when the service is created or updated)
       interval: 10
       timeout: 2

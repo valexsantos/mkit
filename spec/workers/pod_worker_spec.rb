@@ -35,6 +35,13 @@ describe MKIt::PodWorker do
     worker.do_the(job(:restart_pod))
   end
 
+  it 'halts the pod on halt_pod (the supervisor starts it again)' do
+    assert_includes worker.topics, 'halt_pod'
+    Pod.stubs(:find).with(5).returns(pod)
+    pod.expects(:halt)
+    worker.do_the(job(:halt_pod))
+  end
+
   describe 'pod_ip_updated' do
     before do
       Pod.stubs(:find).with(5).returns(pod)

@@ -8,6 +8,7 @@ require 'mkit/app/model/mkit_job'
 require 'mkit/app/model/dns_host'
 require_relative '../../db/migrate/010_pod_state'
 require_relative '../../db/migrate/012_pod_probe_state'
+require_relative '../../db/migrate/015_pod_desired_state'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -21,6 +22,7 @@ ActiveRecord::Schema.define do
 end
 PodState.new.up
 PodProbeState.new.up
+PodDesiredState.new.up
 
 # live / ready are always part of the pod state, with or without probes
 describe Pod do

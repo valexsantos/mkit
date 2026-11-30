@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'support/in_memory_db'
+require 'support/logger'
+require 'mkit/app/model/pod'
+require 'mkit/app/model/mkit_job'
+require 'mkit/app/model/dns_host'
+require 'mkit/watchdog/supervisor'
+require_relative '../../db/migrate/015_pod_desired_state'
+
+ActiveRecord::Schema.define do
+  create_table :pods, force: true do |t|
+    t.string :name
+    t.integer :service_id
+    t.boolean :live, default: false, null: false
+    t.datetime :started_at
+  end
+end
+PodDesiredState.new.up
+
+describe MKIt::Watchdog::Supervisor do
+  let(:t0) { Time.utc(2026, 11, 30, 10, 0, 0) }
+  let(:containers) { mock('containers') }
+  let(:settings) { MKIt::Watchdog.settings({ 'backoff_base' => 5, 'backoff_max' => 20, 'stable_after' => 60 }) }
+  let(:creating) { false }
+  let(:supervisor) do
+    described_class.new(containers: containers, settings: settings, creating: ->(_pod) { creating })
+  end
+
+  def info(running)
+    MKIt::Container::Info.new(id: 'abc', name: 'web', running: running)
+  end
+
+  def pod(**attrs)
+    Pod.create!({ name: 'web', desired_state: 'running' }.merge(attrs))
+  end
+
+  before do
+    Pod.delete_all
+    Pod.any_instance.stubs(:containers).returns(containers)
+    containers.stubs(:find).returns(info(false))
+  end
+
+  describe 'a pod wanted running whose container is down' do
+    it 'starts it right away the first time' do
+      pod
+      containers.expects(:start).with('web')
+      supervisor.tick(t0)
+    end
+
+    it 'waits 5, 10, 20 and 20 seconds between the next attempts' do
+      record = pod
+      containers.expects(:start).times(5)
+      waits = 5.times.map do
+        now = [record.reload.next_restart_at, t0].compact.max
+        supervisor.tick(now)
+        record.reload.next_restart_at - now
+      end
+      assert_equal [5, 10, 20, 20, 20], waits
+    end
+
+    it 'does not try before the backoff is over' do
+      pod(crash_count: 1, next_restart_at: t0 + 5)
+      containers.expects(:start).never
+      supervisor.tick(t0 + 4)
+    end
+
+    it 'counts the attempt even when starting fails, and goes on with the others' do
+      pod
+      pod(name: 'api')
+      containers.stubs(:find).returns(info(false))
+      containers.stubs(:start).with('web').raises(MKIt::Container::Error, 'boom')
+      containers.expects(:start).with('api')
+      supervisor.tick(t0)
+      assert_equal 1, Pod.find_by(name: 'web').crash_count
+    end
+
+    it 'recreates a container that no longer exists' do
+      pod
+      containers.stubs(:find).returns(nil)
+      MkitJob.expects(:publish).with(topic: :create_pod_saga, data: { pod_name: 'web' })
+      supervisor.tick(t0)
+    end
+  end
+
+  describe 'a pod whose container is still being created' do
+    let(:creating) { true }
+
+    it 'does not start (nor count) another creation' do
+      record = pod
+      containers.stubs(:find).returns(nil)
+      MkitJob.expects(:publish).never
+      supervisor.tick(t0)
+      assert_equal 0, record.reload.crash_count
+    end
+  end
+
+  it 'leaves alone the pods wanted stopped' do
+    pod(desired_state: 'stopped')
+    containers.expects(:start).never
+    supervisor.tick(t0)
+  end
+
+  it 'does not touch a running container (e.g. one the liveness probe is restarting)' do
+    record = pod(live: false)
+    containers.stubs(:find).returns(info(true))
+    containers.expects(:start).never
+    supervisor.tick(t0)
+    assert_equal 0, record.reload.crash_count
+  end
+
+  describe 'a pod that runs again' do
+    it 'forgets the crashes once it was live for stable_after' do
+      record = pod(live: true, started_at: t0, crash_count: 3, next_restart_at: t0 + 20)
+      containers.stubs(:find).returns(info(true))
+      supervisor.tick(t0 + 59)
+      assert_equal 3, record.reload.crash_count
+      supervisor.tick(t0 + 60)
+      assert_equal 0, record.reload.crash_count
+      assert_nil record.next_restart_at
+    end
+  end
+end
