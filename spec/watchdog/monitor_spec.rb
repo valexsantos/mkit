@@ -26,9 +26,9 @@ describe MKIt::Watchdog::Monitor do
                      success_threshold: 1, initial_delay: 0 }.merge(attrs))
   end
 
-  def pod(probes, started_at: t0, id: 1)
+  def pod(probes, started_at: t0, id: 1, startup_ok: true)
     service = stub(probes: probes)
-    stub("pod #{id}", id: id, name: 'web', service_id: 9, ip: '10.0.0.5', started_at: started_at, service: service,
+    stub("pod #{id}", id: id, name: 'web', service_id: 9, ip: '10.0.0.5', started_at: started_at, service: service, startup_ok: startup_ok,
                       apply_probe: true, sync: true)
   end
 
@@ -99,6 +99,41 @@ describe MKIt::Watchdog::Monitor do
     it 'does not halt on a passing probe' do
       pods << pod([probe('liveness')])
       http.stubs(:call).returns(ok)
+      MkitJob.expects(:publish).never
+      monitor.tick(t0)
+    end
+  end
+
+  describe 'startup' do
+    it 'runs alone until it passes, with the liveness and readiness suspended' do
+      p1 = pod([probe('startup'), probe('liveness'), probe('readiness')], startup_ok: false)
+      pods << p1
+      http.expects(:call).once.returns(ok)
+      p1.expects(:apply_probe).with(:startup, true, nil)
+      monitor.tick(t0)
+    end
+
+    it 'is left alone once it passed' do
+      p1 = pod([probe('startup'), probe('liveness')])
+      pods << p1
+      http.expects(:call).once.returns(ok) # the liveness only
+      p1.expects(:apply_probe).with(:liveness, true, nil)
+      monitor.tick(t0)
+    end
+
+    it 'halts the pod after failure_threshold failures' do
+      p1 = pod([probe('startup')], startup_ok: false)
+      pods << p1
+      http.stubs(:call).returns(down)
+      p1.expects(:apply_probe).with(:startup, false, 'http /health answered 503')
+      MkitJob.expects(:publish).with(topic: :halt_pod, service_id: 9, pod_id: 1)
+      monitor.tick(t0)
+      monitor.tick(t0 + 10)
+    end
+
+    it 'does not halt a pod that is still starting while it fails less than the threshold' do
+      pods << pod([probe('startup', failure_threshold: 3)], startup_ok: false)
+      http.stubs(:call).returns(down)
       MkitJob.expects(:publish).never
       monitor.tick(t0)
     end

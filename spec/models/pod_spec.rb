@@ -9,6 +9,7 @@ require 'mkit/app/model/dns_host'
 require_relative '../../db/migrate/010_pod_state'
 require_relative '../../db/migrate/012_pod_probe_state'
 require_relative '../../db/migrate/015_pod_desired_state'
+require_relative '../../db/migrate/016_pod_startup_ok'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -23,6 +24,7 @@ end
 PodState.new.up
 PodProbeState.new.up
 PodDesiredState.new.up
+PodStartupOk.new.up
 
 ActiveRecord::Schema.define do
   create_table :dns_hosts, force: true do |t|

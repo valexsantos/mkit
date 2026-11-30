@@ -29,8 +29,13 @@ describe Probe do
     end
 
     it 'rejects an unknown kind' do
-      err = assert_raises(MKIt::InvalidConfigurationException) { described_class.build_all('startup' => http) }
-      assert_match(/startup/, err.message)
+      err = assert_raises(MKIt::InvalidConfigurationException) { described_class.build_all('bogus' => http) }
+      assert_match(/bogus/, err.message)
+      assert_match(/startup, liveness, readiness/, err.message)
+    end
+
+    it 'accepts a startup probe' do
+      assert_equal ['startup'], described_class.build_all('startup' => http).map(&:kind)
     end
   end
 

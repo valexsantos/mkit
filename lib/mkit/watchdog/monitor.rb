@@ -13,11 +13,15 @@ module MKIt
     #
     # Every tick looks for the probes that are due, runs them (in parallel, they only touch the network) and
     # applies the outcome changes to the pod: the readiness decides whether the pod is in the proxy, a failing
-    # liveness halts the container. It only observes: the Supervisor starts the pod again (with its backoff), the
+    # liveness halts the container. While the startup probe of a pod has not passed only it runs (failing it
+    # halts the container too); afterwards it is left alone. It only observes: the Supervisor starts the pod again (with its backoff), the
     # same as for a container that died by itself.
     #
     # The trackers live in memory: they begin again with every run of the container, and after a daemon restart.
     class Monitor
+      # the probes whose failure halts the container
+      HALTING = %i[startup liveness].freeze
+
       # settings: see Watchdog::DEFAULTS (tick)
       def initialize(containers: Container::Registry.api.containers, checks: nil, pods: -> { live_pods },
                      settings: Watchdog.settings)
@@ -67,7 +71,7 @@ module MKIt
       end
 
       def due_probes(pod, now)
-        probes = pod.service&.probes.to_a
+        probes = active_probes(pod)
         return [] if probes.empty?
 
         run = run_of(pod, now)
@@ -75,6 +79,12 @@ module MKIt
           tracker = (run[:trackers][probe.kind] ||= tracker_for(pod, probe, run[:started_at]))
           [pod, probe, tracker] if tracker.due?(now)
         end
+      end
+
+      # the startup probe alone until it passes, then the others
+      def active_probes(pod)
+        probes = pod.service&.probes.to_a
+        probes.select { |probe| (probe.kind == 'startup') == !pod.startup_ok }
       end
 
       # the trackers of a pod belong to one run of its container
@@ -108,7 +118,7 @@ module MKIt
         kind = probe.kind.to_sym
         MKItLogger.info("pod #{pod.name} #{kind} #{change}#{": #{tracker.last_message}" unless healthy}")
         pod.apply_probe(kind, healthy, tracker.last_message)
-        halt(pod) if kind == :liveness && !healthy
+        halt(pod) if HALTING.include?(kind) && !healthy
         pod.sync(@containers.find(pod.name))
       end
 
