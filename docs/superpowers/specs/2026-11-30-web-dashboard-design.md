@@ -10,7 +10,7 @@ where that shows: the services, their IPs, their pods and phases, and what the h
 ## Goals
 - A JSON API under `/api/v1`: read the services, pods, containers, images, volumes, the host and the mkit health, and
   start / stop / restart a service.
-- A dashboard served by `mkitd`, with no build step: overview (host cpu, memory and disk, Docker disk usage, counts,
+- A dashboard served by `mkitd`, with no build step: overview (host cpu and memory, what Docker uses on disk, counts,
   health), services (with their pods and phases, and the start / stop / restart buttons), images, volumes, containers.
 - One source of truth: the text output of `mkit ps` and the JSON read the same data.
 
@@ -30,7 +30,8 @@ where that shows: the services, their IPs, their pods and phases, and what the h
   default. The CLI client sends the key in the header.
 - The gem is built from `git ls-files` and published by `.github/workflows/publish.yml` when a tag is pushed: the
   frontend files must be tracked in git to travel in the gem.
-- The server is Linux: the host numbers can be read from `/proc` and `df`.
+- The server is Linux: the host cpu and memory can be read from `/proc`. The disk of the host is not shown: what
+  matters is what Docker stores, and Docker reports it.
 - Start / stop are asynchronous (`MkitJob`): the API answers `202`, not the final state.
 
 ## Approaches considered
@@ -53,8 +54,15 @@ later:
 - Real fixtures recorded with `make capture-fixtures` for each new payload and integration tests against the `dind`.
 
 ### 2. The host (`MKIt::Host`)
-cpu count and load average (`/proc/loadavg`), memory (`/proc/meminfo`), disk of the Docker root dir and of the mkit data
-dir (`df -Pk`). Parsers are pure functions over the text, so they are tested with real samples.
+cpu count and load average (`/proc/loadavg`) and memory (`/proc/meminfo`). No disk: the free space of the host is not
+shown. Parsers are pure functions over the text, so they are tested with real samples.
+
+### 2b. What Docker stores
+The numbers come from the daemon (`GET /system/df`), not from the filesystem, so they work whatever the storage driver
+or the install is (a snap Docker keeps its data in `/var/snap/docker/...`) and when the daemon is not on the same machine:
+images, containers, local volumes and build cache, each with its count, how many are in use, the size and the
+reclaimable size. The daemon computes the sizes when asked and can take seconds with many volumes, so `/overview` reads
+them from a cache of about 60 s and never on every poll.
 
 ### 3. The API (`/api/v1`, JSON, same filter and base class)
 | endpoint | what |
@@ -80,8 +88,9 @@ dir (`df -Pk`). Parsers are pure functions over the text, so they are tested wit
 - Light and dark themes, readable on a phone, no external fonts or libraries.
 - The buttons stop and restart ask for confirmation.
 
-### 5. Pull requests (each one on its own, the merge is the user's)
-1. The Docker contract (list / inspect, system) with fixtures and integration tests.
+### 5. One pull request (the merge is the user's)
+It is big, so it is built and committed in layers, in this order, and the description says to read it that way:
+1. The Docker contract (list / inspect, `info`, `usage`) with fixtures and integration tests.
 2. `MKIt::Host` and the read API (`/api/v1`), with `docs/api.md`.
 3. The start / stop / restart operations in the API.
 4. The dashboard.
