@@ -49,7 +49,8 @@ describe MKIt::TtlCache do
 
   it 'computes once when many threads ask at the same time' do
     calls = 0
-    10.times.map { Thread.new { cache.fetch(:usage) { sleep 0.01; calls += 1 } } }.each(&:join)
+    shared = cache # a `let` is not safe to be first called by many threads: each could make its own cache
+    10.times.map { Thread.new { shared.fetch(:usage) { sleep 0.01; calls += 1 } } }.each(&:join)
 
     assert_equal 1, calls
   end
