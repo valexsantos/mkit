@@ -13,9 +13,10 @@ describe MKIt::Watchdog::Monitor do
   let(:containers) { mock('containers') }
   let(:http) { mock('http check') }
   let(:cmd) { mock('cmd check') }
+  let(:tcp) { mock('tcp check') }
   let(:pods) { [] }
   let(:monitor) do
-    described_class.new(containers: containers, checks: { 'http' => http, 'cmd' => cmd }, pods: -> { pods })
+    described_class.new(containers: containers, checks: { 'http' => http, 'tcp' => tcp, 'cmd' => cmd }, pods: -> { pods })
   end
   let(:ok) { MKIt::Watchdog::Result.pass }
   let(:down) { MKIt::Watchdog::Result.fail('http /health answered 503') }
@@ -148,6 +149,12 @@ describe MKIt::Watchdog::Monitor do
     pods << restarted
     restarted.expects(:apply_probe).never # one success is not enough in the new run
     monitor.tick(t0 + 5)
+  end
+
+  it 'runs the tcp probes with the tcp check' do
+    pods << pod([probe('readiness', type: 'tcp')])
+    tcp.expects(:call).returns(ok)
+    monitor.tick(t0)
   end
 
   it 'runs the cmd probes with the cmd check' do

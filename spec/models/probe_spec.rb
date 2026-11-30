@@ -58,9 +58,23 @@ describe Probe do
     end
   end
 
+  describe 'tcp' do
+    it 'is built with its port and no path' do
+      probe = described_class.build('readiness', { 'type' => 'tcp', 'port' => 5432 })
+      assert probe.tcp?
+      assert_equal 5432, probe.port
+      assert_nil probe.path
+      assert_equal({ 'type' => 'tcp', 'port' => 5432 }.merge(described_class::SETTINGS.keys.to_h { |k| [k, probe[k]] }),
+                   probe.to_h)
+    end
+  end
+
   describe 'validation' do
-    it('needs a type') { invalid({ 'port' => 80 }, 'type must be http or cmd') }
-    it('rejects unknown types') { invalid(http(type: 'tcp'), 'type must be http or cmd') }
+    it('needs a type') { invalid({ 'port' => 80 }, 'type must be http, tcp, cmd') }
+    it('rejects unknown types') { invalid(http(type: 'udp'), 'type must be http, tcp, cmd') }
+    it('tcp needs a port') { invalid({ 'type' => 'tcp' }, 'port') }
+    it('tcp port is a valid port') { invalid({ 'type' => 'tcp', 'port' => 0 }, 'port') }
+    it('tcp has no path to validate') { assert described_class.validate('readiness', { 'type' => 'tcp', 'port' => 5432, 'path' => 'x' }) }
     it('http needs a port') { invalid({ 'type' => 'http' }, 'port') }
     it('http port is a valid port') { invalid(http(port: 70_000), 'port') }
     it('http path starts with /') { invalid(http(path: 'health'), 'path') }

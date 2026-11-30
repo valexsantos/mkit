@@ -5,6 +5,7 @@ require 'mkit/watchdog/result'
 require 'mkit/watchdog/tracker'
 require 'mkit/watchdog/http_check'
 require 'mkit/watchdog/cmd_check'
+require 'mkit/watchdog/tcp_check'
 require 'mkit/watchdog/settings'
 
 module MKIt
@@ -27,7 +28,7 @@ module MKIt
                      settings: Watchdog.settings)
         @containers = containers
         @settings = settings
-        @checks = checks || { 'http' => HttpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
+        @checks = checks || { 'http' => HttpCheck.new, 'tcp' => TcpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
         @pods = pods
         @runs = {} # pod id => { started_at:, trackers: { kind => Tracker } }
       end

@@ -5,6 +5,7 @@ require 'socket'
 require 'mkit/container/errors'
 require 'mkit/watchdog/http_check'
 require 'mkit/watchdog/cmd_check'
+require 'mkit/watchdog/tcp_check'
 
 describe 'probe checks' do
   let(:pod) { stub(name: 'web', ip: '10.0.0.5') }
@@ -89,6 +90,45 @@ describe 'probe checks' do
         server.close
         pod.stubs(:ip).returns('127.0.0.1')
         refute described_class.new.call(pod, stub(port: port, path: '/', timeout: 1)).ok?
+      end
+    end
+  end
+
+  describe MKIt::Watchdog::TcpCheck do
+    let(:probe) { stub(port: 5432, timeout: 1) }
+
+    def check(error: nil)
+      connector = lambda do |host, port, timeout|
+        @request = [host, port, timeout]
+        raise error if error
+      end
+      described_class.new(connector: connector).call(pod, probe)
+    end
+
+    it 'connects to the pod address and port' do
+      assert check.ok?
+      assert_equal ['10.0.0.5', 5432, 1], @request
+    end
+
+    it 'fails when the connection is refused or times out' do
+      result = check(error: Errno::ECONNREFUSED.new)
+      refute result.ok?
+      assert_match(/5432.*refused/i, result.message)
+      refute check(error: Errno::ETIMEDOUT.new).ok?
+    end
+
+    it 'fails without an ip, without connecting' do
+      pod.stubs(:ip).returns(nil)
+      refute described_class.new(connector: ->(*) { flunk }).call(pod, probe).ok?
+    end
+
+    describe 'default connector' do
+      it 'passes when the port accepts connections' do
+        server = TCPServer.new('127.0.0.1', 0)
+        pod.stubs(:ip).returns('127.0.0.1')
+        assert described_class.new.call(pod, stub(port: server.addr[1], timeout: 1)).ok?
+      ensure
+        server&.close
       end
     end
   end
