@@ -6,7 +6,6 @@ require 'mkit/watchdog/tracker'
 require 'mkit/watchdog/http_check'
 require 'mkit/watchdog/cmd_check'
 require 'mkit/watchdog/settings'
-require 'mkit/watchdog/backoff'
 
 module MKIt
   module Watchdog
@@ -14,22 +13,19 @@ module MKIt
     #
     # Every tick looks for the probes that are due, runs them (in parallel, they only touch the network) and
     # applies the outcome changes to the pod: the readiness decides whether the pod is in the proxy, a failing
-    # liveness restarts the container. The restarts are spaced out with a backoff, so a container that keeps
-    # failing does not restart in a loop.
+    # liveness halts the container. It only observes: the Supervisor starts the pod again (with its backoff), the
+    # same as for a container that died by itself.
     #
     # The trackers live in memory: they begin again with every run of the container, and after a daemon restart.
     class Monitor
-      # settings: see Watchdog::DEFAULTS (tick, backoff_base, backoff_max)
+      # settings: see Watchdog::DEFAULTS (tick)
       def initialize(containers: Container::Registry.api.containers, checks: nil, pods: -> { live_pods },
-                     known_ids: -> { Pod.pluck(:id) }, settings: Watchdog.settings)
+                     settings: Watchdog.settings)
         @containers = containers
         @settings = settings
-        @backoff = Backoff.from(settings)
         @checks = checks || { 'http' => HttpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
         @pods = pods
-        @known_ids = known_ids
         @runs = {} # pod id => { started_at:, trackers: { kind => Tracker } }
-        @restarts = Hash.new(0) # pod id => liveness restarts in a row
       end
 
       def start
@@ -44,7 +40,6 @@ module MKIt
       def tick(now = Time.now)
         pods = @pods.call.to_a
         forget_gone(pods)
-        forget_destroyed
         due = pods.flat_map { |pod| due_probes(pod, now) }
         run(due).each { |pod, probe, tracker, result| apply(pod, probe, tracker, result, now) }
       end
@@ -71,14 +66,6 @@ module MKIt
         @runs.delete_if { |id, _| !ids.include?(id) }
       end
 
-      # the restart count outlives a stopped pod (the backoff needs it), not a destroyed one
-      def forget_destroyed
-        return if @restarts.empty?
-
-        ids = @known_ids.call
-        @restarts.delete_if { |id, _| !ids.include?(id) }
-      end
-
       def due_probes(pod, now)
         probes = pod.service&.probes.to_a
         return [] if probes.empty?
@@ -99,9 +86,8 @@ module MKIt
         @runs[pod.id] = { started_at: started_at, trackers: {} }
       end
 
-      def tracker_for(pod, probe, started_at)
-        delay = probe.kind == 'liveness' ? @backoff.seconds(@restarts[pod.id]) : 0
-        Tracker.new(probe, started_at: started_at, start_delay: delay)
+      def tracker_for(_pod, probe, started_at)
+        Tracker.new(probe, started_at: started_at)
       end
 
       def run(due)
@@ -122,14 +108,12 @@ module MKIt
         kind = probe.kind.to_sym
         MKItLogger.info("pod #{pod.name} #{kind} #{change}#{": #{tracker.last_message}" unless healthy}")
         pod.apply_probe(kind, healthy, tracker.last_message)
-        restart(pod) if kind == :liveness && !healthy
-        @restarts[pod.id] = 0 if kind == :liveness && healthy
+        halt(pod) if kind == :liveness && !healthy
         pod.sync(@containers.find(pod.name))
       end
 
-      def restart(pod)
-        @restarts[pod.id] += 1
-        MkitJob.publish(topic: :restart_pod, service_id: pod.service_id, pod_id: pod.id)
+      def halt(pod)
+        MkitJob.publish(topic: :halt_pod, service_id: pod.service_id, pod_id: pod.id)
       end
     end
   end

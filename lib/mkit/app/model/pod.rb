@@ -82,7 +82,7 @@ class Pod < ActiveRecord::Base
   # Stops the container and starts it again (it may be recreated if it no longer exists).
   # The pod stays wanted running in between, so the supervisor does not start it too.
   def restart
-    stop_container
+    halt
     self.start
   end
 
@@ -136,7 +136,7 @@ class Pod < ActiveRecord::Base
 
   def stop
     want(STOPPED)
-    stop_container
+    halt
   end
 
   def wanted_running?
@@ -162,7 +162,8 @@ class Pod < ActiveRecord::Base
     update_column(:desired_state, state) if persisted? && desired_state != state
   end
 
-  def stop_container
+  # Stops the container but keeps the pod wanted running: the supervisor starts it again (liveness failed).
+  def halt
     containers.stop(self.name) if container&.running?
   end
 

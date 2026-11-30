@@ -22,12 +22,6 @@ describe MKIt::Watchdog::Tracker do
       refute tracker.due?(t0 + 14)
       assert tracker.due?(t0 + 15)
     end
-
-    it 'adds the start delay (restart backoff) to the initial delay' do
-      delayed = described_class.new(probe, started_at: t0, start_delay: 20)
-      refute delayed.due?(t0 + 24)
-      assert delayed.due?(t0 + 25)
-    end
   end
 
   describe '#record' do

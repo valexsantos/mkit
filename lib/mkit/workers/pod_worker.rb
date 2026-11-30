@@ -5,7 +5,7 @@ module MKIt
     def topics
       %w{pod_network_connected pod_network_disconnected
           pod_unhealthy 
-          start_pod stop_pod restart_pod update_pod deploy_pod destroy_pod
+          start_pod stop_pod restart_pod halt_pod update_pod deploy_pod destroy_pod
           pod_ip_updated pod_destroyed
       }
     end
@@ -22,6 +22,8 @@ module MKIt
         pod.stop
       when :restart_pod
         pod.restart
+      when :halt_pod
+        pod.halt
       when :destroy_pod
         pod.stop
         pod.destroy

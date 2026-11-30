@@ -125,6 +125,16 @@ describe Pod do
     end
   end
 
+  describe '#halt' do
+    it 'stops the container but keeps the pod wanted running' do
+      pod.update!(desired_state: 'running')
+      containers.stubs(:find).returns(info(running: true))
+      containers.expects(:stop).with('web')
+      pod.halt
+      assert_equal 'running', described_class.find(pod.id).desired_state
+    end
+  end
+
   describe '#restart' do
     it 'keeps the pod wanted running while the container is down' do
       pod.update!(desired_state: 'running')

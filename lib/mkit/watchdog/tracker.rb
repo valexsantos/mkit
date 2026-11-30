@@ -3,14 +3,14 @@
 module MKIt
   module Watchdog
     # Follows the results of one probe on one pod run and tells when it changes between healthy and unhealthy.
-    #  - the first execution is due after initial_delay (plus start_delay, the restart backoff), then every interval
+    #  - the first execution is due after initial_delay, then every interval
     #  - healthy after success_threshold successes in a row, unhealthy after failure_threshold failures in a row
     class Tracker
       attr_reader :status, :last_message
 
-      def initialize(probe, started_at:, start_delay: 0)
+      def initialize(probe, started_at:)
         @probe = probe
-        @next_run = started_at + probe.initial_delay + start_delay
+        @next_run = started_at + probe.initial_delay
         @status = :unknown
         @successes = 0
         @failures = 0

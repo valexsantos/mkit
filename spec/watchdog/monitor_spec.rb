@@ -14,10 +14,8 @@ describe MKIt::Watchdog::Monitor do
   let(:http) { mock('http check') }
   let(:cmd) { mock('cmd check') }
   let(:pods) { [] }
-  let(:known_ids) { [1, 2] } # the pods that still exist, live or not
   let(:monitor) do
-    described_class.new(containers: containers, checks: { 'http' => http, 'cmd' => cmd }, pods: -> { pods },
-                        known_ids: -> { known_ids })
+    described_class.new(containers: containers, checks: { 'http' => http, 'cmd' => cmd }, pods: -> { pods })
   end
   let(:ok) { MKIt::Watchdog::Result.pass }
   let(:down) { MKIt::Watchdog::Result.fail('http /health answered 503') }
@@ -88,77 +86,21 @@ describe MKIt::Watchdog::Monitor do
   end
 
   describe 'liveness' do
-    it 'restarts the pod after failure_threshold failures' do
+    it 'halts the pod after failure_threshold failures' do
       p1 = pod([probe('liveness')])
       pods << p1
       http.stubs(:call).returns(down)
       p1.expects(:apply_probe).with(:liveness, false, 'http /health answered 503')
-      MkitJob.expects(:publish).with(topic: :restart_pod, service_id: 9, pod_id: 1)
+      MkitJob.expects(:publish).with(topic: :halt_pod, service_id: 9, pod_id: 1)
       monitor.tick(t0)
       monitor.tick(t0 + 10)
     end
 
-    it 'does not restart on a passing probe' do
+    it 'does not halt on a passing probe' do
       pods << pod([probe('liveness')])
       http.stubs(:call).returns(ok)
       MkitJob.expects(:publish).never
       monitor.tick(t0)
-    end
-
-    it 'waits longer before probing a pod that was restarted before (backoff)' do
-      failing = pod([probe('liveness', failure_threshold: 1)])
-      pods << failing
-      http.stubs(:call).returns(down)
-      monitor.tick(t0)
-      # the container restarted: a new run of the same pod
-      pods.clear
-      pods << pod([probe('liveness', failure_threshold: 1)], started_at: t0 + 20)
-      http.expects(:call).never
-      monitor.tick(t0 + 24)
-      http.expects(:call).once.returns(ok)
-      monitor.tick(t0 + 25)
-    end
-
-    it 'takes the backoff from the settings (mkit.watchdog)' do
-      settings = MKIt::Watchdog.settings({ 'backoff_base' => 1, 'backoff_max' => 2 })
-      monitor = described_class.new(containers: containers, checks: { 'http' => http, 'cmd' => cmd },
-                                    pods: -> { pods }, known_ids: -> { known_ids }, settings: settings)
-      pods << pod([probe('liveness', failure_threshold: 1)])
-      http.stubs(:call).returns(down)
-      monitor.tick(t0)
-      pods.clear
-      pods << pod([probe('liveness', failure_threshold: 1)], started_at: t0 + 20)
-      http.expects(:call).never
-      monitor.tick(t0 + 20)
-      http.expects(:call).once.returns(ok)
-      monitor.tick(t0 + 21)
-    end
-
-    it 'forgets the backoff of a pod that was destroyed' do
-      pods << pod([probe('liveness', failure_threshold: 1)])
-      http.stubs(:call).returns(down)
-      monitor.tick(t0)
-      pods.clear
-      known_ids.clear # the pod is gone, not just stopped
-      monitor.tick(t0 + 1)
-      known_ids << 1
-      pods << pod([probe('liveness', failure_threshold: 1)], started_at: t0 + 20)
-      http.expects(:call).once.returns(ok) # no backoff: it is probed as soon as it is due
-      monitor.tick(t0 + 20)
-    end
-
-    it 'forgets the backoff once the pod is healthy again' do
-      pods << pod([probe('liveness', failure_threshold: 1)])
-      http.stubs(:call).returns(down)
-      monitor.tick(t0)
-      pods.clear
-      pods << pod([probe('liveness', failure_threshold: 1)], started_at: t0 + 20)
-      http.stubs(:call).returns(ok)
-      monitor.tick(t0 + 25)
-      pods.clear
-      pods << pod([probe('liveness', failure_threshold: 1)], started_at: t0 + 60)
-      http.expects(:call).once.returns(ok)
-      monitor.tick(t0 + 60)
     end
   end
 
