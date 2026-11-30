@@ -1,6 +1,7 @@
 require 'mkit/app/model/volume'
 require 'mkit/app/model/ingress'
 require 'mkit/app/model/resource'
+require 'mkit/app/model/probe'
 require 'mkit/app/model/service_port'
 require 'mkit/app/model/service_config'
 require 'mkit/app/model/pod'
@@ -20,6 +21,7 @@ class Service < ActiveRecord::Base
   has_many   :volume, dependent: :destroy
   has_many   :service_config, dependent: :destroy
   has_many   :service_port, dependent: :destroy
+  has_many   :probes, dependent: :destroy
 
   has_one  :lease, dependent: :destroy
   has_one  :dns_host, dependent: :destroy
@@ -75,6 +77,7 @@ class Service < ActiveRecord::Base
     self.command = config.command if config.command != self.command
 
     self.resource = Resource.create(config.resources)
+    self.configure_probes(config)
 
     # docker network
     if config.network.nil? || config.network.empty?
@@ -100,6 +103,15 @@ class Service < ActiveRecord::Base
     self.volume.each { | volume |
       volume.deploy
     }
+  end
+
+  # liveness / readiness probes (optional)
+  def configure_probes(config)
+    self.probes = Probe.build_all(config.probes)
+  end
+
+  def probe(kind)
+    self.probes.find { |p| p.kind == kind.to_s }
   end
 
   def update!(yaml)
@@ -301,6 +313,7 @@ class Service < ActiveRecord::Base
 
     srv['ingress'] = self.ingress.to_h(options)
     srv['resources'] = self.resource.to_h
+    srv['probes'] = self.probes.to_h { |p| [p.kind, p.to_h] } unless self.probes.empty?
 
     srv['volumes'] = []
     self.volume.each { |v|
