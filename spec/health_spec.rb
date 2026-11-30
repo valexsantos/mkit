@@ -41,4 +41,22 @@ describe MKIt::Health do
     assert_equal 'supervisor  STUCK    last tick 2026-11-30T10:00:00Z (last error: boom)', lines[1]
     assert_equal 'janitor     STUCK    never ticked', lines[2]
   end
+
+  it 'is a hash for the api: whether it is healthy and each loop with its last tick and last error' do
+    health = described_class.new(
+      'watchdog' => ticker(healthy: true),
+      'supervisor' => ticker(healthy: false, last_error: StandardError.new('boom')),
+      'janitor' => ticker(healthy: false, last_tick_at: nil)
+    )
+
+    assert_equal(
+      { 'healthy' => false,
+        'loops' => [
+          { 'name' => 'watchdog', 'healthy' => true, 'last_tick_at' => '2026-11-30T10:00:00Z', 'last_error' => nil },
+          { 'name' => 'supervisor', 'healthy' => false, 'last_tick_at' => '2026-11-30T10:00:00Z', 'last_error' => 'boom' },
+          { 'name' => 'janitor', 'healthy' => false, 'last_tick_at' => nil, 'last_error' => nil }
+        ] },
+      health.to_h
+    )
+  end
 end
