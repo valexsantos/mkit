@@ -48,6 +48,8 @@ with an optional compensation:
 * everything that executes steps runs in the job thread (`WorkflowWorker`: `workflow_run`, `workflow_signal`); the
   timer only flags. `PodWorker` signals `pod_ready` (key: pod id) when a pod becomes ready, which is what a rollout
   waits for.
+* `Workflow::Janitor` removes the `COMPLETED` and `COMPENSATED` runs older than `mkit.workflow.retention_days` (default 7)
+  once an hour; the `FAILED` ones (a compensation failed too) stay for someone to look at.
 
 New workflows are registered in `MKIt.startup` (`System[:workflow_engine]`).
 
