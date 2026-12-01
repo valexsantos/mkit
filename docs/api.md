@@ -28,6 +28,10 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `GET /api/v1/containers` | the containers of the runtime, running or not |
 | `GET /api/v1/images` | the images of the runtime |
 | `GET /api/v1/volumes` | the volumes of the runtime |
+| `DELETE /api/v1/images/:id` | remove an image by id (every tag): `204`, `404`, or `409` while a container uses it |
+| `DELETE /api/v1/volumes/:name` | remove a volume: `204`, `404`, or `409` while a container or a service of mkit uses it |
+| `POST /api/v1/images/prune` | remove the images that nothing needs (see below) |
+| `POST /api/v1/volumes/prune` | remove the volumes that nothing needs (see below) |
 | `GET /api/v1/host` | cpu and memory of the machine mkitd runs on |
 | `GET /api/v1/health` | the loops of the daemon: `200`, or `503` when one is stuck |
 
@@ -53,6 +57,20 @@ and says so in `docker`.
 `phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
 container last started, `null` while it is not running. `next_restart_at` is only there while the supervisor waits to
 restart the pod, `creation_error` when the container could not be created.
+
+### Prune
+The runtime only knows containers, so it takes the image or the volume of a service that is merely stopped for unused.
+The prune of mkit does not: it only takes what no container and no service of mkit needs (the image of a service, the
+`docker://` volumes of a service, and anything the runtime did not say the use of, stay). `?dry_run=true` only says what
+would go.
+
+```json
+{ "dry_run": false, "bytes": 350,
+  "items": [{ "name": "old:1", "bytes": 300 }],
+  "failed": [{ "name": "other:2", "message": "the runtime's own words" }] }
+```
+`bytes` is the most that is freed: the layers that images share stay while another image has them. A volume of a
+service is never removed (`409`), the image of a stopped service can be (the service pulls it again when it starts).
 
 ### Containers, images, volumes
 Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none does). The owner comes from the models

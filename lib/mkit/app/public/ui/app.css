@@ -200,6 +200,9 @@ main.stale { opacity: 0.55; }
 }
 .button:hover { background: var(--wash); }
 .button.quiet { border-color: transparent; color: var(--ink-2); }
+.button.danger { color: var(--critical); }
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+.button:disabled:hover { background: var(--surface); }
 .button.primary { background: var(--series); border-color: var(--series); color: #fff; }
 .button:focus-visible, .link:focus-visible, #tabs a:focus-visible, input:focus-visible {
   outline: 2px solid var(--series);
@@ -216,6 +219,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .dialog-body p { margin: 0; color: var(--ink-2); }
 .dialog-body p.notice:empty { display: none; }
 .dialog-body input { font: inherit; padding: 8px 10px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); color: var(--ink); }
+.confirm-list { margin: 0; padding: 8px 12px 8px 28px; max-height: 40vh; overflow: auto; background: var(--wash); border-radius: 8px; font-size: 13px; }
+.confirm-list .muted { margin-left: 8px; }
+.toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 5; max-width: calc(100% - 32px); }

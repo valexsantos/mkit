@@ -54,6 +54,15 @@ module MKIt
       }
     end
 
+    # what a prune removed, or would remove on a dry run
+    def prune(result)
+      {
+        'dry_run' => result.dry_run, 'bytes' => result.bytes,
+        'items' => result.items.map { |item| { 'name' => item.name, 'bytes' => item.bytes } },
+        'failed' => result.failed.map { |failure| { 'name' => failure.name, 'message' => failure.message } }
+      }
+    end
+
     # what the runtime stores, by kind of object
     def usage(usage)
       %w[images containers volumes build_cache].to_h do |kind|

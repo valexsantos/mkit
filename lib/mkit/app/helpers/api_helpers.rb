@@ -44,11 +44,22 @@ module MKIt
       srv
     end
 
-    # the container runtime may be down: that is a 503 of the endpoint that needs it
+    # the container runtime may be down: that is a 503 of the endpoint that needs it. A 409 of the runtime is a
+    # conflict (something is still using what was asked to go), and says so in its own words.
     def from_runtime
       yield
     rescue MKIt::Container::Error => e
+      halt 409, e.message if e.status == 409
       halt 503, "container runtime not available: #{e.message}"
+    end
+
+    def prune
+      MKIt::Prune.new(runtime, MKIt::UsedBy.new(services))
+    end
+
+    # the prune endpoints only look (dry_run=true) or remove
+    def dry_run?
+      params[:dry_run].to_s == 'true'
     end
   end
 end
