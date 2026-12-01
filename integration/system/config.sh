@@ -15,3 +15,5 @@
 : "${LOAD_WORKERS:=8}"
 # rollouts the load test repeats
 : "${RUNS:=3}"
+# the configuration file of mkitd on that host (only read): pod_environment.sh needs two variables in mkit.pod.environment
+: "${MKIT_CONFIG:=/etc/mkit/mkit_config.yml}"
