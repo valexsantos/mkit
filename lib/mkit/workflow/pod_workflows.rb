@@ -104,7 +104,7 @@ module MKIt
       step :drain_old, compensate: :undrain_old do |ctx|
         give_up_unless_wanted(ctx)
         old = Pod.find_by(id: ctx['old_pod_id'])
-        old.drain if old && old.drain_seconds.positive?
+        old.drain if old&.drain_seconds&.positive?
       end
 
       step :wait_drain do |ctx|

@@ -130,18 +130,22 @@ module MKIt
         run.attempts = 0
         run.save_context
       rescue StandardError => e
-        step_failed(run, step, e)
+        step_raised(run, step, e)
+      end
+
+      # a step that gives up (Cancel) is undone quietly, any other error is a failure (retried, then undone)
+      def step_raised(run, step, error)
+        error.is_a?(Cancel) ? cancelled(run, step, error) : step_failed(run, step, error)
       end
 
       # the workflow no longer makes sense: the steps before this one are undone, no retries, nothing failed
       def cancelled(run, step, error)
         MKItLogger.info("workflow #{run.name}##{run.id} cancelled at step #{step&.name}: #{error.message}")
-        run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1, error: "cancelled: #{error.message}")
+        run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1,
+                    error: "cancelled: #{error.message}")
       end
 
       def step_failed(run, step, error)
-        return cancelled(run, step, error) if error.is_a?(Cancel)
-
         MKItLogger.error("workflow #{run.name}##{run.id} failed at step #{step&.name}: #{error.message}")
         policy = step && retry_policy(run, step)
         return schedule_retry(run, step, policy, error) if policy && run.attempts < policy.retries
