@@ -214,7 +214,7 @@ describe Pod do
     it 'wants the pod stopped before the container is removed' do
       pod.save!
       pod.update!(desired_state: 'running')
-      pod.stubs(:service).returns(stub(id: 1))
+      pod.stubs(:service).returns(stub(id: 1, termination: nil))
       MkitJob.stubs(:publish)
       pod.clean_up
       assert_equal 'stopped', described_class.find(pod.id).desired_state
