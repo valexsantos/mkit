@@ -31,6 +31,15 @@ PodStartupOk.new.up
 PodCreationError.new.up
 PodDraining.new.up
 
+ActiveRecord::Schema.define do
+  create_table :dns_hosts, force: true do |t|
+    t.integer :service_id
+    t.integer :pod_id
+    t.string :name
+    t.string :ip
+  end
+end
+
 describe Pod do
   let(:policy) { MKIt::Termination::Policy.new(7, 20) }
   let(:service) { stub('service', id: 3, termination: policy, probe: nil, pods_network: 'mkit') }
@@ -97,6 +106,21 @@ describe Pod do
       pod.reload
       refute pod.draining
       assert pod.ready
+    end
+  end
+
+  describe '#undrain when it was not draining' do
+    it 'does nothing' do
+      MkitJob.expects(:publish).never
+      pod.undrain
+    end
+  end
+
+  describe 'destroying the pod' do
+    it 'asks for the container to go, with the time it has to exit' do
+      MkitJob.expects(:publish).with(topic: :destroy_pod_saga, service_id: 3, pod_id: pod.id,
+                                     data: { pod_name: 'web', termination_grace_seconds: 20 })
+      pod.destroy
     end
   end
 

@@ -200,6 +200,8 @@ class Pod < ActiveRecord::Base
 
   # Takes it back (the workflow that drained it failed before it was stopped).
   def undrain
+    return unless draining
+
     update!(draining: false)
     sync(container)
   end
@@ -215,6 +217,12 @@ class Pod < ActiveRecord::Base
     grace.nil? ? {} : { timeout: grace }
   end
 
+  # the pod is gone when the container is removed: the time it has to exit travels with the job
+  def termination_data
+    grace = self.service&.termination&.termination_grace_seconds
+    grace.nil? ? {} : { termination_grace_seconds: grace }
+  end
+
   def clean_up
     # before the container goes: the supervisor must not bring the pod back
     want(STOPPED)
@@ -222,7 +230,7 @@ class Pod < ActiveRecord::Base
     MkitJob.publish(topic: :destroy_pod_saga,
                     service_id: self.service.id,
                     pod_id: self.id,
-                    data: {pod_name: self.name}
+                    data: {pod_name: self.name}.merge(termination_data)
     )
   end
 

@@ -107,18 +107,34 @@ describe 'pod workflows' do
 
   describe MKIt::Workflow::DestroyPodWorkflow do
     let(:flow) { described_class.new(containers: containers) }
+    let(:order) { sequence('destroy') }
 
     it 'is named destroy_pod' do
       assert_equal 'destroy_pod', flow.name
     end
 
-    it 'removes the container' do
-      containers.expects(:remove).with('p1')
+    it 'stops the container with the time its service allows to exit, then removes it' do
+      context['termination_grace_seconds'] = 12
+      containers.expects(:stop).with('p1', timeout: 12).in_sequence(order)
+      containers.expects(:remove).with('p1').in_sequence(order)
+      run_all(flow)
+    end
+
+    it 'stops with the time of the runtime when the context has none' do
+      containers.expects(:stop).with('p1').in_sequence(order)
+      containers.expects(:remove).with('p1').in_sequence(order)
       run_all(flow)
     end
 
     it 'swallows runtime errors so the pod can be destroyed anyway' do
+      containers.stubs(:stop).raises(MKIt::Container::Error, 'gone')
       containers.stubs(:remove).raises(MKIt::Container::Error, 'gone')
+      run_all(flow)
+    end
+
+    it 'removes the container even when it could not be stopped' do
+      containers.stubs(:stop).raises(MKIt::Container::Error, 'busy')
+      containers.expects(:remove).with('p1')
       run_all(flow)
     end
   end
@@ -166,6 +182,52 @@ describe 'pod workflows' do
     it 'does not wait when the new pod is already ready' do
       Pod.stubs(:find_by_name).with('new').returns(stub(id: 9, ready?: true))
       assert_nil flow.run_step(step(:wait_ready), context)
+    end
+
+    it 'is: start the new pod, wait for it, drain the old one, wait, retire it, go on' do
+      assert_equal %i[run_container wait_ready drain_old wait_drain retire_old next_replacement], flow.steps.map(&:name)
+    end
+
+    describe 'draining the old pod' do
+      let(:old) { mock('old') }
+
+      before { Pod.stubs(:find_by).with(id: 7).returns(old) }
+
+      it 'takes it out of the proxy while it runs on' do
+        old.stubs(:drain_seconds).returns(5)
+        old.expects(:drain)
+        flow.run_step(step(:drain_old), context)
+      end
+
+      it 'does not touch it when the service does not drain' do
+        old.stubs(:drain_seconds).returns(0)
+        old.expects(:drain).never
+        flow.run_step(step(:drain_old), context)
+      end
+
+      it 'is not an error when the old pod is already gone' do
+        Pod.stubs(:find_by).with(id: 7).returns(nil)
+        assert_nil flow.run_step(step(:drain_old), context)
+        assert_nil flow.run_step(step(:wait_drain), context)
+      end
+
+      it 'pauses for the drain seconds of its service' do
+        old.stubs(:drain_seconds).returns(8)
+        result = flow.run_step(step(:wait_drain), context)
+
+        assert_predicate result, :pause?
+        assert_equal 8, result.timeout
+      end
+
+      it 'does not pause without a drain' do
+        old.stubs(:drain_seconds).returns(0)
+        assert_nil flow.run_step(step(:wait_drain), context)
+      end
+
+      it 'takes the old pod back into the proxy when the workflow is undone' do
+        old.expects(:undrain)
+        flow.undo_step(step(:drain_old), context)
+      end
     end
 
     it 'destroys the old pod' do

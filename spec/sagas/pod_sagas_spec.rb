@@ -39,5 +39,11 @@ describe 'pod sagas' do
       engine.expects(:start).with('destroy_pod', { 'pod_name' => 'p1' }, service_id: 3)
       described_class.new(engine: engine).do_the(job)
     end
+
+    it 'hands over the time the pod had to exit' do
+      job = stub(topic: 'x', service_id: 3, data: { 'pod_name' => 'p1', 'termination_grace_seconds' => 9 })
+      engine.expects(:start).with('destroy_pod', { 'pod_name' => 'p1', 'termination_grace_seconds' => 9 }, service_id: 3)
+      described_class.new(engine: engine).do_the(job)
+    end
   end
 end

@@ -74,8 +74,9 @@ module MKIt
     end
 
     # Replaces one pod of a rollout: starts the new one, waits until it is ready, then retires the old one and
-    # asks for the next replacement. If the new pod does not become ready (or its container fails) the new pod
-    # is discarded and the old one keeps serving: the rollout stops there.
+    # asks for the next replacement. The old one first stops being sent traffic and keeps serving what it already
+    # had (drain_seconds of its service), so a request in progress is not cut. If the new pod does not become
+    # ready (or its container fails) the new pod is discarded and the old one keeps serving: the rollout stops there.
     # context: pod_name (the new pod), old_pod_id, service_id
     class ReplacePodWorkflow < Definition
       include RunsPodContainer
@@ -98,6 +99,17 @@ module MKIt
         wait_for(:pod_ready, pod.id, timeout: @ready_timeout) unless pod&.ready?
       end
 
+      # the new pod serves: the old one leaves the proxy but runs on (no drain: it goes straight to retire_old)
+      step :drain_old, compensate: :undrain_old do |ctx|
+        old = Pod.find_by(id: ctx['old_pod_id'])
+        old.drain if old && old.drain_seconds.positive?
+      end
+
+      step :wait_drain do |ctx|
+        seconds = Pod.find_by(id: ctx['old_pod_id'])&.drain_seconds.to_i
+        pause(seconds) if seconds.positive?
+      end
+
       # from here there is no way back: the new pod already serves
       step :retire_old do |ctx|
         Pod.find_by(id: ctx['old_pod_id'])&.destroy
@@ -107,19 +119,31 @@ module MKIt
         MkitJob.publish(topic: :rollout_next, service_id: ctx['service_id'])
       end
 
+      def undrain_old(ctx)
+        Pod.find_by(id: ctx['old_pod_id'])&.undrain
+      end
+
       def discard_new_pod(ctx)
         MKItLogger.warn("rollout: pod #{ctx['pod_name']} did not come up, keeping the old pod")
         Pod.find_by_name(ctx['pod_name'])&.destroy
       end
     end
 
-    # Removes the container of a pod; an error does not stop the pod from being destroyed. context: pod_name
+    # Stops the container of a pod (it has the time its service allows to exit), then removes it; an error does not
+    # stop the pod from being destroyed. context: pod_name, termination_grace_seconds (optional: the runtime's own)
     class DestroyPodWorkflow < Definition
       workflow_name 'destroy_pod'
 
       def initialize(containers: Container::Registry.api.containers)
         super()
         @containers = containers
+      end
+
+      step :stop_container do |ctx|
+        grace = ctx['termination_grace_seconds']
+        grace.nil? ? @containers.stop(ctx['pod_name']) : @containers.stop(ctx['pod_name'], timeout: grace)
+      rescue Container::Error => e
+        MKItLogger.warn("could not stop the container of pod #{ctx['pod_name']}: #{e.message}")
       end
 
       step :remove_container do |ctx|
