@@ -9,6 +9,7 @@ require 'mkit/app/helpers/erb_helper'
 require 'mkit/container/registry'
 require 'mkit/mkit_interface'
 require 'mkit/status'
+require 'mkit/termination'
 require 'mkit/utils'
 require 'mkit/ctypes'
 require 'mkit/app/model/pool'
@@ -73,6 +74,7 @@ class Service < ActiveRecord::Base
   end
 
   def configure(config)
+    self.configure_termination(config) # first: a bad value must not leave the service half configured
     self.image = config['image'] if config['image'] != self.image
     self.command = config['command'] if config['command'] != self.command
 
@@ -103,6 +105,17 @@ class Service < ActiveRecord::Base
     self.volume.each { | volume |
       volume.deploy
     }
+  end
+
+  # drain_seconds / termination_grace_seconds (optional: without them the configured values apply)
+  def configure_termination(config)
+    MKIt::Termination.validate(config)
+    MKIt::Termination::KEYS.each { |key| self[key] = config[key] }
+  end
+
+  # MKIt::Termination::Policy of the service: its own values, else the ones of mkit_config.yml
+  def termination(settings = MKIt::Termination.settings)
+    MKIt::Termination.policy(self, settings)
   end
 
   # liveness / readiness probes (optional)
@@ -326,6 +339,7 @@ class Service < ActiveRecord::Base
     srv['image'] = self.image
     srv['command'] = self.command
     srv['network'] = self.pods_network
+    MKIt::Termination::KEYS.each { |key| srv[key] = self[key] unless self[key].nil? }
     if details
       srv['status'] = self.status
       srv['version'] = self.version
