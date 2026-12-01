@@ -1,21 +1,42 @@
-# JSON API (`/api/v1`)
+[← README](../README.md) · [Documentation](README.md)
 
-What the web dashboard reads, and what any other client can use. The text endpoints of the CLI (`/services`, `/mkit/...`)
-are not changed.
+# JSON API and web dashboard
 
-## Authentication
+`mkitd` serves a web dashboard and a JSON API. The dashboard is made on the API, so what it shows any other client can
+read.
+
+## Web dashboard
+
+Open `https://<server>:4567/ui/` (for example `https://localhost:4567/ui/`). It asks once for your **client key**, the
+id that `mkit init` made and the server has in its [`clients`](server-configuration.md#authorization) list. The key stays
+in that browser; it travels in a header, never in a URL.
+
+| tab | |
+|---|---|
+| Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), and the health of the daemon loops |
+| Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first |
+| Images, Volumes, Containers | what the runtime has and which service uses it. An image or a volume that nothing needs can be removed, one by one or all with **Prune unused**, which shows what would go before it removes anything |
+
+The dashboard needs no build and no external resource: plain HTML, CSS and JavaScript served by `mkitd`.
+
+## JSON API (`/api/v1`)
+
+What the dashboard reads, and what any other client can use. The text endpoints of the command line (`/services`,
+`/mkit/...`) are another thing and do not change.
+
+### Authentication
 Every call, like the rest of the server, needs the header `X-API-KEY: <client id>`, an id of the `clients` list of
 `mkit_config.yml` (the one `mkit init` makes). The server answers `https` by default. Without a valid key the answer is
 `401`.
 
-## Errors
+### Errors
 Any answer with a status of 400 or more, on a path of `/api/v1`, is
 
 ```json
 { "error": { "code": 404, "message": "Couldn't find Service 'nope'" } }
 ```
 
-## Endpoints
+### Endpoints
 
 | endpoint | answer |
 |---|---|
@@ -42,7 +63,7 @@ came; read it again a moment later. A path of `/api/v1` that is not in the table
 If the container runtime does not answer, `containers`, `images` and `volumes` answer `503`; `overview` still answers
 and says so in `docker`.
 
-### Service
+#### Service
 ```json
 {
   "id": 1, "name": "httpbin", "ip": "10.210.198.10",
@@ -59,7 +80,7 @@ and says so in `docker`.
 container last started, `null` while it is not running. `next_restart_at` is only there while the supervisor waits to
 restart the pod, `creation_error` when the container could not be created.
 
-### Prune
+#### Prune
 The runtime only knows containers, so it takes the image or the volume of a service that is merely stopped for unused.
 The prune of mkit does not: it only takes what no container and no service of mkit needs (the image of a service, the
 `docker://` volumes of a service, and anything the runtime did not say the use of, stay). `?dry_run=true` only says what
@@ -73,7 +94,7 @@ would go.
 `bytes` is the most that is freed: the layers that images share stay while another image has them. A volume of a
 service is never removed (`409`), the image of a stopped service can be (the service pulls it again when it starts).
 
-### Containers, images, volumes
+#### Containers, images, volumes
 Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none does). The owner comes from the models
 (the image of the service, its `docker://` volumes, the names of its pods), not from labels of the runtime.
 
@@ -90,10 +111,10 @@ Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none 
 ```
 A size or a count that the runtime does not know is `null`.
 
-### Overview
+#### Overview
 ```json
 {
-  "mkit": { "version": "0.40.0", "started_at": "...", "uptime_seconds": 9005,
+  "mkit": { "version": "0.33.0", "started_at": "...", "uptime_seconds": 9005,
             "health": { "healthy": true, "loops": [{ "name": "watchdog", "healthy": true, "last_tick_at": "...", "last_error": null }] } },
   "services": { "total": 3, "by_status": { "RUNNING": 2, "STOPPED": 1 } },
   "pods": { "total": 6, "by_phase": { "RUNNING": 5, "RESTARTING": 1 } },
@@ -113,3 +134,7 @@ A size or a count that the runtime does not know is `null`.
   space of the disk, so there is no percentage of the disk. The daemon works these numbers out when asked and it can
   take seconds, so `overview` reads them from a cache of 60 seconds.
 - When the runtime does not answer, `docker` is `{ "available": false, "error": "..." }` and the rest is as usual.
+
+## See also
+
+[Command line](client.md#command-line) · [Server configuration](server-configuration.md) · [Rollouts](rollouts.md)

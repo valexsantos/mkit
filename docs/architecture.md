@@ -1,4 +1,9 @@
+[← README](../README.md) · [Documentation](README.md)
+
 # Architecture
+
+How MKIt works inside, for those who change the code. To **use** it, the other pages are the place: [rollouts](rollouts.md),
+[probes and the supervisor](probes.md), [configuration](server-configuration.md), [command line](client.md#command-line).
 
 MKIt is a Sinatra REST API (`mkitd`) that deploys containers as services/pods, with HAProxy as ingress, an internal
 DNS and a SQLite database (ActiveRecord). `mkit` is the command line client of that API.
@@ -94,29 +99,76 @@ Every service gets a dedicated IP on a host interface. The HAProxy configuration
 
 ## Container runtime
 
-`lib/mkit/container/`. Everything talks to the runtime through `MKIt::Container::Registry.api`:
+MKIt talks to the container runtime through an abstraction in `lib/mkit/container`. Docker is the only runtime
+implemented today; the layout is meant to make others (e.g. Podman) easy to add.
+
+### Configuration
+
+```yaml
+# /etc/mkit/mkit_config.yml
+mkit:
+  container:
+    runtime: docker                  # default
+    socket: /var/run/docker.sock     # default
+```
+
+`mkit.docker.socket` from previous releases is still read when `container.socket` is not set.
+
+### Design
 
 ```
-Container::Api             groups the resources below
- ├─ Containers             run/start/stop/remove/find/exec/logs/log_path/follow_logs/attach_exec
+Container::Api             groups the resources below, selected by Container::Registry
+ ├─ Containers             run/start/stop(timeout)/remove/find/list/exec/logs/log_path/follow_logs/attach_exec
  ├─ Networks               create/find/exists?/attach/detach/remove
- ├─ Volumes                create/find/remove
- └─ Events                 each { |event| }
+ ├─ Volumes                create/find/list/remove
+ ├─ Images                 list/remove
+ ├─ System                 info/usage - what the runtime is and what it stores
+ └─ Events                 each { |event| } - the runtime event stream
+
 Container::Docker::*       implementation over the Docker Engine API
 Container::Http::UnixClient  generic JSON/HTTP client over a unix socket
+Container::Spec            runtime neutral description of a pod's container
+Container::Info            what the runtime reports about a container (returned by Containers#find)
+Container::Event           what the runtime reports as an event (yielded by Events#each)
 ```
 
-* The contracts speak **runtime neutral value objects**, never raw runtime payloads: `containers.find` returns a
-  `Container::Info` (id, name, `running?`, `tty?`, `ip_on(network)`, exit code, oom, error), `events.each` yields
-  `Container::Event`s (kind, action, container id/name, exit code) and pods are described by a `Container::Spec`.
-  `Docker::Mapper` and `Docker::Payload` translate from/to the Engine API.
-* Runtime and socket come from `mkit.container.{runtime,socket}` (default `docker`; the legacy `mkit.docker.socket`
-  is still read).
-* Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFound` and `ExecFailed`.
-* Listeners (`lib/mkit/pods/`) and sagas receive the containers api by constructor injection, models use
-  `Registry.api`.
-* To add a runtime (e.g. Podman): implement the four contracts, add a builder to `Registry::BUILDERS` and run
-  `spec/container/contracts_spec.rb` against the new classes.
+The listings (`Containers#list`, `Images#list`, `Volumes#list`, `System`) feed the [dashboard and the API](api.md); they
+return runtime neutral values too (`ContainerSummary`, `Image`, `VolumeInfo`, `SystemInfo`, `DiskUsage`).
+
+The contracts only exchange these runtime neutral objects, never raw runtime payloads. `Docker::Mapper` turns the
+Engine API payloads into `Info` and `Event` and `Docker::Payload` builds the create request from a `Spec`; a new
+runtime does the same for its own API.
+
+| `Container::Info` | |
+|---|---|
+| `id`, `name` | container id and name (without the leading `/` some runtimes add) |
+| `running?`, `tty?` | state and whether it has a tty |
+| `ip_on(network)` | ip in a network, `nil` while none is assigned |
+| `exit_code`, `oom_killed?`, `error` | why the last run ended, used to explain failures in the log |
+
+| `Container::Event` | |
+|---|---|
+| `kind` | what the event is about: `:container`, `:network`... |
+| `action` | `:create`, `:start`, `:die`, `:destroy`, `:connect`... (without arguments) |
+| `container_id`, `container_name` | the container involved, when the runtime reports it |
+| `exit_code` | exit code of a `die` event |
+
+How the events drive the pods is described in the [architecture](#pod-state-is-event-driven).
+
+Callers never use `Docker::*` directly: models use `Container::Registry.api`, and sagas and listeners receive
+the `containers` (or `api`) in their constructor, which also makes them testable without a daemon.
+Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFound` and `ExecFailed`.
+
+### Adding a runtime
+
+1. Create `lib/mkit/container/<runtime>/` with subclasses of `Container::Containers`, `Networks`, `Volumes`
+   `Images`, `System` and `Events`, and a module that builds a `Container::Api` (see `docker/api.rb`). A runtime exposing a
+   Docker compatible API (Podman) can subclass the `Docker::*` classes and override only what differs.
+2. Map your runtime payloads to `Container::Info` and `Container::Event`, and the pod `Container::Spec` to the
+   create request.
+3. Register a builder in `Container::Registry::BUILDERS`.
+4. Run the contract spec (`spec/container/contracts_spec.rb`) against the new classes and add specs for the
+   runtime specific behavior; specs must not need a running daemon (see `spec/support/fake_daemon.rb`).
 
 ## Pod state is event driven
 
@@ -139,6 +191,8 @@ Container::Http::UnixClient  generic JSON/HTTP client over a unix socket
   service. It recovers the events lost while the stream was down.
 
 ## Watchdog (probes)
+
+For the operator's view see [probes](probes.md).
 
 A service may define a `startup`, a `liveness` and a `readiness` probe (`probes` section, `Probe` model): `type: http` (host to pod
 `port` + `path`, 2xx/3xx passes), `type: tcp` (host to pod `port` accepts a connection: databases, caches, anything that
@@ -163,6 +217,8 @@ container) and, when a probe turns healthy / unhealthy, stores it with `Pod#appl
   persisted.
 
 ## How a pod leaves
+
+For the operator's view see [rollouts](rollouts.md).
 
 A pod that is replaced (rollout) or removed is not killed while the proxy still sends it traffic: the container died
 before HAProxy knew, and the requests in progress were cut (502). `MKIt::Termination` has the two times, in seconds:

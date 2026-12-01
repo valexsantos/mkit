@@ -1,0 +1,206 @@
+[← README](../README.md) · [Documentation](README.md)
+
+# Server configuration
+
+Everything `mkitd` reads at startup, and the few things it reads again while it runs.
+
+## Where the configuration is
+
+`mkitd` needs a directory with `mkit_config.yml`, `database.yml` and `mkitd_config.sh`. Which one depends on how it runs:
+
+* with **`-c <dir>`** it uses that directory. The default configuration is copied there the first time, and the daemon
+  exits asking you to review it before the next start (`mkitd -c /etc/mkit`);
+* with **`-e <env>`** other than `development` it uses `/etc/mkit`;
+* with neither (`development` is the default) it uses the `config/` directory of the gem.
+
+## Daemon options
+
+```
+Usage: mkitd [options]
+    -c config-dir                    set the config dir (default is /etc/mkit)
+    -p port                          set the port (default is 4567)
+    -b bind                          specify bind address (e.g. 0.0.0.0)
+    -o addr                          alias for bind option
+    -e env                           set the environment (default is development)
+        --no-ssl                     disable ssl - use http for local server. (default is https)
+        --ssl-key-file PATH          Path to private key (default mkit internal)
+        --ssl-cert-file PATH         Path to certificate (default mkit internal)
+```
+
+The server answers on `https://localhost:4567`. To run it as a service, put the options in `mkitd_config.sh`
+(`OPTIONS="-b 0.0.0.0"`); see the [systemd](../samples/systemd) and [daemontools](../samples/daemontools) samples.
+The daemon needs `root`: it manages the network interface and HAProxy.
+
+## `mkit_config.yml`
+
+The sections `watchdog`, `workflow`, `jobs` and `pod` are optional, and so is every key inside them: a key that is
+missing keeps the value shown here. An invalid value (not an integer, below the minimum) stops the daemon at
+startup and names the key.
+
+```yaml
+mkit:
+  my_network:
+    ip: 10.210.198.1
+  haproxy:
+    config_dir: /etc/haproxy/haproxy.d
+    ctrl:
+      start:   systemctl start   haproxy
+      stop:    systemctl stop    haproxy
+      reload:  systemctl reload  haproxy
+      restart: systemctl restart haproxy
+      status:  systemctl status  haproxy
+      bin: /usr/sbin/haproxy
+  container:
+    runtime: docker                  # see architecture.md#container-runtime
+    socket: /var/run/docker.sock
+  database:
+    env: development
+  watchdog:                          # see below
+  workflow:
+  jobs:
+  pod:
+  clients:
+    - id: client_1_id
+```
+
+| key | |
+|---|---|
+| `my_network.ip` | address of the host interface; the services get addresses in this network (`10.210.198.0/24` by default) |
+| `haproxy.config_dir` | where MKIt writes the HAProxy configuration of each service |
+| `haproxy.ctrl.*` | the commands that control HAProxy |
+| `container.runtime` / `container.socket` | the [container runtime](architecture.md#container-runtime) and its API socket |
+| `database.env` | the environment of `database.yml` to use |
+| `clients` | the ids of the clients allowed to use the API. **Read again on every request**: adding one needs no restart |
+
+### HAProxy
+
+HAProxy must load the configuration directory. On Ubuntu:
+
+```
+# /etc/default/haproxy
+CONFIG="/etc/haproxy/haproxy.d"
+```
+
+A service only has a HAProxy file while it has at least one ready pod.
+
+### Authorization
+
+**Security:** `mkit_config.yml` has the ids of the clients that may use the API, and `mkit.key` the private key. `mkitd` creates
+the configuration directory with `700`, these files with `600`, and warns at startup about any of them (`mkit_config.yml`,
+`mkit.key`, `mkit.pem`) that other users can read: `chmod 600` them.
+
+To use the API, add the `id` of each client to `clients`. The id is the one `mkit init` prints (see
+[client configuration](client.md#configuration)):
+
+```yaml
+mkit:
+  clients:
+    - id: client_1_id
+    - id: client_2_id
+```
+
+### Watchdog
+
+The probes and the supervisor, see [probes](probes.md).
+
+```yaml
+mkit:
+  watchdog:
+    tick: 1               # seconds between the runs of the probes that are due
+    backoff_base: 5       # a dead pod waits base * 2^(n-1) seconds before its n-th restart (the first is immediate)
+    backoff_max: 300      # ... at most this long
+    stable_after: 600     # a restarted pod that stays live this long starts its backoff over
+    probes:               # for what a probe of a service does not say (copied into it when the service is created or updated)
+      interval: 10
+      timeout: 2
+      failure_threshold: 3
+      success_threshold: 1
+      initial_delay: 0
+```
+
+### Workflow
+
+The creation, replacement and removal of pods run as durable workflows: an execution survives a restart of the
+daemon.
+
+```yaml
+mkit:
+  workflow:
+    retention_days: 7     # finished runs are kept this long
+    timer_interval: 5     # seconds between the checks for expired waits and due retries
+    ready_timeout: 300    # a rollout waits this long for the new pod to be ready
+    defaults:             # for the steps that nothing else configures
+      retries: 0          # extra attempts after the first one
+      backoff: 5          # seconds before the first retry, doubled on each attempt
+    steps:                # one step of one workflow (create_pod, replace_pod, destroy_pod); it wins over the rest
+      create_pod:
+        run_container: { retries: 2, backoff: 10 }
+```
+
+### Jobs
+
+```yaml
+mkit:
+  jobs:
+    interval: 10          # seconds between looks at the queue when nothing wakes it (a new job does)
+    threads: 4            # jobs that run at the same time: of different services. The jobs of one service run in turn
+```
+
+### Pod
+
+What every pod gets, and how it leaves ([rollouts](rollouts.md#how-a-pod-leaves)):
+
+```yaml
+mkit:
+  pod:
+    drain_seconds: 5              # a pod leaves the proxy this long before it is stopped (0 = no drain)
+    termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)
+    environment:                  # variables of every pod, see below
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+```
+
+A service sets its own `drain_seconds` and `termination_grace_seconds` in its [definition](service.md#fields), and they win.
+
+#### Variables of every pod
+
+`mkit.pod.environment` has the variables that every pod gets, so that they are not repeated in each service. The first
+use is OpenTelemetry:
+
+```yaml
+mkit:
+  pod:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: ${service.name}
+      OTEL_RESOURCE_ATTRIBUTES: service.name=${service.name},service.version=${service.version},service.instance.id=${pod.name}
+```
+
+* The file is **read when a container is created**: no restart of `mkitd` is needed.
+* A variable in the `environment` of a service **wins** over the one here.
+* The environment of a container is fixed when it is created, so a pod that is running keeps what it has, and a restart does
+  not change it. Run [`mkit rollout <service>`](rollouts.md#mkit-rollout) to give new values to the pods of a service.
+
+##### What a value can use
+
+A value can have placeholders, written `${...}`, which are replaced by what they name when the container is created.
+**These three are the only ones**:
+
+| placeholder | replaced by | for example |
+|---|---|---|
+| `${service.name}` | the name of the service the pod belongs to | `httpbin` |
+| `${service.version}` | the version of the service: `1` when it is created, and one more with each `mkit update` or `mkit rollout` | `3` |
+| `${pod.name}` | the name of the pod, which is also the name of its container. A pod that is replaced has a new one | `3f1a9c27d0b1` |
+
+So `service.instance.id=${pod.name}` gives every pod of a service its own value, and `${service.name}` the same one to all
+of them.
+
+Anything else between `${` and `}` (`${pod.ip}`, `${service.image}`...) is an error, and the pod is not created; the
+message says which variable and which name. A value is text, a number or `true`/`false`; the name of a variable must be a
+valid one (letters, digits and `_`, not starting with a digit). There is no escape for a literal `${`.
+
+The `environment` of a **service** is not expanded: there a `$` is just a `$`.
+
+## See also
+
+[Client configuration](client.md#configuration) · [Container runtimes](architecture.md#container-runtime) ·
+[Probes](probes.md) · [Rollouts](rollouts.md)

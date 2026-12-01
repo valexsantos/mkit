@@ -15,14 +15,19 @@ module MKIt
         cert.subject = name
         cert.issuer = name
         cert.sign key, OpenSSL::Digest.new('SHA256')
-        # my cert and key files
-        open "#{cert_dir}/#{MKIt::Utils::MKIT_CRT}", 'w' do |io| io.write cert.to_pem end
-        open "#{cert_dir}/#{MKIt::Utils::MKIT_KEY}", 'w' do |io| io.write key.to_pem end
+        # my cert and key files: the key, and the pem that has it too, are for their owner only
+        write "#{cert_dir}/#{MKIt::Utils::MKIT_CRT}", cert.to_pem, 0o644
+        write "#{cert_dir}/#{MKIt::Utils::MKIT_KEY}", key.to_pem, 0o600
         # haproxy default ssl cert
-        open "#{cert_dir}/#{MKIt::Utils::MKIT_PEM}", 'w' do |io| io.write cert.to_pem end
-        open "#{cert_dir}/#{MKIt::Utils::MKIT_PEM}", 'a' do |io| io.write key.to_pem end
+        write "#{cert_dir}/#{MKIt::Utils::MKIT_PEM}", cert.to_pem + key.to_pem, 0o600
       end
     end
+
+    # `mode` is the one the file is created with: it is never readable by others, not even for a moment
+    def self.write(path, content, mode)
+      File.open(path, 'w', mode) { |io| io.write content }
+    end
+    private_class_method :write
   end
 end
 

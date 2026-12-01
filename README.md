@@ -2,14 +2,15 @@
 
 This is micro kubernetes(tm) on Ruby(tm), a simple tool to deploy containers to mimic a (very) minimalistic k8 cluster with a nice REST API.
 
-MKIt removes the port conflicts of running containers locally: every service gets its own IP and DNS name, so you can run any services on their default ports without remapping anything by hand.
+The service is described in a YAML file, and MKIt runs its
+containers, gives it an address and a DNS name, routes traffic to it through HAProxy, keeps it alive and replaces its
+pods without cutting a request. It also comes with a command line, a JSON API and a web dashboard.
 
-It contains an internal DNS and uses HAProxy as ingress for Pod access.
-The database is a simple sqlite3 db and the server is a Sinatra based application.
+It is **simple**: one daemon, one SQLite database and one YAML file per service. Every service
+gets its own IP and DNS name, so any container runs on its default port without remapping anything by hand, and probes
+and a supervisor keep the pods alive. Docker is the runtime today; the runtime layer is made to take others.
 
-A client is also included to access the API, e.g. `mkit ps`.
-
-The daemon is responsible for HAProxy pods routing configuration. It also provides the cluster DNS and manages the internal host interface and the pod instances. 
+You may read the [documentation](docs/README.md), or check its [architecture](docs/architecture.md) to see how it works inside.
 
 ## Requirements
 
@@ -27,15 +28,27 @@ This is a simple ruby gem, so to install execute:
 # gem install mkit
 ```
 
-## Configuration
+## Quick start
 
-### Server configuration
+```
+# mkitd -c /etc/mkit        # first time: copies the default configuration there and exits, so you can review it
+# mkitd -c /etc/mkit        # starts the server (needs root: it manages a network interface and HAProxy)
 
-On startup, [the server configuration](config) will be created on `/etc/mkit`.
+$ mkit init                 # prints your client id: add it to `clients` in /etc/mkit/mkit_config.yml (see Authorization)
+$ mkit create samples/apps/httpbin.yml   # a service (from a clone of the repo: see samples/apps, and Service definition below)
+$ mkit ps
+```
 
-The server will available by default on `https://localhost:4567` but you can configure server startup parameters on `/etc/mkit/mkitd_config.sh`
+The details of each step are in the sections that follow.
 
-Please check [systemd](samples/systemd) or [daemontools](samples/daemontools) directories for more details.
+## Server
+
+### [Configuration](docs/server-configuration.md)
+
+Start the server with `mkitd -c /etc/mkit`. The first time, [the default server configuration](config) is copied to that directory and the daemon exits, so you can review it before it starts.
+Without `-c` (and without `-e`) the daemon uses the `config/` directory of the gem, which is meant for development.
+
+The server will be available by default on `https://localhost:4567` but you can configure server startup parameters on `/etc/mkit/mkitd_config.sh`
 
 ```
 # /etc/mkit/mkitd_config.sh
@@ -76,26 +89,21 @@ You must configure `haproxy` to use config directory. for example on Ubuntu:
 ```
 # /etc/default/haproxy
 
-# Defaults file for HAProxy
-#
-# This is sourced by both, the initscript and the systemd unit file, so do not
-# treat it as a shell script fragment.
-
 # Change the config file location if needed
 CONFIG="/etc/haproxy/haproxy.d"
 
-# Add extra flags here, see haproxy(1) for a few options
-#EXTRAOPTS="-de -m 16"
 ```
 
-#### Authorization
+### [Authorization](docs/server-configuration.md#authorization)
 
 To access MKIt server API, you must add each client `id` to server configuration:
+
+**Security:** this file has the ids of the clients that may use the API: keep it readable by its owner only (`chmod 600`).
+`mkitd` creates it that way, and at startup it warns about the files that hold secrets (this one, `mkit.key` and `mkit.pem`) when other users can read them.
 
 ```
 # /etc/mkit/mkit_config.yml - mkit server configuration file. 
 mkit:
-  my_network:
 ...
   clients:
     - id: client_1_id
@@ -103,29 +111,35 @@ mkit:
     - ...
 ```
 
-#### Variables of every pod
+### [Container runtime](docs/architecture.md#container-runtime)
 
-`mkit.pod.environment` has the variables that every pod gets, so they are not repeated in each service (for example
-OpenTelemetry):
+MKIt talks to the container runtime through an abstraction (`mkit.container.runtime` and `socket` in `mkit_config.yml`).
+Docker is the only one implemented today, and the layer is made to take others.
 
+### Running
+
+The `mkitd server daemon` requires `root` user (due to `ip` and `haproxy`).
+After installing the gem, server and client will be available on host.
 ```
-# /etc/mkit/mkit_config.yml
-mkit:
-  pod:
-    environment:
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_SERVICE_NAME: ${service.name}
-      OTEL_RESOURCE_ATTRIBUTES: service.name=${service.name},service.version=${service.version},service.instance.id=${pod.name}
+# mkitd  --help
+Usage: mkitd [options]
+    -c config-dir                    set the config dir (default is /etc/mkit)
+    -p port                          set the port (default is 4567)
+    -b bind                          specify bind address (e.g. 0.0.0.0)
+    -o addr                          alias for bind option
+    -e env                           set the environment (default is development)
+        --no-ssl                     disable ssl - use http for local server. (default is https)
+        --ssl-key-file PATH          Path to private key (default mkit internal)
+        --ssl-cert-file PATH         Path to certificate (default mkit internal)
 ```
 
-* The file is read when a container is created: no need to restart `mkitd`.
-* A variable in the `environment` of the service wins over the one here.
-* `${service.name}`, `${service.version}` and `${pod.name}` are replaced in these values (any other name is an error).
-  The `environment` of a service is not expanded.
-* The environment of a container is fixed when it is created, so a pod that is running keeps what it has (a restart does
-  not change it). `mkit rollout <service>` replaces its pods by new ones, one at a time and without a cut.
+To run it as a service, see the samples for [systemd](samples/systemd) and [daemontools](samples/daemontools).
 
-### Client configuration
+## Client
+
+### [Configuration](docs/client.md#configuration)
+
+**Security:** `~/.mkit/mkitc_config.yml` has your client id (`my_id`), which is the key to the server API: keep it readable by you only (`chmod 600`; `mkit` creates it that way) and do not share it or put it in git.
 
 On `mkit` first call, default configuration will be copied to `$HOME/.mkit` with `local`default profile set.
 
@@ -145,150 +159,71 @@ mkit:
 my_id: unique_id # this id is generated running mkit init
 ```
 
-### Service
+### [Command line](docs/client.md#command-line)
 
-```
-service:
-  name: rabbitmq # unique. Available on internal DNS as 'rabbitmq'
-  image: rabbitmq:3-management-alpine # image
-  network: bridge # docker network - it will be created if it does not exists
-  ingress:
-    # ingress configuration
-    # see https://docs.haproxy.org/3.1/configuration.html
-    frontend: # frontend section
-      - name: http-in-ssl # frontend name - must be unique
-        options: # frontend global section options
-          - option httpclose
-          - option forwardfor
-        bind:
-          port: 443 # to define a range (e.g. 8000-8080), backend `port` must be blank
-          ssl: true # ssl support - default is false
-          mode: http # tcp|http
-          cert: /etc/ssl/certs/server.crt # if empty uses mkit default crt file (mkit.pem)
-          options: # frontend bind section options
-            - accept-proxy
-            - transparent
-            - defer-accept
-        default_backend: admin # backend to use - must point to a backend name
-      - name: http-in
-        bind:
-          port: 80
-          mode: http
-        default_backend: admin
-      - name: server-in
-        bind:
-          port: 5672
-          mode: tcp
-        default_backend: server
-    backend: # backend section
-      - name: admin # backend name - must be unique
-        balance: round_robin # round_robin|least_conn - default is round_robin
-        options: # backend global section options
-          - option httpclose
-          - option forwardfor
-          - cookie JSESSIONID prefix
-        bind:
-          port: 15672 # if this backend is used by a frontend with a range port, this port must be blank
-          mode: http
-          options: # backend bind section options
-            - cookie A
-            - check
-      - name: server
-        balance: round_robin
-        bind:
-          port: 5672
-          mode: tcp
-  resources:
-    min_replicas: 1 # default value. Pods will be available on internal DNS as '<service_name>.internal'
-    max_replicas: 1 # default value
-    limits:
-      cpu: 250m # cpu limit - 1000m represents 1 cpu core. minimum 10m. default is empty
-      memory: 250m # memory limit - default is empty
-      memory_swap: 250m # memory + swap limit - default is empty
-  volumes:
-    - docker://mkit_rabbitmq_data:/var/lib/rabbitmq # a docker volume - it will be created if it does not exists
-    - /var/log/rabbitmq/logs:/var/log/rabbitmq # a local volume
-  environment:
-    RABBITMQ_DEFAULT_USER: admin
-    RABBITMQ_DEFAULT_PASS: admin
-    RABBITMQ_DEFAULT_VHOST: mkit
-```
+`mkit` is the client of the server. The commands you will use most:
 
-## Running
+| | |
+|---|---|
+| `mkit ps [service]` | the services with their pods |
+| `mkit create` / `update <service.yaml>` | create a service, change it |
+| `mkit start` / `stop` / `restart <service>` | start, stop and restart a service |
+| `mkit rollout <service>` | replace every pod by a new one, without a cut |
+| `mkit logs <service> [-f]` | the logs of a pod |
+| `mkit exec <service> -- <command>` | run a command in a pod |
+| `mkit rm <service>` | remove a service |
 
-The `mkitd server daemon` requires `root` user (due to `ip` and `haproxy`).
-After installing the gem, server and client will be available on host.
-```
-# mkitd  --help
-Usage: mkitd [options]
-    -c config-dir                    set the config dir (default is /etc/mkit)
-    -p port                          set the port (default is 4567)
-    -b bind                          specify bind address (e.g. 0.0.0.0)
-    -e env                           set the environment (default is development)
-    -o addr                          alias for '-b' option
-    --no-ssl                         disable ssl - use http for local server. (default is https)
-    --ssl-key-file PATH              Path to private key (default mkit internal)
-    --ssl-cert-file PATH             Path to certificate (default mkit internal)
-```
-
-There's also samples for [systemd](samples/systemd) and [daemontools](samples/daemontools) as well for some miscellaneous [spps](samples/apps).
-
-### Accessing the API
-
-A client is provided to interact with MKIt server.
-
-Run `mkit help` for a list of current supported commands.
-
-```
-Usage: mkit <command> [options]
-
-Micro k8s on Ruby - a simple tool to mimic a (very) minimalistic k8 cluster
-
-Commands:
-
-init         init mkit client
-ps           show services status (alias for status)
-status       show services status
-start        start service
-stop         stop service
-restart      restart service
-rollout      replace the pods of a service by new ones, one at a time, without a cut
-create       create new service
-update       update service
-get          print service configuration
-rm           remove service
-migrate      migrate local service definition to the new schema version
-exec         execute a command in a running pod
-logs         view service logs
-version      prints mkit client and server version
-proxy        haproxy status and control
-profile      mkit client configuration profile
-
-Run ' mkit help <command>' for specific command information.
-```
-
-Example:
+`mkit help` lists them all, and `mkit help <command>` explains one. More in [Command line](docs/client.md#command-line).
 
 ```
 $ mkit ps
-ID  NAME   ADDR           PORTS              STATUS   PODS
-1   mongo  10.210.198.10  tcp/27017          RUNNING  1/1
-      106e2b59cb11  RUNNING  ready  172.17.0.4  restarts=0  age=1h  up=1h
-2   nexus  10.210.198.11  http/80,https/443  RUNNING  1/1
-      68e239e5102a  RUNNING  ready  172.17.0.5  restarts=0  age=1h  up=1h
+ID  NAME     ADDR           PORTS    STATUS   PODS
+1   httpbin  10.210.198.10  http/80  RUNNING  2/2
+      3f1a9c27d0b1  RUNNING  ready  172.17.0.4  restarts=0  age=1h  up=1h
+      b84e5a6d92c3  RUNNING  ready  172.17.0.5  restarts=0  age=1h  up=1h
 ```
-`PODS` is the number of ready pods over the total. Each service is followed by its pods: `age` is the time since the pod
-was created, `up` the time since its container last started (`-` while it is not running). A pod that is waiting for a
-restart or failed to be created shows it at the end of its line: `RESTARTING ... (restart in 12s)`,
-`FAILED ... (<creation error>)`.
 
-The service `mongo` is available on IP `10.210.198.10:27017`
-The service `nexus` is available on IP `10.210.198.11:80` and on port `443` with ssl.
+`httpbin` answers on `10.210.198.10:80`. `PODS` is the number of ready pods over the total.
 
-**Note:** Don't forget to call `mkit init` to initialize client configuration and to add the `client-id`
-to the server authorized clients list.
+## Services
 
-## Web dashboard
+### [Service definition](docs/service.md)
+
+```
+service:
+  name: httpbin                  # unique. Also its DNS name
+  image: mccutchen/go-httpbin    # container image
+  ingress:                       # how traffic gets in, through HAProxy (required)
+    frontend:
+      - name: http-in
+        bind: { port: 80, mode: http }
+        default_backend: server
+    backend:
+      - name: server
+        bind: { port: 8080, mode: http }   # the port of the container
+  resources:                     # optional: replicas, cpu and memory limits
+    min_replicas: 2
+    limits: { cpu: 250m, memory: 250m }
+  probes:                        # optional: tells MKIt when a pod works and can take traffic
+    readiness: { type: http, port: 8080, path: / }
+```
+
+More examples, ready to use (httpbin, postgres, mongo, redis, rabbitmq, kafka, minio, nexus...): [samples/apps](samples/apps).
+
+### [Updates and rollouts](docs/rollouts.md)
+
+`mkit update` gives a service a new version and replaces its pods one at a time: a new pod has to be ready before the old
+one leaves the proxy, and the old one keeps serving what it has for `drain_seconds` before it is stopped. `mkit rollout
+<service>` does the same without changing the definition, to give new values to pods that are running (for example the
+variables every pod gets in `mkit.pod.environment`). A `mkit stop` in the middle of a rollout stops it.
+
+### [Probes and self-healing](docs/probes.md)
+
+A service may define `startup`, `liveness` and `readiness` probes (`http`, `tcp`, or a command inside the container). A
+pod that is not ready stays out of the proxy, and when a container dies the supervisor starts it again, with a growing
+wait between attempts. `mkit ps` shows the phase of each pod (`RUNNING`, `STARTING`, `RESTARTING`, `FAILED`...).
+
+## [JSON API and web dashboard](docs/api.md)
 
 `mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and
 phases (and start / stop / restart / roll out), the images, volumes and containers of the runtime and what they use, the cpu and

@@ -1,0 +1,213 @@
+[← README](../README.md) · [Documentation](README.md)
+
+# Service definition
+
+A service is described in a YAML file. `mkit create <service.yaml>` creates it and `mkit update <service.yaml>` changes
+it. More examples are in [samples/apps](../samples/apps).
+
+On this page: [fields](#fields) · [ingress](#ingress) · [resources](#resources) · [probes](#probes) ·
+[volumes and environment](#volumes-and-environment) · [how a pod leaves](#how-a-pod-leaves) · [changing a service](#changing-a-service)
+
+```yaml
+service:
+  name: httpbin                  # unique. Also its DNS name
+  image: mccutchen/go-httpbin    # container image (pulled when it is not there)
+  ingress:                       # how traffic gets in, through HAProxy (required)
+    frontend:
+      - name: http-in
+        bind: { port: 80, mode: http }
+        default_backend: server
+    backend:
+      - name: server
+        bind: { port: 8080, mode: http }   # the port of the container
+  resources:                     # optional
+    min_replicas: 2
+    limits: { cpu: 250m, memory: 250m }
+  probes:                        # optional
+    readiness: { type: http, port: 8080, path: / }
+```
+
+## Fields
+
+| field | |
+|---|---|
+| `name` | unique name of the service; also its DNS name |
+| `image` | the container image |
+| `command` | optional command (shell-style quoting is understood) |
+| `network` | the container network, created if it does not exist; `mkit` when empty |
+| [`ingress`](#ingress) | the HAProxy frontends and backends. Required |
+| [`resources`](#resources) | number of replicas and cpu and memory limits |
+| [`probes`](#probes) | `startup`, `liveness` and `readiness` checks |
+| `volumes` | `docker://<name>:<path>` is a managed volume, `/host/path:<path>` a host path |
+| `environment` | the environment variables of the containers |
+| `drain_seconds` | seconds a pod keeps serving after it left the proxy, before it is stopped. Default `mkit.pod.drain_seconds` (5) |
+| `termination_grace_seconds` | seconds a container has to exit after the stop signal, before it is killed. Default `mkit.pod.termination_grace_seconds` (5) |
+
+## Ingress
+
+The `ingress` section configures HAProxy. It is mandatory and needs at least one
+`frontend` and one `backend`. A frontend is the public entry point; it forwards to a backend, which points to the
+port of the service containers. See the [HAProxy configuration manual](https://docs.haproxy.org/3.1/configuration.html)
+for the available `options`.
+
+```yaml
+ingress:
+  frontend:
+    - name: http-in-ssl          # unique
+      options:                   # frontend section options (passed to HAProxy as is)
+        - option httpclose
+        - option forwardfor
+      bind:
+        port: 443                # a range (e.g. 8000-8080) is allowed: then the backend `port` must be blank
+        mode: http               # tcp|http - mandatory
+        ssl: true                # default false
+        cert: /etc/ssl/certs/server.crt   # default: the MKIt certificate (mkit.pem)
+        options:                 # bind line options
+          - accept-proxy
+          - defer-accept
+      default_backend: admin     # must be the name of a backend - mandatory
+    - name: server-in
+      bind:
+        port: 5672
+        mode: tcp
+      default_backend: server
+  backend:
+    - name: admin                # unique
+      balance: round_robin       # round_robin|least_conn - default round_robin
+      options:                   # backend section options
+        - option httpclose
+        - cookie JSESSIONID prefix
+      bind:
+        port: 15672              # container port
+        mode: http               # tcp|http - mandatory
+        options:                 # server line options
+          - cookie A
+          - check
+    - name: server
+      bind:
+        port: 5672
+        mode: tcp
+```
+
+### Ingress rules
+
+A configuration is rejected when:
+
+* there is no `ingress` section, no `frontend` or no `backend`;
+* a frontend or backend has no `name`, or names are not unique;
+* a frontend `port` is used by another frontend of the service;
+* `bind.mode` is missing or is not `tcp` or `http`;
+* a frontend has no `port` (`bind.port`);
+* `default_backend` does not match a backend name;
+* `balance` is not `round_robin` or `least_conn`;
+* a backend is not the `default_backend` of at least one frontend;
+* a frontend `port` is a range (e.g. `8000-8080`) and the backend it points to has a `port`.
+
+### Frontend
+
+| Field | Required | Description |
+|---|---|---|
+| `name` | yes | unique frontend name |
+| `bind.port` | yes | listening port or range |
+| `bind.mode` | yes | `tcp` or `http` |
+| `bind.ssl` | no | enables ssl, default `false` |
+| `bind.cert` | no | certificate used when ssl is on, default `mkit.pem` |
+| `bind.options` | no | options of the `bind` line |
+| `options` | no | options of the `frontend` section |
+| `default_backend` | yes | backend that receives the traffic |
+
+### Backend
+
+| Field | Required | Description |
+|---|---|---|
+| `name` | yes | unique backend name |
+| `bind.port` | no | container port (blank when used with a frontend port range) |
+| `bind.mode` | yes | `tcp` or `http` |
+| `bind.options` | no | options of the `server` lines |
+| `balance` | no | `round_robin` (default) or `least_conn` |
+| `options` | no | options of the `backend` section |
+
+## Resources
+
+The optional `resources` section sets the number of pods and their cpu/memory limits.
+
+```yaml
+resources:
+  min_replicas: 1      # default 1. Pods are reachable on the internal DNS as '<service_name>.internal'
+  max_replicas: 1      # default: min_replicas
+  limits:
+    cpu: 250m          # 1000m is one cpu core
+    memory: 250m       # MiB
+    memory_swap: 250m  # memory + swap, MiB
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `min_replicas` | `1` | pods created for the service |
+| `max_replicas` | `min_replicas` | upper bound for replicas |
+| `limits.cpu` | none | cpu limit in millicores |
+| `limits.memory` | none | memory limit in MiB |
+| `limits.memory_swap` | none | memory plus swap limit in MiB |
+
+### Resource rules
+
+* `min_replicas` and `max_replicas` must be `>= 1` and `min_replicas <= max_replicas`.
+* each limit must match `\d+m` (a number followed by `m`, e.g. `250m`). Plain numbers (`500`) are rejected.
+* without limits the container runs unconstrained.
+
+The runtime may enforce its own bounds on top of these (e.g. Docker rejects less than `10m` of cpu). With the
+Docker runtime `memory_swap` is the total memory + swap, so it must not be lower than `memory`.
+
+## Probes
+
+Optional checks that tell MKIt whether a pod works and can take traffic: `startup` (has it finished starting?),
+`liveness` (is it working? it is restarted when not) and `readiness` (can it take traffic? it leaves the proxy while it
+cannot).
+
+```yaml
+probes:
+  liveness:
+    type: http          # http | tcp | cmd
+    port: 8080
+    path: /
+    interval: 10
+  readiness:
+    type: tcp
+    port: 8080
+```
+
+Every field, the defaults, and what happens when a probe fails: [Probes and the supervisor](probes.md).
+
+## Volumes and environment
+
+```yaml
+volumes:
+  - docker://mkit_rabbitmq_data:/var/lib/rabbitmq   # a managed volume, created if it does not exist
+  - /var/log/rabbitmq/logs:/var/log/rabbitmq        # a host path
+environment:
+  RABBITMQ_DEFAULT_USER: admin
+  RABBITMQ_DEFAULT_PASS: admin
+```
+
+The containers of a service get its `environment` plus the variables of every pod in
+[`mkit.pod.environment`](server-configuration.md#variables-of-every-pod). When both define a variable, the one of the
+service wins. The environment of a container is fixed when it is created: [`mkit rollout`](rollouts.md#mkit-rollout)
+gives new values to the pods that are running.
+
+## How a pod leaves
+
+`drain_seconds` and `termination_grace_seconds` set how a pod leaves when it is replaced or removed. They are integers of
+0 or more, and a service that does not set them gets the ones of
+[`mkit.pod`](server-configuration.md#pod). See [rollouts](rollouts.md#how-a-pod-leaves).
+
+## Changing a service
+
+`mkit update <service.yaml>` takes the same file with a change (the `name` must be the same). The service gets a new
+version and its pods are replaced one at a time, without a cut: see [rollouts](rollouts.md). `mkit get <service>` prints
+the definition as the server has it, which is a good start for a change.
+
+`mkit migrate <service.yaml>` converts a definition written for an older version to the current schema.
+
+## See also
+
+[Probes and the supervisor](probes.md) · [Rollouts](rollouts.md) · [Server configuration](server-configuration.md)
