@@ -12,6 +12,14 @@ describe 'Container::Docker::Networks (real daemon)' do
     refute networks.exists?(name)
   end
 
+  it 'creating a network that already exists is not an error (two services may start together)' do
+    name = unique(:networks)
+    first = networks.create(name)
+
+    assert_equal first['Id'], networks.create(name)['Id']
+    networks.remove(name)
+  end
+
   it 'returns nil for a network that does not exist' do
     assert_nil networks.find('mkit-it-nope')
   end

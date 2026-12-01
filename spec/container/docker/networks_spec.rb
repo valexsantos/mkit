@@ -18,6 +18,24 @@ describe MKIt::Container::Docker::Networks do
     networks.remove('n1')
   end
 
+  describe '#create when the network already exists' do
+    # the runtime answers 409: two services that share a network may start together, both pass the exists? check
+    let(:conflict) { MKIt::Container::Error.new('network with name mkit already exists', status: 409) }
+
+    it 'is not an error: it answers the network that is there' do
+      client.stubs(:post).with('/networks/create', 'Name' => 'mkit').raises(conflict)
+      client.stubs(:get).with('/networks/mkit').returns('Id' => '1')
+
+      assert_equal '1', networks.create('mkit')['Id']
+    end
+
+    it 'still fails for any other error' do
+      client.stubs(:post).raises(MKIt::Container::Error.new('boom', status: 500))
+
+      assert_raises(MKIt::Container::Error) { networks.create('mkit') }
+    end
+  end
+
   it 'finds networks and tells if they exist' do
     client.stubs(:get).with('/networks/mkit').returns('Id' => '1')
     client.stubs(:get).with('/networks/none').returns(nil)
