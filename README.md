@@ -285,6 +285,11 @@ CLI uses) and keeps it in the browser; the page itself loads without it, the dat
   * `rake package`
 * console
   * `rake console`
+* tests
+  * `make test`: the specs (fast, no Docker)
+  * `make integration`: the Docker runtime against a real daemon (`docker:dind`, isolated from the host's)
+  * `MKIT_SSH=user@host make system-test`: a real `mkitd` with its HAProxy and Docker, with requests going through
+    the proxy while pods are replaced, stopped and updated (see [integration/system](integration/system/README.md))
 
 # Contributing
  * Fork it
