@@ -157,10 +157,29 @@ new pod ready, `drain_old` (`Pod#drain`), `wait_drain` (a workflow `pause`), `re
 the container with the grace the pod's service had, then removes it). If the workflow is undone after `drain_old`, the
 old pod goes back into the proxy (`Pod#undrain`). `Pod#halt` (liveness, stop) also stops with the grace of the service.
 
-Not drained yet: `mkit stop`, `mkit restart` and `mkit rm` (they stop with the grace, but the pods keep their place in the
-proxy until they are down).
+`mkit stop`, `mkit restart` and `mkit rm` stop the pods with the grace of the service but do not drain them: the whole
+service goes away, so there is nothing to keep serving.
 
-## HAProxy configuration
+### A service that stops, or changes, during a rollout
+
+Operations on a service used to run over each other: a `mkit stop` in the middle of a rollout left the replacement
+bringing a pod up on a stopped service, and an `update` in the middle of one could start a second replacement of the
+pod that was already being replaced. Now:
+
+* A service has a `desired_state` (`running`, `stopped`; a new one runs), written first thing by `Service#start` and
+  `Service#stop`, the way the pods have theirs.
+* `Service#rollout_next` does nothing while the service is stopped: an `update` only records the new version, and
+  `Service#start` calls `rollout_next` at the end, so the pods that stayed on an old version are replaced then.
+* A rollout runs **one replacement at a time**: `rollout_next` does nothing while a `replace_pod` workflow of the
+  service is open (any status but the final ones) for one of the pods it would replace. The replacement that ends
+  asks for the next one (`next_replacement`), which is when an `update` made in the middle takes effect.
+* `Service#stop` and the removal of a service publish `cancel_rollout`: `Engine#cancel` sends the `replace_pod`
+  workflows of the service that are parked (waiting for the new pod, or pausing in a drain) to be undone. The ones
+  that are running give up at their next step: `run_container`, `drain_old` and `retire_old` check that the service
+  is still wanted running and raise `Workflow::Cancel`, which undoes what was done (the new pod is discarded, the old one
+  goes back into the proxy), with no retries and without calling the failure hook.
+
+## HAProxy configuration## HAProxy configuration
 
 A service only has a HAProxy config file while it has **at least one ready pod**. `Service#proxy_pods` are the
 pods the template renders (ready, with an ip), `Service#routable?` tells whether there is any; `HAProxyWorker` writes the file and

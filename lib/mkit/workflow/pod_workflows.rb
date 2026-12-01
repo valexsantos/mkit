@@ -90,6 +90,7 @@ module MKIt
 
       # a new pod that is gone cannot replace the old one: the step fails and the old pod keeps serving
       step :run_container, compensate: :discard_new_pod do |ctx|
+        give_up_unless_wanted(ctx) { discard_new_pod(ctx) } # nothing to undo yet: this step did not finish
         raise Container::Error, "pod #{ctx['pod_name']} no longer exists" unless run_pod_container(ctx['pod_name'])
       end
 
@@ -101,6 +102,7 @@ module MKIt
 
       # the new pod serves: the old one leaves the proxy but runs on (no drain: it goes straight to retire_old)
       step :drain_old, compensate: :undrain_old do |ctx|
+        give_up_unless_wanted(ctx)
         old = Pod.find_by(id: ctx['old_pod_id'])
         old.drain if old && old.drain_seconds.positive?
       end
@@ -112,6 +114,7 @@ module MKIt
 
       # from here there is no way back: the new pod already serves
       step :retire_old do |ctx|
+        give_up_unless_wanted(ctx)
         Pod.find_by(id: ctx['old_pod_id'])&.destroy
       end
 
@@ -126,6 +129,17 @@ module MKIt
       def discard_new_pod(ctx)
         MKItLogger.warn("rollout: pod #{ctx['pod_name']} did not come up, keeping the old pod")
         Pod.find_by_name(ctx['pod_name'])&.destroy
+      end
+
+      private
+
+      # a service that was stopped (or removed) while the rollout ran must not get a pod up, nor lose one: the
+      # workflow is undone and the rollout goes on when the service starts. The block undoes what the step did.
+      def give_up_unless_wanted(ctx)
+        return if Service.find_by(id: ctx['service_id'])&.wanted_running?
+
+        yield if block_given?
+        raise Cancel, 'the service is not wanted running'
       end
     end
 

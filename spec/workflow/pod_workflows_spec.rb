@@ -9,6 +9,7 @@ require 'mkit/workflow/pod_workflows'
 
 class Pod; RUNNING = 'running'; end unless defined?(Pod)
 class MkitJob; end unless defined?(MkitJob)
+class Service; end unless defined?(Service)
 
 describe 'pod workflows' do
   let(:containers) { mock('containers') }
@@ -144,9 +145,12 @@ describe 'pod workflows' do
     let(:context) { { 'pod_name' => 'new', 'old_pod_id' => 7, 'service_id' => 3 } }
     let(:new_pod) { stub(id: 9, ready?: false) }
 
+    let(:service) { stub(wanted_running?: true) }
+
     before do
       MkitJob.stubs(:publish)
       Pod.stubs(:find_by_name).with('new').returns(new_pod)
+      Service.stubs(:find_by).with(id: 3).returns(service)
     end
 
     def step(name)
@@ -182,6 +186,36 @@ describe 'pod workflows' do
     it 'does not wait when the new pod is already ready' do
       Pod.stubs(:find_by_name).with('new').returns(stub(id: 9, ready?: true))
       assert_nil flow.run_step(step(:wait_ready), context)
+    end
+
+    describe 'a service that is not wanted running (stopped, or gone)' do
+      let(:old) { stub(drain_seconds: 5) }
+
+      before do
+        Pod.stubs(:find_by).with(id: 7).returns(old)
+        service.stubs(:wanted_running?).returns(false)
+      end
+
+      it 'does not create the container of the new pod, and discards the pod' do
+        containers.expects(:run).never
+        new_pod.expects(:destroy)
+        assert_raises(MKIt::Workflow::Cancel) { flow.run_step(step(:run_container), context) }
+      end
+
+      it 'does not take the old pod out of the proxy' do
+        old.expects(:drain).never
+        assert_raises(MKIt::Workflow::Cancel) { flow.run_step(step(:drain_old), context) }
+      end
+
+      it 'does not retire the old pod' do
+        old.expects(:destroy).never
+        assert_raises(MKIt::Workflow::Cancel) { flow.run_step(step(:retire_old), context) }
+      end
+
+      it 'gives up the same way when the service is gone' do
+        Service.stubs(:find_by).with(id: 3).returns(nil)
+        assert_raises(MKIt::Workflow::Cancel) { flow.run_step(step(:drain_old), context) }
+      end
     end
 
     it 'is: start the new pod, wait for it, drain the old one, wait, retire it, go on' do
