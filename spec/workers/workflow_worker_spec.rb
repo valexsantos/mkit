@@ -24,8 +24,13 @@ describe MKIt::WorkflowWorker do
     stub(topic: topic, data: data)
   end
 
-  it 'listens to workflow_run, workflow_signal and rollout_next' do
-    assert_equal %w[workflow_run workflow_signal rollout_next], worker.topics
+  it 'listens to workflow_run, workflow_signal, rollout_next and cancel_rollout' do
+    assert_equal %w[workflow_run workflow_signal rollout_next cancel_rollout], worker.topics
+  end
+
+  it 'cancels the replacements in progress of the service of a cancel_rollout job' do
+    engine.expects(:cancel).with('replace_pod', service_id: 4).returns([])
+    worker.do_the(stub(topic: 'cancel_rollout', data: nil, service_id: 4))
   end
 
   it 'advances the workflow of a workflow_run job' do

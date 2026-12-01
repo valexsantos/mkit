@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/workflow/wait'
+require 'mkit/workflow/cancel'
 
 module MKIt
   module Workflow
@@ -25,6 +26,9 @@ module MKIt
     # A step may declare `retries:` and `backoff:` (seconds, doubled on each attempt): when it raises it is run
     # again later and the workflow is compensated only when the retries are used up. What it does not declare
     # comes from mkit.workflow.defaults, and mkit.workflow.steps overrides both (see Workflow::DEFAULTS).
+    #
+    # A step that finds that the workflow no longer makes sense raises `MKIt::Workflow::Cancel`: what was done is
+    # undone, with no retries and no failure hook.
     #
     # When a step fails for good (no retries left) the engine calls `failed(context, error)` before compensating:
     # a definition overrides it to record the failure where it is seen.

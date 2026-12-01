@@ -68,6 +68,18 @@ module MKIt
         expired
       end
 
+      # Sends the workflows of a service that are parked (waiting for an event, or pausing) to be undone, the step
+      # that parked included: a `workflow_run` job does it. The ones that are running give up by themselves, at the
+      # step that raises Cancel. Returns the ones it flagged.
+      def cancel(name, service_id:)
+        parked = WorkflowRun.where(name: name, service_id: service_id, status: WorkflowRun::WAITING).to_a
+        parked.each do |run|
+          run.update!(status: WorkflowRun::COMPENSATING, error: 'cancelled', waiting_for: nil, wait_until: nil)
+          queue(run)
+        end
+        parked
+      end
+
       # Queues the workflows whose pause is over: they go on with the next step in a `workflow_run` job.
       def wake_due(now = @clock.call)
         over = due_waits(now).select { |run| run.waiting_for == Wait::PAUSE }
@@ -121,7 +133,15 @@ module MKIt
         step_failed(run, step, e)
       end
 
+      # the workflow no longer makes sense: the steps before this one are undone, no retries, nothing failed
+      def cancelled(run, step, error)
+        MKItLogger.info("workflow #{run.name}##{run.id} cancelled at step #{step&.name}: #{error.message}")
+        run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1, error: "cancelled: #{error.message}")
+      end
+
       def step_failed(run, step, error)
+        return cancelled(run, step, error) if error.is_a?(Cancel)
+
         MKItLogger.error("workflow #{run.name}##{run.id} failed at step #{step&.name}: #{error.message}")
         policy = step && retry_policy(run, step)
         return schedule_retry(run, step, policy, error) if policy && run.attempts < policy.retries
