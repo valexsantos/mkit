@@ -1,0 +1,37 @@
+[← MKIt README](../README.md)
+
+# MKIt documentation
+
+The [README](../README.md) is the way in: what MKIt is, how to install it and how to run your first service. These pages
+have the details, one subject each.
+
+## Set it up
+
+| | |
+|---|---|
+| [Server configuration](server-configuration.md) | the daemon options and `mkit_config.yml`: HAProxy, network, runtime, authorization, the watchdog, workflows, jobs and the variables of every pod |
+| [Client](client.md) | `mkit init`, the profiles of the servers a client talks to, every `mkit` command and how to read `mkit ps` |
+
+## Describe a service
+
+| | |
+|---|---|
+| [Service definition](service.md) | the YAML of a service in one page: ingress (HAProxy frontends and backends), resources, volumes, environment, and how to change one |
+| [Probes and the supervisor](probes.md) | startup, liveness and readiness checks, restarts, the phases of a pod |
+
+## Operate
+
+| | |
+|---|---|
+| [Rollouts, updates and stopping](rollouts.md) | how pods are replaced without a cut, `mkit rollout`, drain and grace, and what overlaps with what |
+| [JSON API and web dashboard](api.md) | the dashboard, and the `/api/v1` endpoints |
+
+## Inside MKIt
+
+| | |
+|---|---|
+| [Architecture](architecture.md) | how it works: startup, jobs, workflows, the container runtime and how to add one, the state of a pod, HAProxy. For those who change the code |
+| [System tests](../integration/system/README.md) | the tests that run against a real `mkitd` |
+| [Samples](../samples) | services (`apps/`), a systemd unit and a daemontools run |
+
+Release notes are in the [GitHub Releases](https://github.com/valexsantos/mkit/releases).
