@@ -59,13 +59,23 @@ module MKIt
       # Flags the workflows that waited too long: they will be compensated by a `workflow_run` job.
       # The step that parked already ran, so it is compensated too.
       def expire(now = @clock.call)
-        expired = WorkflowRun.where(status: WorkflowRun::WAITING).where('wait_until <= ?', now).to_a
+        expired = due_waits(now).reject { |run| run.waiting_for == Wait::PAUSE }
         expired.each do |run|
           run.update!(status: WorkflowRun::COMPENSATING, error: "timed out waiting for #{run.waiting_for}",
                       waiting_for: nil, wait_until: nil)
           queue(run)
         end
         expired
+      end
+
+      # Queues the workflows whose pause is over: they go on with the next step in a `workflow_run` job.
+      def wake_due(now = @clock.call)
+        over = due_waits(now).select { |run| run.waiting_for == Wait::PAUSE }
+        over.each do |run|
+          run.update!(status: WorkflowRun::RUNNING, step_index: run.step_index + 1, waiting_for: nil, wait_until: nil)
+          queue(run)
+        end
+        over
       end
 
       # Queues the retries whose backoff has elapsed: the step runs again in a `workflow_run` job.
@@ -84,6 +94,10 @@ module MKIt
       end
 
       private
+
+      def due_waits(now)
+        WorkflowRun.where(status: WorkflowRun::WAITING).where('wait_until <= ?', now).to_a
+      end
 
       def queue(run)
         MkitJob.publish(topic: :workflow_run, data: { 'workflow_id' => run.id })

@@ -17,7 +17,8 @@ module MKIt
     #   end
     #
     # A step gets the context (a hash with string keys, saved after each step) and may return
-    # `wait_for(event, key, timeout:)` to park the workflow until that event is signalled. A step that raises
+    # `wait_for(event, key, timeout:)` to park the workflow until that event is signalled, or `pause(seconds)` to
+    # park it for a while. A step that raises
     # fails the workflow: the steps already done are compensated, newest first. Steps must be idempotent, a step
     # (or a compensation) may run again after a restart.
     #
@@ -68,6 +69,12 @@ module MKIt
 
       def wait_for(event, key, timeout:)
         Wait.new(event, key, timeout)
+      end
+
+      # parks the workflow for `seconds` without holding a thread, then goes on with the next step (it is not a
+      # failure: nothing is compensated). The resolution is mkit.workflow.timer_interval.
+      def pause(seconds)
+        Wait.pause(seconds)
       end
     end
   end
