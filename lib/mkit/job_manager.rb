@@ -14,6 +14,10 @@ module MKIt
   class JobManager
     attr_reader :tickers
 
+    # tries to write the outcome of a job, and the pause between them (it grows with each one)
+    SETTLE_ATTEMPTS = 8
+    SETTLE_PAUSE = 0.25
+
     def initialize(settings: MKIt::Jobs.settings)
       @workers = {}
       @tickers = Array.new(settings.dig('threads')) do |index|
@@ -63,12 +67,29 @@ module MKIt
       else
         workers.each { |worker| worker.do_the(job) }
       end
-      job.done!
+      settle { job.done! }
     rescue SystemExit, SignalException
       raise
     rescue Exception => e # rubocop:disable Lint/RescueException
-      job.error!
+      settle { job.error! }
       MKItLogger.error e, e.message, e.backtrace.join("\n")
+    end
+
+    # Writing the outcome of a job (done, failed) must not give up because the database is busy: a job left PROCESSING
+    # holds its service for good (nothing else of it runs). The connection already waits (MKIt::Database); this is for
+    # when that is not enough.
+    def settle
+      attempts = 0
+      begin
+        yield
+      rescue ActiveRecord::ActiveRecordError => e
+        attempts += 1
+        raise if attempts >= SETTLE_ATTEMPTS
+
+        MKItLogger.warn("could not write the outcome of a job (#{e.message}), trying again")
+        sleep(SETTLE_PAUSE * attempts)
+        retry
+      end
     end
   end
 end

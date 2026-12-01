@@ -8,7 +8,10 @@ require 'mkit/config/initializers/003_custom_exceptions'
 
 # the manager runs its jobs in threads of its own, and each thread has its own connection: a file, not memory
 DB_DIR = Dir.mktmpdir('mkit-jobs')
-ActiveRecord::Base.establish_connection(adapter: 'sqlite3', database: File.join(DB_DIR, 'jobs.sqlite3'), timeout: 5000)
+require 'mkit/database'
+ActiveRecord::Base.establish_connection(
+  MKIt::Database.connection_config('adapter' => 'sqlite3', 'database' => File.join(DB_DIR, 'jobs.sqlite3'))
+)
 ActiveRecord::Migration.verbose = false
 require 'mkit/app/model/mkit_job'
 require 'mkit/job_manager'
@@ -27,6 +30,32 @@ ActiveRecord::Schema.define do
   end
 end
 Minitest.after_run { FileUtils.rm_rf(DB_DIR) }
+
+# makes the first writes of the outcome of a job fail as a busy database does
+module BusyOnOutcome
+  def done!
+    raise_busy(:done_failures)
+    super
+  end
+
+  def error!
+    raise_busy(:error_failures)
+    super
+  end
+
+  private
+
+  def raise_busy(counter)
+    return unless MkitJob.public_send(counter).to_i.positive?
+
+    MkitJob.public_send("#{counter}=", MkitJob.public_send(counter) - 1)
+    raise ActiveRecord::StatementInvalid, 'SQLite3::BusyException: database is locked'
+  end
+end
+MkitJob.prepend(BusyOnOutcome)
+class << MkitJob
+  attr_accessor :done_failures, :error_failures
+end
 
 describe MKIt::JobManager do
   # a worker that records what it ran, and may hold a job until it is released
@@ -75,7 +104,11 @@ describe MKIt::JobManager do
     Timeout.timeout(5) { Array.new(count) { worker.ran.pop } }
   end
 
-  before { MkitJob.delete_all }
+  before do
+    MkitJob.delete_all
+    MkitJob.done_failures = 0
+    MkitJob.error_failures = 0
+  end
 
   after do
     @manager&.stop
@@ -143,6 +176,31 @@ describe MKIt::JobManager do
     manager.start
 
     assert_equal [['orphan', '1']], ran(1)
+  end
+
+  describe 'when the database is busy as the outcome of a job is written' do
+    # a job left PROCESSING holds its service for good: the write is tried again
+    before { MkitJob.done_failures = 0 }
+
+    it 'tries again to remove a job that ran, until it can' do
+      MkitJob.done_failures = 2
+      manager.start
+      publish('first', 1)
+      ran(1)
+      Timeout.timeout(10) { sleep 0.05 until MkitJob.count.zero? }
+
+      assert_equal 0, MkitJob.done_failures
+    end
+
+    it 'tries again to mark as failed a job whose worker raised' do
+      worker.fail_on('boom')
+      MkitJob.error_failures = 2
+      manager.start
+      publish('boom', 1)
+      Timeout.timeout(10) { sleep 0.05 until MkitJob.where(status: 'FAILED').any? }
+
+      assert_equal 0, MkitJob.error_failures
+    end
   end
 
   it 'has one ticker for each thread, for the health of the daemon' do

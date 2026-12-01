@@ -40,6 +40,10 @@ hands each job to every worker registered for its topic (`do_the(job)`).
   wait for the interval. The interval only covers what nothing woke it for. A ticker runs jobs until none can run.
 * **Restart.** The jobs that were `PROCESSING` when the daemon died go back to `READY` (`recover_interrupted`), counting
   the attempt in `retries`; one that came back more than 3 times is given up (`FAILED`), it may be what kills the daemon.
+* **A busy database.** SQLite lets one writer in at a time and the threads write all the time. A connection without a
+  timeout fails at once with "database is locked", so `MKIt::Database.connection_config` gives the SQLite connection a
+  `timeout` of 5000 ms (what `database.yml` says wins), and the outcome of a job (done, failed) is written again if it
+  still fails (`JobManager#settle`): a job left `PROCESSING` holds its service, nothing else of it runs.
 * **A job whose pod is gone** (a rollout that was cancelled, a pod that was destroyed) has nothing to do: it is not a
   failure.
 * **Shared things.** The jobs of different services share the one HAProxy, the Docker networks and the address pool:
@@ -198,7 +202,7 @@ pod that was already being replaced. Now:
   is still wanted running and raise `Workflow::Cancel`, which undoes what was done (the new pod is discarded, the old one
   goes back into the proxy), with no retries and without calling the failure hook.
 
-## HAProxy configuration## HAProxy configuration
+## HAProxy configuration
 
 A service only has a HAProxy config file while it has **at least one ready pod**. `Service#proxy_pods` are the
 pods the template renders (ready, with an ip), `Service#routable?` tells whether there is any; `HAProxyWorker` writes the file and
@@ -226,7 +230,7 @@ definition (`Definition#failed`) and `create_pod` stores the cause in `pods.crea
 `FAILED` with `creation_error`; `mkit start` creates it again (`Pod#start` recreates a missing container) and the
 error is cleared when it runs.
 
-The daemon loops (watchdog, supervisor, workflow timer and janitor) run in a `MKIt::Ticker`: a tick that raises,
+The daemon loops (watchdog, supervisor, workflow timer, janitor and the threads of the job manager) run in a `MKIt::Ticker`: a tick that raises,
 whatever the exception, is logged and the next one runs, so a loop does not die silently (a daemon restart is
 expensive: HAProxy is restarted at startup). `ticker.last_tick_at` / `ticked_within?(seconds)` tell whether a loop
 is still answering: `GET /mkit/health` (client: `mkit health`) lists the loops with their last tick and last
@@ -304,3 +308,30 @@ mkit:
 
 A workflow step takes the first it finds of: its entry in `workflow.steps`, what its definition declares
 (`step :x, retries: 2`), `workflow.defaults`. Workflow names are `create_pod`, `replace_pod` and `destroy_pod`.
+
+## Tests
+
+Three layers, from the fastest to the one closest to production:
+
+* **Specs** (`make test`, `spec/`): Minitest, no Docker, no network. The runtime is stubbed (the Docker payloads they read
+  are recorded from a real daemon, `spec/fixtures/docker/`), the database is in memory. Fast, and they inject the failures
+  the others cannot (a runtime that fails, an engine that crashes between steps).
+* **Integration** (`make integration`, `integration/container/`): the `Container::Docker` contract against a real daemon
+  (`docker:dind` in `docker-compose.integration.yml`, isolated from the host's). No `mkitd`.
+* **System** (`MKIT_SSH=user@host make system-test`, `integration/system/`): a real `mkitd` with its HAProxy and its
+  Docker, on another machine. The tests run on the developer's machine with the `mkit` client, put load on the services
+  from the server over ssh, and read its database (read only). Each test creates its own services (`mkit-sys-*`) and
+  removes them when it ends. What they check:
+  * `rollout_under_load`: a rollout of a service of two pods, with requests of 1 s always in progress, loses none;
+  * `stop_mid_rollout`: a stop in the middle of a rollout leaves the service stopped, nothing running, no job failed,
+    and the `start` that follows takes the rollout up again;
+  * `update_mid_rollout`: never more than one replacement at a time, nor more than one pod above the wanted;
+  * `parallel_services`: the jobs of one service never run together, none fails, and both rollouts end.
+
+  They are the tests of the order of the jobs, of the drain and of the cancelled rollouts: all of it only shows with a
+  real proxy and several threads. See `integration/system/README.md` for what they need.
+
+Not covered yet by the system tests: the supervisor against a real container (`docker kill` and the backoff, `docker rm -f`
+and the recreation, what `mkit stop` leaves alone, what is removed not coming back), a pod that cannot be created
+(`FAILED`), and the probes on a real container (tcp, liveness, startup). Two things cannot be tested from outside: a
+daemon loop that raises (the `Ticker` specs do it) and `stable_after`, which is 10 minutes by default.
