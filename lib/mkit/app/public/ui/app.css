@@ -208,21 +208,25 @@ main.stale { opacity: 0.55; }
   outline: 2px solid var(--series);
   outline-offset: 2px;
 }
-.link { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
-.chevron { position: relative; display: inline-block; width: 22px; height: 22px; margin-right: 4px; vertical-align: middle; }
+.link { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; display: inline-flex; align-items: center; }
+.chevron { position: relative; flex: none; width: 22px; height: 22px; margin-right: 4px; }
+/* half of a square turned 45 degrees: the box is centered, then the shape is moved back by what its tip sticks out
+   (a side of 10px has a diagonal of ~14px, so the tip is 7px from the middle and the shape is 3.5px off) */
 .chevron::before {
   content: '';
+  box-sizing: border-box;
   position: absolute;
-  left: 6px;
-  top: 5px;
-  width: 8px;
-  height: 8px;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
   border-right: 2.5px solid var(--ink-2);
   border-bottom: 2.5px solid var(--ink-2);
-  transform: rotate(-45deg); /* closed: points right */
+  transform: translateX(-3.5px) rotate(-45deg); /* closed: points right */
   transition: transform 0.12s;
 }
-[aria-expanded="true"] > .chevron::before { transform: translateY(-1px) rotate(45deg); } /* open: points down */
+[aria-expanded="true"] > .chevron::before { transform: translateY(-3.5px) rotate(45deg); } /* open: points down */
 .link:hover .chevron::before { border-color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .chevron::before { transition: none; } }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
