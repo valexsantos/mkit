@@ -12,6 +12,7 @@ require 'sinatra-websocket'
 require 'mkit/config/environment'
 require 'mkit/app/mkit_server'
 require 'mkit/config/load_default_configs'
+require 'mkit/config/permissions'
 require_relative 'mkit/version'
 require_relative 'mkit/mkit_interface'
 require_relative 'mkit/mkit_dns'
@@ -68,15 +69,19 @@ module MKIt
     @cert_chain_file = options[:cert_chain_file] ||= "#{@config_dir}/#{MKIt::Utils::MKIT_CRT}"
     @private_key_file = options[:private_key_file] ||= "#{@config_dir}/#{MKIt::Utils::MKIT_KEY}"
 
-    # create dirs
-    if ENV['RACK_ENV'] != 'development' || !options[:config_dir].nil?
+    # create dirs (the configuration of a user's own directory, not the one inside the gem when it is a development run)
+    managed_config = ENV['RACK_ENV'] != 'development' || !options[:config_dir].nil?
+    if managed_config
       check_config_files = false
       unless File.exist?(@config_dir)
-        FileUtils.mkdir_p(@config_dir)
+        MKIt::Config::Permissions.create_dir(@config_dir)
         check_config_files = true
       end
       FileUtils.mkdir_p('/var/lib/mkitd') unless File.exist?('/var/lib/mkitd')
-      FileUtils.cp("#{@root}/config/mkit_config.yml", @config_dir) unless File.exist?("#{@config_dir}/mkit_config.yml")
+      unless File.exist?("#{@config_dir}/mkit_config.yml")
+        FileUtils.cp("#{@root}/config/mkit_config.yml", @config_dir)
+        MKIt::Config::Permissions.restrict("#{@config_dir}/mkit_config.yml") # it has the ids of the clients
+      end
       FileUtils.cp("#{@root}/config/database.yml", @config_dir) unless File.exist?("#{@config_dir}/database.yml")
       FileUtils.cp("#{@root}/config/mkitd_config.sh", @config_dir) unless File.exist?("#{@config_dir}/mkitd_config.sh")
       if check_config_files
@@ -90,6 +95,7 @@ module MKIt
     MKIt::Container::Registry.configure_from(MKIt::Config.mkit)
     # cert
     MKIt::EasySSL.create_self_certificate(@config_dir)
+    MKIt::Config::Permissions.warn_about(@config_dir, MKItLogger) if managed_config
     #
     # run config based tasks
     FileUtils.mkdir_p(MKIt::Config.mkit.dig('haproxy', 'config_dir'))
