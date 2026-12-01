@@ -53,6 +53,25 @@ describe MKIt::Config::Permissions do
     end
   end
 
+  describe 'the files of the client' do
+    it 'are the client id, in mkitc_config.yml' do
+      touch('mkitc_config.yml', 0o644)
+      touch('mkit_config.yml', 0o644) # the one of the server is not looked at here
+
+      files = described_class.open_files(dir, described_class::CLIENT_SECRET_FILES)
+
+      assert_equal ['mkitc_config.yml'], files.map { |f| File.basename(f) }
+    end
+
+    it 'are warned about like the ones of the server' do
+      touch('mkitc_config.yml', 0o644)
+      logger = mock('logger')
+      logger.expects(:warn).with(all_of(includes('mkitc_config.yml'), includes('chmod 600')))
+
+      described_class.warn_about(dir, logger, described_class::CLIENT_SECRET_FILES)
+    end
+  end
+
   describe '.warn_about' do
     it 'says which files to close, and how' do
       file = touch('mkit.key', 0o644)

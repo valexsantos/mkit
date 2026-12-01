@@ -13,6 +13,7 @@ require 'uri'
 require 'fileutils'
 require 'mkit/client/command_parser'
 require 'mkit/client/mkitd_client'
+require 'mkit/config/permissions'
 require 'mkit/version'
 
 class InvalidConfigurationException < Exception
@@ -40,9 +41,14 @@ class MKItClient
   def create_default_config
     unless File.exist?(@config_dir)
       puts "Creating config directory on '#{@config_dir}'..."
-      FileUtils.mkdir_p(@config_dir)
+      MKIt::Config::Permissions.create_dir(@config_dir)
     end
-    FileUtils.cp("#{@root}/config/mkitc_config.yml", @config_dir) unless File.exist?(@config_file)
+    unless File.exist?(@config_file)
+      FileUtils.cp("#{@root}/config/mkitc_config.yml", @config_dir)
+      MKIt::Config::Permissions.restrict(@config_file) # it will have the client id
+    end
+    # the file of a client that already exists is not changed behind its back: it is reported
+    MKIt::Config::Permissions.warn_about(@config_dir, Kernel, MKIt::Config::Permissions::CLIENT_SECRET_FILES)
     profile({ verb: 'set' }, { profile: 'local' }) unless File.exist?(@profile_file)
   end
 
@@ -71,8 +77,8 @@ class MKItClient
   # doIt
   #
   def doIt(argv)
-    read_configuration
     request = @parser.parse(argv)
+    read_configuration(request[:cmd].to_s == 'init') # `init` is what makes the client id: it cannot ask for it
     result = execute(request)
     puts result
   rescue InvalidParametersException => e
@@ -105,6 +111,7 @@ class MKItClient
       my_id = SecureRandom.uuid.gsub('-','')
       cfg['my_id'] = my_id
       File.write(@config_file, cfg.to_yaml)
+      MKIt::Config::Permissions.restrict(@config_file) # now it has the client id
       puts "Please check if your api-key is on mkitd server allowed keys"
     else
       my_id = cfg['my_id']
