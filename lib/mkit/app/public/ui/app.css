@@ -220,7 +220,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .dialog-body p.notice:empty { display: none; }
 .dialog-body input { font: inherit; padding: 8px 10px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); color: var(--ink); }
 .confirm-list { margin: 0; padding: 8px 12px 8px 28px; max-height: 40vh; overflow: auto; background: var(--wash); border-radius: 8px; font-size: 13px; }
-.confirm-list .muted { margin-left: 8px; }
+.confirm-list li { overflow-wrap: anywhere; } /* a long name breaks where it must: it is what is being removed */
+.confirm-list .size { margin-left: 8px; white-space: nowrap; }
+#confirm-dialog { max-width: 560px; }
+#confirm-text { overflow-wrap: anywhere; }
 .toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
