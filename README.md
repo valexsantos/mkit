@@ -270,7 +270,13 @@ to the server authorized clients list.
 `mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and
 phases (and start / stop / restart), the images, volumes and containers of the runtime and what they use, the cpu and
 memory of the server, and the health of the daemon loops. It is read from the JSON API (`/api/v1`, see
-[docs/api.md](docs/api.md)). The page asks for a client key once (the client id that `mkit init` made, the same one the
+[docs/api.md](docs/api.md)).
+
+Images and volumes can be removed one by one or pruned ("Prune unused" lists what goes and asks first). The runtime
+only knows containers, so the prune of mkit only takes what no container and no service of mkit needs: the volume of a
+service is never removed, even a stopped one, and the image of a stopped service only by hand, after a confirmation.
+
+The page asks for a client key once (the client id that `mkit init` made, the same one the
 CLI uses) and keeps it in the browser; the page itself loads without it, the data does not.
 
 ## Development

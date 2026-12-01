@@ -180,10 +180,14 @@ from plain objects, so the controller only turns it into JSON:
 
 * `MKIt::ApiPresenters` builds the hashes of a service, a pod, a container, an image, a volume and the runtime numbers.
 * `MKIt::UsedBy` says which service owns an image, a volume or a container, from the models (no labels in the runtime).
+* `MKIt::Prune` decides what can leave the runtime (`DELETE` of an image or a volume, `POST .../prune`): the runtime
+  takes the image or the volume of a stopped service for unused, so it only offers what no container and no service
+  of mkit needs (`UsedBy`), and removes one by one through `Images#remove` / `Volumes#remove`. The volume of a service
+  is never removed.
 * `MKIt::Overview` puts the overview together; what the runtime stores (`Container::System#usage`) goes through a
   `MKIt::TtlCache` (60 s), and an unreachable runtime is `docker.available: false`, not a failure of the overview.
 * `MKIt::Host` reads cpu and memory from `/proc` (nil elsewhere).
-* The container contract has the listings for this: `Containers#list`, `Volumes#list`, `Images#list` and `System`
+* The container contract has the listings for this: `Containers#list`, `Volumes#list`, `Images#list` (and `#remove`) and `System`
   (`info`, `usage`), with runtime neutral values (`Container::ContainerSummary`, `Image`, `VolumeInfo`, `SystemInfo`,
   `DiskUsage`).
 
