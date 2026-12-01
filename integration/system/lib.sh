@@ -54,19 +54,37 @@ cleanup() {
 service_gone() { [ -z "$(m status 2>/dev/null | awk -v n="$1" '$2 == n')" ]; }
 trap cleanup EXIT
 
-# the definition of a service of the tests, with a name and a tag (a new tag is an update that changes the version)
+# the definition of a service of the tests: a name, a tag (a new tag is an update that changes the version), the image
+# and the probes (a file of probes/, without the extension)
 render() {
-  sed -e "s/__NAME__/$1/g" -e "s/__TAG__/$2/g" "$SYS_DIR/service.yml" > "$TMP/$1-$2.yml"
+  local image=${3:-mccutchen/go-httpbin} probes=${4:-readiness-http}
+  sed -e "s/__NAME__/$1/g" -e "s/__TAG__/$2/g" -e "s#__IMAGE__#$image#g" "$SYS_DIR/service.yml" |
+    awk -v f="$SYS_DIR/probes/$probes.yml" '/^__PROBES__$/ { while ((getline line < f) > 0) print line; next } { print }' \
+      > "$TMP/$1-$2.yml"
   echo "$TMP/$1-$2.yml"
 }
 
+# create_service NAME [IMAGE [PROBES]]: and waits for the pods to be ready; _nowait does not wait
 create_service() {
-  m create "$(render "$1" v1)" >/dev/null || return 1
-  CREATED+=("$1")
+  create_service_nowait "$@" || return 1
   wait_ready "$1" 180
 }
+create_service_nowait() {
+  m create "$(render "$1" v1 "${2:-}" "${3:-}")" >/dev/null || return 1
+  CREATED+=("$1")
+}
 
-update_service() { m update "$(render "$1" "$2")" >/dev/null; }
+# update_service NAME TAG [IMAGE [PROBES]]
+update_service() { m update "$(render "$1" "$2" "${3:-}" "${4:-}")" >/dev/null; }
+
+# removes a service of the test before the end, and waits until it is gone
+remove_service() {
+  local keep=() n
+  m rm "$1" >/dev/null 2>&1
+  wait_for 90 service_gone "$1" || bad "$1 is still there after rm"
+  for n in ${CREATED[@]+"${CREATED[@]}"}; do [ "$n" != "$1" ] && keep+=("$n"); done
+  CREATED=(${keep[@]+"${keep[@]}"})
+}
 
 service_id() { sql "select id from services where name='$1'"; }
 service_ip() { m status "$1" 2>/dev/null | awk -v n="$1" '$2 == n {print $3}'; }
@@ -99,6 +117,15 @@ open_replacements() {
 replacement_open() { [ "$(open_replacements "$1")" != 0 ]; }
 # the service answers through the proxy (mkit says ready before the proxy has loaded a new service)
 answering() { [ "$(host "curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://$1/")" = 200 ]; }
+# the pods of a service, a field of a pod, and the state of its container (running, exited, missing...)
+pod_names() { sql "select name from pods where service_id = $1 order by id"; }
+pod_field() { sql "select $2 from pods where name = '$1'"; }
+container_state() {
+  local state
+  state=$(host "docker inspect -f '{{.State.Status}}' $1 2>/dev/null") || state=missing
+  echo "$state"
+}
+pod_running() { [ "$(container_state "$1")" = running ]; }
 failed_jobs() { sql "select count(*) from mkit_jobs where status = 'FAILED'"; }
 
 finish() {

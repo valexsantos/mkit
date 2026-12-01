@@ -69,6 +69,13 @@ describe MKIt::ServiceList do
       assert_includes lines([srv]).last, 'https/443'
     end
 
+    it 'shows a dash for a service that is still being created and has no ingress yet' do
+      srv = service([])
+      srv.ingress = nil
+
+      assert_includes lines([srv]).last.split, '-'
+    end
+
     it 'shows a dash without ports' do
       srv = service([])
       srv.ingress.frontends = []

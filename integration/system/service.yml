@@ -1,9 +1,10 @@
 ---
 # the service of the system tests: two pods of httpbin, which can answer slowly (/delay/1) so that there are requests
-# in progress when a pod goes away. __NAME__ and __TAG__ are filled in by the scripts (a new tag is a new version).
+# in progress when a pod goes away. __NAME__, __TAG__, __IMAGE__ and the probes (probes/*.yml) are filled in by the
+# scripts (a new tag is a new version).
 service:
   name: __NAME__
-  image: mccutchen/go-httpbin
+  image: __IMAGE__
   command:
   network: bridge
   ingress:
@@ -30,13 +31,7 @@ service:
       cpu: 250m
       memory: 250m
       memory_swap: 250m
-  probes:
-    readiness:
-      type: http
-      port: 8080
-      path: /
-      interval: 2
-      initial_delay: 2
+__PROBES__
   volumes: []
   environment:
     LOGGING_LEVEL_ROOT: WARN
