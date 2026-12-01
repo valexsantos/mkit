@@ -1,0 +1,9 @@
+  probes:
+    liveness:
+      type: http
+      port: 8080
+      path: /status/500
+      interval: 2
+      timeout: 2
+      failure_threshold: 2
+      initial_delay: 2

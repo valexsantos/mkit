@@ -42,7 +42,7 @@ module MKIt
     end
 
     def ports(srv)
-      list = srv.ingress.frontends&.map { |f| f.ssl? ? "#{f.mode}s/#{f.port}" : "#{f.mode}/#{f.port}" }
+      list = srv.ingress&.frontends&.map { |f| f.ssl? ? "#{f.mode}s/#{f.port}" : "#{f.mode}/#{f.port}" }
       list.nil? || list.empty? ? '-' : list.join(',')
     end
 

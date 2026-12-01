@@ -1,0 +1,38 @@
+---
+# the service of the system tests: two pods of httpbin, which can answer slowly (/delay/1) so that there are requests
+# in progress when a pod goes away. __NAME__, __TAG__, __IMAGE__ and the probes (probes/*.yml) are filled in by the
+# scripts (a new tag is a new version).
+service:
+  name: __NAME__
+  image: __IMAGE__
+  command:
+  network: bridge
+  ingress:
+    frontend:
+      - name: http-in
+        options:
+          - option forwardfor
+        bind:
+          port: 80
+          mode: http
+        default_backend: server
+    backend:
+    - name: server
+      balance: round_robin
+      bind:
+        port: 8080
+        mode: http
+        options:
+        - check
+  resources:
+    min_replicas: 2
+    max_replicas: 2
+    limits:
+      cpu: 250m
+      memory: 250m
+      memory_swap: 250m
+__PROBES__
+  volumes: []
+  environment:
+    LOGGING_LEVEL_ROOT: WARN
+    ROLLOUT_TAG: __TAG__

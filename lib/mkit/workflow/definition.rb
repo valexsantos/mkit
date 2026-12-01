@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/workflow/wait'
+require 'mkit/workflow/cancel'
 
 module MKIt
   module Workflow
@@ -17,13 +18,17 @@ module MKIt
     #   end
     #
     # A step gets the context (a hash with string keys, saved after each step) and may return
-    # `wait_for(event, key, timeout:)` to park the workflow until that event is signalled. A step that raises
+    # `wait_for(event, key, timeout:)` to park the workflow until that event is signalled, or `pause(seconds)` to
+    # park it for a while. A step that raises
     # fails the workflow: the steps already done are compensated, newest first. Steps must be idempotent, a step
     # (or a compensation) may run again after a restart.
     #
     # A step may declare `retries:` and `backoff:` (seconds, doubled on each attempt): when it raises it is run
     # again later and the workflow is compensated only when the retries are used up. What it does not declare
     # comes from mkit.workflow.defaults, and mkit.workflow.steps overrides both (see Workflow::DEFAULTS).
+    #
+    # A step that finds that the workflow no longer makes sense raises `MKIt::Workflow::Cancel`: what was done is
+    # undone, with no retries and no failure hook.
     #
     # When a step fails for good (no retries left) the engine calls `failed(context, error)` before compensating:
     # a definition overrides it to record the failure where it is seen.
@@ -68,6 +73,12 @@ module MKIt
 
       def wait_for(event, key, timeout:)
         Wait.new(event, key, timeout)
+      end
+
+      # parks the workflow for `seconds` without holding a thread, then goes on with the next step (it is not a
+      # failure: nothing is compensated). The resolution is mkit.workflow.timer_interval.
+      def pause(seconds)
+        Wait.pause(seconds)
       end
     end
   end

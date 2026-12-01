@@ -1,4 +1,4 @@
-.PHONY: help build install test integration integration-run capture-fixtures capture-fixtures-run lint console server clean all
+.PHONY: help build install test integration integration-run system-test capture-fixtures capture-fixtures-run lint console server clean all
 
 help:
 	@echo "MKIt - available targets:"
@@ -7,6 +7,7 @@ help:
 	@echo "  make install  - Build and install the gem locally"
 	@echo "  make test     - Run specs in spec/ (Minitest)"
 	@echo "  make integration - Run integration/ against a real Docker (docker:dind, needs docker compose)"
+	@echo "  make system-test - Run integration/system/ against a real mkitd (MKIT_SSH=user@host)"
 	@echo "  make capture-fixtures - Record real Docker payloads into spec/fixtures/docker/"
 	@echo "  make lint     - Run RuboCop on lib/ and bin/"
 	@echo "  make console  - Open a Pry console (rake console)"
@@ -31,6 +32,13 @@ test:
 integration:
 	docker compose -f docker-compose.integration.yml run --rm tests; \
 	status=$$?; docker compose -f docker-compose.integration.yml down; exit $$status
+
+# against a real mkitd (see integration/system/README.md): MKIT_SSH=user@host make system-test
+system-test:
+	@for f in rollout_under_load stop_mid_rollout update_mid_rollout parallel_services; do \
+		echo; echo "######## $$f"; \
+		integration/system/$$f.sh || exit 1; \
+	done
 
 # runs inside the tests container of docker-compose.integration.yml (needs MKIT_DOCKER_SOCKET)
 integration-run:

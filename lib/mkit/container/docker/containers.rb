@@ -32,8 +32,13 @@ module MKIt
           @client.post("/containers/#{id}/start")
         end
 
-        def stop(id)
-          @client.post("/containers/#{id}/stop")
+        # seconds on top of the time to exit that the call waits for the answer
+        STOP_MARGIN = 15
+
+        def stop(id, timeout: nil)
+          return @client.post("/containers/#{id}/stop") if timeout.nil?
+
+          @client.post_raw("/containers/#{id}/stop", nil, { t: timeout }, read_timeout: timeout + STOP_MARGIN)
         end
 
         def remove(id)

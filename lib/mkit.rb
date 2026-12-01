@@ -31,6 +31,7 @@ require 'mkit/app/controllers/api_controller'
 require 'mkit/ui_middleware'
 require 'mkit/mkit_interface'
 require 'mkit/mkit_dns'
+require 'mkit/database'
 require 'mkit/job_manager'
 require 'mkit/workers/worker_manager'
 require 'mkit/sagas/saga_manager'
@@ -128,7 +129,9 @@ module MKIt
   end
 
   def self.establish_db_connection
-    ActiveRecord::Base.establish_connection(DatabaseTasks.database_configuration[DatabaseTasks.env])
+    ActiveRecord::Base.establish_connection(
+      MKIt::Database.connection_config(DatabaseTasks.database_configuration[DatabaseTasks.env])
+    )
     ActiveRecord::Base.connection.migration_context.migrations_paths.clear
     ActiveRecord::Base.connection.migration_context.migrations_paths << "#{@root}/db/migrate"
     MKItLogger.debug "database_tasks migration paths     #{DatabaseTasks.migrations_paths}"

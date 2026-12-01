@@ -1,0 +1,34 @@
+# System tests
+
+Tests against a real `mkitd` (with its HAProxy and its Docker), for what the specs and `make integration` cannot see:
+how the pieces behave together, with requests going through the proxy while pods are replaced, stopped and updated.
+They are not part of `make test`; `make system-test` runs them.
+
+## What they need
+
+* The `mkit` client on this machine, pointed at the server (`mkit profile show`).
+* ssh access (no password prompt) to the host that runs `mkitd`, where `docker`, `curl` and `sqlite3` are installed.
+  The tests put load on the services from that host and read the database of `mkitd`, read only.
+* Nothing else on the server: each test creates its own services (`mkit-sys-*`) and removes them when it ends, even
+  when it fails. The services that are already there are not touched.
+
+```
+MKIT_SSH=user@host make system-test            # all of them
+MKIT_SSH=user@host integration/system/stop_mid_rollout.sh
+RUNS=1 MKIT_SSH=user@host integration/system/rollout_under_load.sh
+```
+
+Settings (environment variables, see `config.sh`): `MKIT_SSH` (required), `MKIT_BIN`, `MKIT_DB`, `MKIT_SERVICE_PREFIX`,
+`LOAD_WORKERS`, `RUNS`. Each test prints what it checks and ends with `PASSED` (exit 0) or `FAILED` (exit 1).
+
+## The tests
+
+| test | what it shows |
+|---|---|
+| `rollout_under_load.sh` | `RUNS` rollouts of a service of two pods while 8 requests of 1 s are always in progress: **no request fails** (a pod leaves the proxy, finishes what it has, and only then stops) |
+| `stop_mid_rollout.sh` | a `mkit stop` in the middle of a rollout leaves the service stopped, with nothing running and no job failed; the `start` that follows takes the rollout up again |
+| `update_mid_rollout.sh` | an `update` in the middle of a rollout never starts a second replacement of the same pod: at most 3 pods and one replacement at a time, and it ends on the last version |
+| `parallel_services.sh` | the rollouts of two services together: the jobs of one service never run together, none fails, and both end |
+
+`host/` has the scripts that run on the server (load, analysis, sampling); they are copied to a temporary directory
+there and removed at the end.

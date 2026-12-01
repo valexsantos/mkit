@@ -3,7 +3,8 @@
 require 'socket'
 
 # Tiny fake container daemon on a unix socket.
-# routes[[verb, path]] = [status, body]; unknown routes answer 404.
+# routes[[verb, path]] = [status, body]; unknown routes answer 404. A body may be a lambda: it runs before the answer
+# is written (to make the daemon slow).
 module FakeDaemon
   def with_daemon(routes)
     dir = Dir.mktmpdir
@@ -31,6 +32,7 @@ module FakeDaemon
       body = len.positive? ? c.read(len) : nil
       requests << [verb, target, body]
       status, resp = routes[[verb, target.split('?').first]] || [404, '{"message":"nope"}']
+      resp = resp.call if resp.respond_to?(:call)
       c.write "HTTP/1.1 #{status} X\r\nContent-Length: #{resp.bytesize}\r\nConnection: close\r\n\r\n#{resp}"
       c.close
     end

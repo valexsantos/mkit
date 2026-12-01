@@ -149,7 +149,7 @@ describe MKIt::Workflow::Engine do
     describe '#expire' do
       it 'flags the workflows that waited too long and queues them to be compensated' do
         parked
-        MkitJob.expects(:publish).with(topic: :workflow_run, data: { 'workflow_id' => parked.id })
+        MkitJob.expects(:publish).with(topic: :workflow_run, service_id: parked.service_id, data: { 'workflow_id' => parked.id })
         assert_equal [parked.id], engine.expire(t0 + 61).map(&:id)
         parked.reload
         assert_equal WorkflowRun::COMPENSATING, parked.status

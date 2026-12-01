@@ -73,6 +73,16 @@ describe MKIt::Container::Docker::Containers do
     containers.remove('c')
   end
 
+  it 'stops with the time the container has to exit, and waits for it' do
+    client.expects(:post_raw).with('/containers/c/stop', nil, { t: 7 }, read_timeout: 7 + described_class::STOP_MARGIN)
+    containers.stop('c', timeout: 7)
+  end
+
+  it 'stops at once (no time to exit) when the timeout is zero' do
+    client.expects(:post_raw).with('/containers/c/stop', nil, { t: 0 }, read_timeout: described_class::STOP_MARGIN)
+    containers.stop('c', timeout: 0)
+  end
+
   it 'finds a container as an Info, nil when missing' do
     client.stubs(:get).with('/containers/c/json')
           .returns('Id' => 'c', 'Name' => '/web', 'State' => { 'Running' => true })

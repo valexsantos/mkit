@@ -11,6 +11,7 @@ require_relative '../../db/migrate/012_pod_probe_state'
 require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
 require_relative '../../db/migrate/017_pod_creation_error'
+require_relative '../../db/migrate/019_pod_draining'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -27,6 +28,7 @@ PodProbeState.new.up
 PodDesiredState.new.up
 PodStartupOk.new.up
 PodCreationError.new.up
+PodDraining.new.up
 
 ActiveRecord::Schema.define do
   create_table :dns_hosts, force: true do |t|
@@ -94,7 +96,7 @@ describe Pod do
     it 'recreates the container when it does not exist (removed from outside)' do
       containers.stubs(:find).returns(nil)
       containers.expects(:start).never
-      MkitJob.expects(:publish).with(topic: :create_pod_saga, data: { pod_name: 'web' })
+      MkitJob.expects(:publish).with(topic: :create_pod_saga, service_id: pod.service_id, data: { pod_name: 'web' })
       pod.start
     end
 
@@ -212,7 +214,7 @@ describe Pod do
     it 'wants the pod stopped before the container is removed' do
       pod.save!
       pod.update!(desired_state: 'running')
-      pod.stubs(:service).returns(stub(id: 1))
+      pod.stubs(:service).returns(stub(id: 1, termination: nil))
       MkitJob.stubs(:publish)
       pod.clean_up
       assert_equal 'stopped', described_class.find(pod.id).desired_state

@@ -1,0 +1,7 @@
+  probes:
+    readiness:
+      type: http
+      port: 8080
+      path: /
+      interval: 2
+      initial_delay: 2

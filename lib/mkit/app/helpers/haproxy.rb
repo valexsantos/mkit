@@ -1,21 +1,28 @@
+require 'monitor'
 require 'mkit/app/model/setting'
 require 'mkit/config/config'
 
 module MKIt
   module HAProxy
+    # All the services share the one HAProxy, and the jobs of different services run together: two commands that
+    # start, stop or reload it must not overlap (the second would find it half way through the first).
+    CONTROL = Monitor.new
+
     module_function
-    
+
     def start
-      %x{#{MKIt::Config.mkit.dig('haproxy', 'ctrl', 'start')}}
+      CONTROL.synchronize { %x{#{MKIt::Config.mkit.dig('haproxy', 'ctrl', 'start')}} }
     end
-  
+
     def stop
-      %x{#{MKIt::Config.mkit.dig('haproxy', 'ctrl', 'stop')}}
+      CONTROL.synchronize { %x{#{MKIt::Config.mkit.dig('haproxy', 'ctrl', 'stop')}} }
     end
 
     def restart
-      stop
-      start
+      CONTROL.synchronize do
+        stop
+        start
+      end
     end
 
     def status
@@ -23,7 +30,7 @@ module MKIt
     end
 
     def reload
-      %x{#{MKIt::Config.mkit.dig('haproxy', 'ctrl', 'reload')}}
+      CONTROL.synchronize { %x{#{MKIt::Config.mkit.dig('haproxy', 'ctrl', 'reload')}} }
     end
 
     def create_config_file(filename:, data:)

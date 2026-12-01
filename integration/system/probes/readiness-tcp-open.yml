@@ -1,0 +1,6 @@
+  probes:
+    readiness:
+      type: tcp
+      port: 8080
+      interval: 2
+      initial_delay: 2

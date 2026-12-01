@@ -5,10 +5,12 @@ require 'mkit/app/model/probe'
 require 'mkit/app/model/service_port'
 require 'mkit/app/model/service_config'
 require 'mkit/app/model/pod'
+require 'mkit/app/model/workflow_run'
 require 'mkit/app/helpers/erb_helper'
 require 'mkit/container/registry'
 require 'mkit/mkit_interface'
 require 'mkit/status'
+require 'mkit/termination'
 require 'mkit/utils'
 require 'mkit/ctypes'
 require 'mkit/app/model/pool'
@@ -28,6 +30,9 @@ class Service < ActiveRecord::Base
   has_one  :ingress, dependent: :destroy
   has_one  :resource, dependent: :destroy
 
+  RUNNING = 'running'
+  STOPPED = 'stopped'
+
   before_destroy :clean_up
 
   validates :name, uniqueness: true
@@ -35,10 +40,18 @@ class Service < ActiveRecord::Base
 
   include MKIt::ERBHelper
 
+  # One creation at a time: the address it reserves (Pool.reserving) and the name it takes are only seen by the
+  # others when the transaction commits, so two services created together could get the same address or name.
   def self.create(yaml)
     config = yaml["service"]
-    raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config['name']).nil?
+    Pool.reserving do
+      raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config['name']).nil?
 
+      create_in_transaction(config)
+    end
+  end
+
+  def self.create_in_transaction(config)
     ActiveRecord::Base.transaction do
       srv = Service.new(
         name: config['name'],
@@ -73,6 +86,7 @@ class Service < ActiveRecord::Base
   end
 
   def configure(config)
+    self.configure_termination(config) # first: a bad value must not leave the service half configured
     self.image = config['image'] if config['image'] != self.image
     self.command = config['command'] if config['command'] != self.command
 
@@ -105,6 +119,17 @@ class Service < ActiveRecord::Base
     }
   end
 
+  # drain_seconds / termination_grace_seconds (optional: without them the configured values apply)
+  def configure_termination(config)
+    MKIt::Termination.validate(config)
+    MKIt::Termination::KEYS.each { |key| self[key] = config[key] }
+  end
+
+  # MKIt::Termination::Policy of the service: its own values, else the ones of mkit_config.yml
+  def termination(settings = MKIt::Termination.settings)
+    MKIt::Termination.policy(self, settings)
+  end
+
   # liveness / readiness probes (optional)
   def configure_probes(config)
     self.probes = Probe.build_all(config['probes'])
@@ -129,16 +154,39 @@ class Service < ActiveRecord::Base
 
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
   # older version is replaced by a new one that must be ready before the old one goes away. Called after
-  # the update and after each replacement. Without older pods it only completes the replicas.
+  # the update, after each replacement and when the service starts. Without older pods it only completes the
+  # replicas.
+  #  - a stopped service is not touched: the pods that stay on an old version are replaced when it starts
+  #  - while a replacement is in progress nothing else starts; the one that ends asks again, so an update in
+  #    the middle of a rollout only changes what the next replacements are
   def rollout_next
-    stale = self.pod.reload.select { |p| p.version.to_i < self.version }
+    return unless self.wanted_running?
+
+    stale = self.pod.reload.select { |p| p.version.to_i < self.version.to_i }
     return self.spawn_pods(self.missing_pods) if stale.empty?
+    return if self.replacing?(stale)
 
     if self.pod.size - stale.size >= self.min_replicas
       stale.each(&:destroy) # nothing to replace: the service shrank
     else
       self.replace_pod(stale.first)
     end
+  end
+
+  # true while a workflow is replacing one of these (old) pods
+  def replacing?(stale_pods)
+    ids = stale_pods.map(&:id)
+    WorkflowRun.where(name: 'replace_pod', service_id: self.id, status: WorkflowRun::OPEN)
+               .any? { |run| ids.include?(run.context['old_pod_id']) }
+  end
+
+  # what the service should be doing (running | stopped); written before acting
+  def want(state)
+    update_column(:desired_state, state) if persisted? && desired_state != state
+  end
+
+  def wanted_running?
+    desired_state == RUNNING
   end
 
   # Creates the new pod and starts the workflow that swaps it for the old one.
@@ -221,10 +269,6 @@ class Service < ActiveRecord::Base
   #
   # ha proxy configs & template
   #
-  def update_proxy
-    MkitJob.publish(topic: :update_proxy_config, application_id: self.id, data: proxy_config)
-  end
-
   # pods that can receive traffic: the ready ones (live and with an ip). The ip is checked again so
   # that a stale ready flag can never render a server line without an address.
   def proxy_pods
@@ -254,7 +298,8 @@ class Service < ActiveRecord::Base
   end
 
   def clean_up
-    MkitJob.publish(topic: :destroy_proxy_config, data: {filename: proxy_filename})
+    MkitJob.publish(topic: :cancel_rollout, service_id: self.id)
+    MkitJob.publish(topic: :destroy_proxy_config, service_id: self.id, data: {filename: proxy_filename})
   end
 
   def find_pod_by_id_or_name(pod_id)
@@ -269,12 +314,15 @@ class Service < ActiveRecord::Base
   # the network (both can be gone, e.g. after a `docker rm` / `docker network rm`). The pods that already
   # exist are started; one without container is recreated by Pod#start.
   def start
+    want(RUNNING)
     existing = self.pod.to_a
     self.create_pods_network
     self.spawn_pods(missing_pods)
     existing.each { |p|
       MkitJob.publish(topic: :start_pod, service_id: self.id, pod_id: p.id)
     }
+    # the pods that stayed on an old version while it was stopped
+    self.rollout_next
   end
 
   def min_replicas
@@ -290,7 +338,7 @@ class Service < ActiveRecord::Base
   def spawn_pods(count)
     count.times do
       pd = self.build_pod
-      MkitJob.publish(topic: :create_pod_saga, data: { pod_name: pd.name })
+      MkitJob.publish(topic: :create_pod_saga, service_id: self.id, data: { pod_name: pd.name })
     end
   end
 
@@ -303,6 +351,9 @@ class Service < ActiveRecord::Base
   end
 
   def stop
+    want(STOPPED)
+    # the replacements in progress give up: they must not bring a pod up on a stopped service
+    MkitJob.publish(topic: :cancel_rollout, service_id: self.id)
     self.pod.each { |p|
       MkitJob.publish(topic: :stop_pod, service_id: self.id, pod_id: p.id)
     }
@@ -326,6 +377,7 @@ class Service < ActiveRecord::Base
     srv['image'] = self.image
     srv['command'] = self.command
     srv['network'] = self.pods_network
+    MKIt::Termination::KEYS.each { |key| srv[key] = self[key] unless self[key].nil? }
     if details
       srv['status'] = self.status
       srv['version'] = self.version

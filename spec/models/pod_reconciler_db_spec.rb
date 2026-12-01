@@ -11,6 +11,7 @@ require_relative '../../db/migrate/010_pod_state'
 require_relative '../../db/migrate/012_pod_probe_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
 require_relative '../../db/migrate/017_pod_creation_error'
+require_relative '../../db/migrate/019_pod_draining'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -24,6 +25,7 @@ ActiveRecord::Schema.define do
   PodProbeState.new.up
   PodStartupOk.new.up
 PodCreationError.new.up
+PodDraining.new.up
   create_table :dns_hosts, force: true do |t|
     t.integer :service_id
     t.integer :pod_id

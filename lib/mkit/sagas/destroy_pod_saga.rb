@@ -15,11 +15,14 @@ module MKIt
     #
     # payload:
     #  * pod_name
+    #  * termination_grace_seconds (optional): the time the container has to exit before it is killed
     #  * pod.id
     #
     def do_the(job)
       MKItLogger.info("#{self.class} <#{job.topic}> #{job.inspect}....")
-      @engine.start('destroy_pod', { 'pod_name' => job.data['pod_name'] }, service_id: job.service_id)
+      context = { 'pod_name' => job.data['pod_name'],
+                  'termination_grace_seconds' => job.data['termination_grace_seconds'] }.compact
+      @engine.start('destroy_pod', context, service_id: job.service_id)
     end
   end
 end

@@ -77,7 +77,7 @@ describe 'workflow step retries' do
   it 'queues the retry once the backoff has elapsed, and the workflow then goes on' do
     run = engine.start('retry', { 'fail_times' => 1 })
     clock[0] = t0 + 10
-    MkitJob.expects(:publish).with(topic: :workflow_run, data: { 'workflow_id' => run.id })
+    MkitJob.expects(:publish).with(topic: :workflow_run, service_id: run.service_id, data: { 'workflow_id' => run.id })
     assert_equal 1, engine.retry_due.size
     engine.advance(run.id)
     assert_equal WorkflowRun::COMPLETED, run.reload.status

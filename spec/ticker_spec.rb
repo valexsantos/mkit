@@ -46,6 +46,50 @@ describe MKIt::Ticker do
     assert_operator calls.size, :>=, 2
   end
 
+  describe '#wake' do
+    it 'runs the next tick now, without waiting for the rest of the interval' do
+      @ticker = ticker(interval: 60)
+      @ticker.start
+      wait_until { calls.size == 1 }
+      @ticker.wake
+      wait_until { calls.size == 2 }
+
+      assert_equal 2, calls.size
+    end
+
+    it 'is not lost when it comes while a tick is running: the next one runs as soon as this one ends' do
+      started = Queue.new
+      release = Queue.new
+      @ticker = ticker(interval: 60) do
+        calls << :tick
+        started << :in
+        release.pop if calls.size == 1
+      end
+      @ticker.start
+      started.pop
+      @ticker.wake
+      release << :go
+      wait_until { calls.size == 2 }
+
+      assert_equal 2, calls.size
+    end
+
+    it 'does not make it tick any faster than a wake asks: one wake, one tick' do
+      @ticker = ticker(interval: 60)
+      @ticker.start
+      wait_until { calls.size == 1 }
+      @ticker.wake
+      wait_until { calls.size == 2 }
+      sleep 0.1
+
+      assert_equal 2, calls.size
+    end
+
+    it 'does nothing for a ticker that has not been started' do
+      ticker(interval: 60).wake
+    end
+  end
+
   describe '#tick' do
     it 'returns whether it worked and keeps the last error' do
       failing = ticker { raise 'boom' }

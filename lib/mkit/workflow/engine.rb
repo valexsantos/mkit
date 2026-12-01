@@ -59,13 +59,35 @@ module MKIt
       # Flags the workflows that waited too long: they will be compensated by a `workflow_run` job.
       # The step that parked already ran, so it is compensated too.
       def expire(now = @clock.call)
-        expired = WorkflowRun.where(status: WorkflowRun::WAITING).where('wait_until <= ?', now).to_a
+        expired = due_waits(now).reject { |run| run.waiting_for == Wait::PAUSE }
         expired.each do |run|
           run.update!(status: WorkflowRun::COMPENSATING, error: "timed out waiting for #{run.waiting_for}",
                       waiting_for: nil, wait_until: nil)
           queue(run)
         end
         expired
+      end
+
+      # Sends the workflows of a service that are parked (waiting for an event, or pausing) to be undone, the step
+      # that parked included: a `workflow_run` job does it. The ones that are running give up by themselves, at the
+      # step that raises Cancel. Returns the ones it flagged.
+      def cancel(name, service_id:)
+        parked = WorkflowRun.where(name: name, service_id: service_id, status: WorkflowRun::WAITING).to_a
+        parked.each do |run|
+          run.update!(status: WorkflowRun::COMPENSATING, error: 'cancelled', waiting_for: nil, wait_until: nil)
+          queue(run)
+        end
+        parked
+      end
+
+      # Queues the workflows whose pause is over: they go on with the next step in a `workflow_run` job.
+      def wake_due(now = @clock.call)
+        over = due_waits(now).select { |run| run.waiting_for == Wait::PAUSE }
+        over.each do |run|
+          run.update!(status: WorkflowRun::RUNNING, step_index: run.step_index + 1, waiting_for: nil, wait_until: nil)
+          queue(run)
+        end
+        over
       end
 
       # Queues the retries whose backoff has elapsed: the step runs again in a `workflow_run` job.
@@ -85,8 +107,12 @@ module MKIt
 
       private
 
+      def due_waits(now)
+        WorkflowRun.where(status: WorkflowRun::WAITING).where('wait_until <= ?', now).to_a
+      end
+
       def queue(run)
-        MkitJob.publish(topic: :workflow_run, data: { 'workflow_id' => run.id })
+        MkitJob.publish(topic: :workflow_run, service_id: run.service_id, data: { 'workflow_id' => run.id })
       end
 
       def definition(run)
@@ -104,7 +130,19 @@ module MKIt
         run.attempts = 0
         run.save_context
       rescue StandardError => e
-        step_failed(run, step, e)
+        step_raised(run, step, e)
+      end
+
+      # a step that gives up (Cancel) is undone quietly, any other error is a failure (retried, then undone)
+      def step_raised(run, step, error)
+        error.is_a?(Cancel) ? cancelled(run, step, error) : step_failed(run, step, error)
+      end
+
+      # the workflow no longer makes sense: the steps before this one are undone, no retries, nothing failed
+      def cancelled(run, step, error)
+        MKItLogger.info("workflow #{run.name}##{run.id} cancelled at step #{step&.name}: #{error.message}")
+        run.update!(status: WorkflowRun::COMPENSATING, step_index: run.step_index - 1,
+                    error: "cancelled: #{error.message}")
       end
 
       def step_failed(run, step, error)

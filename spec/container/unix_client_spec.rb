@@ -32,6 +32,20 @@ describe MKIt::Container::Http::UnixClient do
     end
   end
 
+  it 'gives up on a slow answer after the read timeout of the call' do
+    with_daemon({ ['POST', '/containers/a/stop'] => [204, -> { sleep 0.4; '' }] }) do |sock, _|
+      c = described_class.new(socket: sock)
+      assert_raises(MKIt::Container::Error) { c.post_raw('/containers/a/stop', nil, {}, read_timeout: 0.1) }
+    end
+  end
+
+  it 'waits for a slow answer as long as the call asks (a stop that gives the container time to exit)' do
+    with_daemon({ ['POST', '/containers/a/stop'] => [204, -> { sleep 0.3; '' }] }) do |sock, reqs|
+      described_class.new(socket: sock).post_raw('/containers/a/stop', nil, { t: 30 }, read_timeout: 5)
+      assert_equal '/containers/a/stop?t=30', reqs.last[1]
+    end
+  end
+
   it 'sends the query string' do
     with_daemon({ ['DELETE', '/containers/a'] => [204, ''] }) do |sock, reqs|
       described_class.new(socket: sock).delete('/containers/a', force: true)

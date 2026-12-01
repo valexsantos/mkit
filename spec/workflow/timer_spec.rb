@@ -7,7 +7,10 @@ require 'mkit/workflow/timer'
 describe MKIt::Workflow::Timer do
   let(:engine) { mock('engine') }
 
-  before { engine.stubs(:retry_due).returns([]) }
+  before do
+    engine.stubs(:retry_due).returns([])
+    engine.stubs(:wake_due).returns([])
+  end
 
   it 'asks the engine to expire the workflows that waited too long, over and over' do
     calls = Queue.new
@@ -15,6 +18,16 @@ describe MKIt::Workflow::Timer do
     timer = described_class.new(engine: engine, interval: 0.01)
     timer.start
     Timeout.timeout(2) { 3.times { calls.pop } }
+    timer.stop
+  end
+
+  it 'also wakes the pauses that are over' do
+    calls = Queue.new
+    engine.stubs(:expire).returns([])
+    engine.stubs(:wake_due).with { calls << :wake_due }.returns([])
+    timer = described_class.new(engine: engine, interval: 0.01)
+    timer.start
+    Timeout.timeout(2) { 2.times { calls.pop } }
     timer.stop
   end
 

@@ -9,6 +9,8 @@ module MKIt
     class Containers
       extend Abstract
 
+      # stop(id, timeout: nil): asks the container to exit and kills it after `timeout` seconds (nil: the runtime's own
+      #                         time); returns when it has exited
       # run(spec): creates (pulling the image if needed) and starts a container, returns its id
       # find(id): Container::Info, nil when the container does not exist
       # list: [Container::ContainerSummary], every container of the runtime, running or not
