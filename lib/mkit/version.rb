@@ -1,4 +1,4 @@
 module MKIt
-  VERSION = "0.33.0"
+  VERSION = "0.33.1"
 end
 
