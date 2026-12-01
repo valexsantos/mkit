@@ -41,15 +41,13 @@ describe MKIt::Container::Registry do
       assert_equal '/tmp/c.sock', socket_of(described_class.api)
     end
 
-    it 'falls back to the legacy mkit.docker.socket' do
-      described_class.configure_from(config(docker: container(socket: '/tmp/legacy.sock')))
-      assert_equal '/tmp/legacy.sock', socket_of(described_class.api)
-    end
-
-    it 'prefers mkit.container.socket over the legacy key' do
+    it 'only reads the socket of mkit.container: mkit.docker.socket is not a key of the configuration' do
       described_class.configure_from(config(container: container(socket: '/tmp/new.sock'),
-                                            docker: container(socket: '/tmp/legacy.sock')))
+                                            docker: container(socket: '/tmp/other.sock')))
       assert_equal '/tmp/new.sock', socket_of(described_class.api)
+
+      described_class.configure_from(config(docker: container(socket: '/tmp/other.sock')))
+      assert_equal MKIt::Container::Docker::DEFAULT_SOCKET, socket_of(described_class.api)
     end
 
     it 'defaults to docker with its default socket without any config' do
