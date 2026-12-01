@@ -21,6 +21,9 @@ module MKIt
       @interval = interval
       @clock = clock
       @tick = tick
+      @mutex = Mutex.new
+      @wakeup = ConditionVariable.new
+      @woken = false
     end
 
     def start
@@ -30,6 +33,16 @@ module MKIt
     def stop
       @thread&.kill
       @thread = nil
+    end
+
+    # Makes the next tick run now, instead of waiting for the rest of the interval (the interval is then what it
+    # takes to notice what nothing woke it for). A wake that comes while a tick is running is not lost: the next
+    # tick runs as soon as this one ends.
+    def wake
+      @mutex.synchronize do
+        @woken = true
+        @wakeup.signal
+      end
     end
 
     def alive?
@@ -66,7 +79,15 @@ module MKIt
     def loop_ticks
       loop do
         tick
-        sleep(@interval)
+        pause
+      end
+    end
+
+    # until the interval is over, or a wake
+    def pause
+      @mutex.synchronize do
+        @wakeup.wait(@mutex, @interval) unless @woken
+        @woken = false
       end
     end
   end
