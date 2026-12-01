@@ -5,6 +5,7 @@ require 'mkit/app/model/probe'
 require 'mkit/app/model/service_port'
 require 'mkit/app/model/service_config'
 require 'mkit/app/model/pod'
+require 'mkit/app/model/workflow_run'
 require 'mkit/app/helpers/erb_helper'
 require 'mkit/container/registry'
 require 'mkit/mkit_interface'
@@ -28,6 +29,9 @@ class Service < ActiveRecord::Base
   has_one  :dns_host, dependent: :destroy
   has_one  :ingress, dependent: :destroy
   has_one  :resource, dependent: :destroy
+
+  RUNNING = 'running'
+  STOPPED = 'stopped'
 
   before_destroy :clean_up
 
@@ -142,16 +146,39 @@ class Service < ActiveRecord::Base
 
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
   # older version is replaced by a new one that must be ready before the old one goes away. Called after
-  # the update and after each replacement. Without older pods it only completes the replicas.
+  # the update, after each replacement and when the service starts. Without older pods it only completes the
+  # replicas.
+  #  - a stopped service is not touched: the pods that stay on an old version are replaced when it starts
+  #  - while a replacement is in progress nothing else starts; the one that ends asks again, so an update in
+  #    the middle of a rollout only changes what the next replacements are
   def rollout_next
-    stale = self.pod.reload.select { |p| p.version.to_i < self.version }
+    return unless self.wanted_running?
+
+    stale = self.pod.reload.select { |p| p.version.to_i < self.version.to_i }
     return self.spawn_pods(self.missing_pods) if stale.empty?
+    return if self.replacing?(stale)
 
     if self.pod.size - stale.size >= self.min_replicas
       stale.each(&:destroy) # nothing to replace: the service shrank
     else
       self.replace_pod(stale.first)
     end
+  end
+
+  # true while a workflow is replacing one of these (old) pods
+  def replacing?(stale_pods)
+    ids = stale_pods.map(&:id)
+    WorkflowRun.where(name: 'replace_pod', service_id: self.id, status: WorkflowRun::OPEN)
+               .any? { |run| ids.include?(run.context['old_pod_id']) }
+  end
+
+  # what the service should be doing (running | stopped); written before acting
+  def want(state)
+    update_column(:desired_state, state) if persisted? && desired_state != state
+  end
+
+  def wanted_running?
+    desired_state == RUNNING
   end
 
   # Creates the new pod and starts the workflow that swaps it for the old one.
@@ -267,6 +294,7 @@ class Service < ActiveRecord::Base
   end
 
   def clean_up
+    MkitJob.publish(topic: :cancel_rollout, service_id: self.id)
     MkitJob.publish(topic: :destroy_proxy_config, data: {filename: proxy_filename})
   end
 
@@ -282,12 +310,15 @@ class Service < ActiveRecord::Base
   # the network (both can be gone, e.g. after a `docker rm` / `docker network rm`). The pods that already
   # exist are started; one without container is recreated by Pod#start.
   def start
+    want(RUNNING)
     existing = self.pod.to_a
     self.create_pods_network
     self.spawn_pods(missing_pods)
     existing.each { |p|
       MkitJob.publish(topic: :start_pod, service_id: self.id, pod_id: p.id)
     }
+    # the pods that stayed on an old version while it was stopped
+    self.rollout_next
   end
 
   def min_replicas
@@ -316,6 +347,9 @@ class Service < ActiveRecord::Base
   end
 
   def stop
+    want(STOPPED)
+    # the replacements in progress give up: they must not bring a pod up on a stopped service
+    MkitJob.publish(topic: :cancel_rollout, service_id: self.id)
     self.pod.each { |p|
       MkitJob.publish(topic: :stop_pod, service_id: self.id, pod_id: p.id)
     }

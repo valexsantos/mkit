@@ -7,6 +7,9 @@ require 'mkit/app/model/service'
 require 'mkit/app/model/mkit_job'
 require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/018_service_termination'
+require_relative '../../db/migrate/020_service_desired_state'
+require_relative '../../db/migrate/013_create_workflow_runs'
+require_relative '../../db/migrate/014_workflow_run_attempts'
 require_relative '../../db/migrate/016_pod_startup_ok'
 require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/019_pod_draining'
@@ -41,6 +44,9 @@ PodStartupOk.new.up
 PodCreationError.new.up
 PodDraining.new.up
 ServiceTermination.new.up
+ServiceDesiredState.new.up
+CreateWorkflowRuns.new.up
+WorkflowRunAttempts.new.up
 
 describe Service do
   let(:service) { described_class.create!(name: 'web') }

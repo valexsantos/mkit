@@ -17,6 +17,8 @@ class WorkflowRun < ActiveRecord::Base
   COMPENSATED = 'COMPENSATED'
   FAILED = 'FAILED'
   UNFINISHED = [RUNNING, COMPENSATING].freeze
+  # every status but the final ones
+  OPEN = [RUNNING, WAITING, RETRYING, COMPENSATING].freeze
   # the workflows that create the container of a pod, and the statuses in which it does not exist yet
   CONTAINER_CREATORS = %w[create_pod replace_pod].freeze
   CREATING = [RUNNING, RETRYING].freeze
