@@ -195,7 +195,7 @@ The environment of a container is fixed when it is created. Changed values reach
 restart does not do that: `mkit rollout <service>` (job `rollout_service`, `Service#rollout!`) gives the service a new
 version without changing its definition (what has a version follows it), so every pod is older and the rollout
 replaces them one at a time, with the drain above. Nothing rolls out by itself when the file changes: one line would
-restart every service.
+restart every service. The dashboard has a **Roll out** button (asks first) that calls `PUT /api/v1/services/:id/rollout`.
 
 ### A service that stops, or changes, during a rollout
 

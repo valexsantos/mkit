@@ -81,6 +81,13 @@ class ApiController < MKIt::Server
     json(MKIt::ApiPresenters.service(srv, now: now), 202)
   end
 
+  # replaces the pods by new ones, one at a time and without a cut (what is read when a container is created)
+  put "#{PREFIX}/services/:id/rollout" do
+    srv = find_service
+    MkitJob.publish(topic: :rollout_service, service_id: srv.id)
+    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+  end
+
   get "#{PREFIX}/containers" do
     used = MKIt::UsedBy.new(services)
     list = from_runtime { runtime.containers.list }

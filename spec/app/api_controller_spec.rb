@@ -405,6 +405,14 @@ describe ApiController do
       assert_equal 202, last_response.status
     end
 
+    it 'rolls it out: replaces its pods by new ones, as a job' do
+      MkitJob.expects(:publish).with(topic: :rollout_service, service_id: 1)
+      authorized
+      put '/api/v1/services/1/rollout'
+
+      assert_equal 202, last_response.status
+    end
+
     it 'finds the service by name too' do
       Service.stubs(:find_by_name).with('web').returns(@services.first)
       MkitJob.expects(:publish).with(topic: :start_service, service_id: 1)
@@ -414,7 +422,7 @@ describe ApiController do
       assert_equal 202, last_response.status
     end
 
-    %w[start stop restart].each do |operation|
+    %w[start stop restart rollout].each do |operation|
       it "answers 404 in JSON and publishes nothing for a service that does not exist (#{operation})" do
         MkitJob.expects(:publish).never
         authorized

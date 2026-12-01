@@ -291,7 +291,7 @@ to the server authorized clients list.
 ## Web dashboard
 
 `mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and
-phases (and start / stop / restart), the images, volumes and containers of the runtime and what they use, the cpu and
+phases (and start / stop / restart / roll out), the images, volumes and containers of the runtime and what they use, the cpu and
 memory of the server, and the health of the daemon loops. It is read from the JSON API (`/api/v1`, see
 [docs/api.md](docs/api.md)).
 
