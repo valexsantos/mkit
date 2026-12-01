@@ -209,7 +209,22 @@ main.stale { opacity: 0.55; }
   outline-offset: 2px;
 }
 .link { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
-.chevron { display: inline-block; width: 16px; color: var(--muted); }
+.chevron { position: relative; display: inline-block; width: 22px; height: 22px; margin-right: 4px; vertical-align: middle; }
+.chevron::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  border-right: 2.5px solid var(--ink-2);
+  border-bottom: 2.5px solid var(--ink-2);
+  transform: rotate(-45deg); /* closed: points right */
+  transition: transform 0.12s;
+}
+[aria-expanded="true"] > .chevron::before { transform: translateY(-1px) rotate(45deg); } /* open: points down */
+.link:hover .chevron::before { border-color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .chevron::before { transition: none; } }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 12px; padding: 0; max-width: 440px; width: calc(100% - 32px); }
