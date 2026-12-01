@@ -44,4 +44,7 @@ mkit:
   pod:
     drain_seconds: 5              # a pod leaves the proxy this long before it is stopped, to finish what it has (0 = no drain)
     termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)
+    # environment:                # variables of every pod, read when a container is created (no restart of mkitd); the environment of the service wins
+    #   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    #   OTEL_RESOURCE_ATTRIBUTES: service.name=${service.name},service.version=${service.version},service.instance.id=${pod.name}
   clients: [] # add client's id to allow access to this server e.g. id: mkit init generated id

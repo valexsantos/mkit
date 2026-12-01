@@ -4,7 +4,7 @@ module MKIt
   class ServiceWorker < AWorker
 
     def topics
-      %w{start_service stop_service update_service delete_service}
+      %w{start_service stop_service update_service rollout_service delete_service}
     end
 
     def do_the(job)
@@ -15,6 +15,8 @@ module MKIt
         srv.start
       when :stop_service
         srv.stop
+      when :rollout_service
+        srv.rollout!
       when :update_service
         MKItLogger.info("#{self.class} <#{job.topic}> <<TODO>> job #{job.inspect}....")
       when :delete_service

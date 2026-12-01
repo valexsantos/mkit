@@ -24,5 +24,12 @@ module MKIt
     def section(name)
       (@config && mkit&.dig(name)) || {}
     end
+
+    # the same section as the file has it now, for what may change while the daemon runs (like `clients`)
+    def fresh_section(name)
+      return section(name) unless @config_file && File.exist?(@config_file)
+
+      (YAML.load_file(@config_file) || {}).dig('mkit', name) || {}
+    end
   end
 end

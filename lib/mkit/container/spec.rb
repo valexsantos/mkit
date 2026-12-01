@@ -2,6 +2,7 @@
 
 require 'shellwords'
 require 'mkit/ctypes'
+require 'mkit/pod_environment'
 
 module MKIt
   module Container
@@ -18,10 +19,12 @@ module MKIt
         @service.image
       end
 
+      # the variables of every pod (mkit.pod.environment) and then the ones of the service, which win
       def env
-        (@service.service_config || [])
-          .select { |c| c.ctype == MKIt::CType::ENVIRONMENT.to_s }
-          .map { |c| "#{c.key}=#{c.value}" }
+        own = (@service.service_config || [])
+              .select { |c| c.ctype == MKIt::CType::ENVIRONMENT.to_s }
+              .to_h { |c| [c.key.to_s, c.value.to_s] }
+        MKIt::PodEnvironment.for(service: @service, pod_name: @name).merge(own).map { |key, value| "#{key}=#{value}" }
       end
 
       def binds

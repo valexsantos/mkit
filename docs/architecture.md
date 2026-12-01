@@ -183,6 +183,20 @@ old pod goes back into the proxy (`Pod#undrain`). `Pod#halt` (liveness, stop) al
 `mkit stop`, `mkit restart` and `mkit rm` stop the pods with the grace of the service but do not drain them: the whole
 service goes away, so there is nothing to keep serving.
 
+### The environment of the pods, and `mkit rollout`
+
+`MKIt::PodEnvironment` gives the variables of `mkit.pod.environment`; `Container::Spec#env` puts them before the ones of
+the service, so the service wins. The file is read when a container is created (`Config.fresh_section`, as the `clients`
+are read on every request), so the values change without restarting `mkitd`. `${service.name}`, `${service.version}`
+and `${pod.name}` are expanded in these values only; another name, a name that is not a variable name or a value that
+is not a scalar is an `InvalidConfigurationException` when the pod is created.
+
+The environment of a container is fixed when it is created. Changed values reach a pod when it is recreated, and a
+restart does not do that: `mkit rollout <service>` (job `rollout_service`, `Service#rollout!`) gives the service a new
+version without changing its definition (what has a version follows it), so every pod is older and the rollout
+replaces them one at a time, with the drain above. Nothing rolls out by itself when the file changes: one line would
+restart every service.
+
 ### A service that stops, or changes, during a rollout
 
 Operations on a service used to run over each other: a `mkit stop` in the middle of a rollout left the replacement
@@ -304,6 +318,8 @@ mkit:
   pod:
     drain_seconds: 5      # a pod leaves the proxy this long before it is stopped (0 = no drain)
     termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)
+    # environment:        # variables of every pod, read when a container is created (see The environment of the pods)
+    #   OTEL_SERVICE_NAME: ${service.name}
 ```
 
 A workflow step takes the first it finds of: its entry in `workflow.steps`, what its definition declares
