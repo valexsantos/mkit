@@ -73,7 +73,7 @@ describe 'a step that pauses' do
     before { parked }
 
     it 'queues the pause that is over, and the workflow goes on with the next step' do
-      MkitJob.expects(:publish).with(topic: :workflow_run, data: { 'workflow_id' => parked.id })
+      MkitJob.expects(:publish).with(topic: :workflow_run, service_id: parked.service_id, data: { 'workflow_id' => parked.id })
 
       assert_equal [parked.id], engine.wake_due(t0 + 5).map(&:id)
       engine.advance(parked.id)

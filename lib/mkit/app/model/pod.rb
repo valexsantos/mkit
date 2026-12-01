@@ -131,7 +131,7 @@ class Pod < ActiveRecord::Base
     info = container
     if info.nil?
       MKItLogger.warn("pod #{self.name} has no container, creating it")
-      MkitJob.publish(topic: :create_pod_saga, data: { pod_name: self.name })
+      MkitJob.publish(topic: :create_pod_saga, service_id: self.service_id, data: { pod_name: self.name })
     elsif !info.running?
       containers.start(self.name)
     end

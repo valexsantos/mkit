@@ -112,7 +112,7 @@ module MKIt
       end
 
       def queue(run)
-        MkitJob.publish(topic: :workflow_run, data: { 'workflow_id' => run.id })
+        MkitJob.publish(topic: :workflow_run, service_id: run.service_id, data: { 'workflow_id' => run.id })
       end
 
       def definition(run)

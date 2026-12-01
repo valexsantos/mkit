@@ -269,10 +269,6 @@ class Service < ActiveRecord::Base
   #
   # ha proxy configs & template
   #
-  def update_proxy
-    MkitJob.publish(topic: :update_proxy_config, application_id: self.id, data: proxy_config)
-  end
-
   # pods that can receive traffic: the ready ones (live and with an ip). The ip is checked again so
   # that a stale ready flag can never render a server line without an address.
   def proxy_pods
@@ -303,7 +299,7 @@ class Service < ActiveRecord::Base
 
   def clean_up
     MkitJob.publish(topic: :cancel_rollout, service_id: self.id)
-    MkitJob.publish(topic: :destroy_proxy_config, data: {filename: proxy_filename})
+    MkitJob.publish(topic: :destroy_proxy_config, service_id: self.id, data: {filename: proxy_filename})
   end
 
   def find_pod_by_id_or_name(pod_id)
@@ -342,7 +338,7 @@ class Service < ActiveRecord::Base
   def spawn_pods(count)
     count.times do
       pd = self.build_pod
-      MkitJob.publish(topic: :create_pod_saga, data: { pod_name: pd.name })
+      MkitJob.publish(topic: :create_pod_saga, service_id: self.id, data: { pod_name: pd.name })
     end
   end
 

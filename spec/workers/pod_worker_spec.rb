@@ -30,21 +30,39 @@ describe MKIt::PodWorker do
   end
 
   it 'restarts the pod on restart_pod' do
-    Pod.stubs(:find).with(5).returns(pod)
+    Pod.stubs(:find_by).with(id: 5).returns(pod)
     pod.expects(:restart)
     worker.do_the(job(:restart_pod))
   end
 
   it 'halts the pod on halt_pod (the supervisor starts it again)' do
     assert_includes worker.topics, 'halt_pod'
-    Pod.stubs(:find).with(5).returns(pod)
+    Pod.stubs(:find_by).with(id: 5).returns(pod)
     pod.expects(:halt)
     worker.do_the(job(:halt_pod))
   end
 
+  describe 'a pod that is gone by the time its job runs (discarded by a rollout that was cancelled, destroyed...)' do
+    before { Pod.stubs(:find_by).with(id: 5).returns(nil) }
+
+    %i[start_pod stop_pod restart_pod halt_pod destroy_pod].each do |topic|
+      it "has nothing to do for #{topic}, and it is not a failure" do
+        MKItLogger.expects(:info).with(includes('no longer exists'))
+        MKItLogger.stubs(:info).with(Not(includes('no longer exists')))
+        worker.do_the(job(topic))
+      end
+    end
+
+    it 'still asks for a new proxy config when the pod that changed is gone: the service lists one less' do
+      Service.stubs(:exists?).with(1).returns(true)
+      MkitJob.expects(:publish).with(topic: :update_proxy_config, service_id: 1)
+      worker.do_the(job(:pod_ip_updated))
+    end
+  end
+
   describe 'pod_ip_updated' do
     before do
-      Pod.stubs(:find).with(5).returns(pod)
+      Pod.stubs(:find_by).with(id: 5).returns(pod)
       Service.stubs(:exists?).with(1).returns(true)
     end
 
@@ -57,7 +75,7 @@ describe MKIt::PodWorker do
     it 'tells the workflows waiting for the pod that it is ready' do
       pod.stubs(:ready?).returns(true)
       MkitJob.stubs(:publish).with(has_entry(topic: :update_proxy_config))
-      MkitJob.expects(:publish).with(topic: :workflow_signal, data: { 'event' => 'pod_ready', 'key' => '5' })
+      MkitJob.expects(:publish).with(topic: :workflow_signal, service_id: 1, data: { 'event' => 'pod_ready', 'key' => '5' })
       worker.do_the(job(:pod_ip_updated))
     end
 

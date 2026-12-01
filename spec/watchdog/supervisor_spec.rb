@@ -85,7 +85,7 @@ describe MKIt::Watchdog::Supervisor do
     it 'recreates a container that no longer exists' do
       pod
       containers.stubs(:find).returns(nil)
-      MkitJob.expects(:publish).with(topic: :create_pod_saga, data: { pod_name: 'web' })
+      MkitJob.expects(:publish).with(topic: :create_pod_saga, service_id: nil, data: { pod_name: 'web' })
       supervisor.tick(t0)
     end
   end

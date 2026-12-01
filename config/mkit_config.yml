@@ -38,6 +38,9 @@ mkit:
     # steps:              # one step of one workflow (create_pod, replace_pod, destroy_pod), wins over everything else
     #   create_pod:
     #     run_container: { retries: 2, backoff: 10 }
+  jobs:
+    interval: 10          # seconds between looks at the queue when nothing wakes it (a published job does)
+    threads: 4            # jobs that run at the same time: of different services; those of one service run in turn
   pod:
     drain_seconds: 5              # a pod leaves the proxy this long before it is stopped, to finish what it has (0 = no drain)
     termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)

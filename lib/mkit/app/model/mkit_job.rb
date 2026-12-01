@@ -66,11 +66,6 @@ class MkitJob < ActiveRecord::Base
     job
   end
 
-  def processing!
-    self.status='PROCESSING'
-    self.save
-  end
-
   def error!
     self.status='FAILED'
     self.save

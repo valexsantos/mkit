@@ -26,7 +26,26 @@ DNS and a SQLite database (ActiveRecord). `mkit` is the command line client of t
 ## Async job pipeline
 
 API controllers and the container event listener enqueue `MkitJob` rows (DB backed) with a `topic`. `JobManager`
-polls `MkitJob.take` in a thread and hands each job to every worker registered for its topic (`do_the(job)`).
+hands each job to every worker registered for its topic (`do_the(job)`).
+
+* **Order.** The jobs of a service run **one at a time and in the order they were published**; the jobs of different
+  services run together, up to `mkit.jobs.threads` (4 by default). `MkitJob.claim` is what guarantees it: one
+  conditional update takes the oldest `READY` job of a service and only if none of that service is `PROCESSING`; the
+  jobs with no service are one more line of their own. So every job that belongs to a service carries its
+  `service_id` (also `workflow_run`, `workflow_signal`, `create_pod_saga` and `destroy_proxy_config`). A job that
+  failed (`FAILED`) does not hold the service.
+* **Threads.** Each one is a `Ticker` (it does not die, and shows in `mkit health` as `job_manager_1`...). It looks at
+  the queue every `mkit.jobs.interval` seconds (10), and above all **when a job is published**: `MkitJob` tells the
+  manager in its `after_commit` (`MkitJob.on_published`), which wakes the tickers (`Ticker#wake`), so a job does not
+  wait for the interval. The interval only covers what nothing woke it for. A ticker runs jobs until none can run.
+* **Restart.** The jobs that were `PROCESSING` when the daemon died go back to `READY` (`recover_interrupted`), counting
+  the attempt in `retries`; one that came back more than 3 times is given up (`FAILED`), it may be what kills the daemon.
+* **A job whose pod is gone** (a rollout that was cancelled, a pod that was destroyed) has nothing to do: it is not a
+  failure.
+* **Shared things.** The jobs of different services share the one HAProxy, the Docker networks and the address pool:
+  reloads and restarts of HAProxy run one at a time (`HAProxy::CONTROL`), creating a network that exists is not an error
+  (`Networks#create`), and creating a service is one at a time (`Pool.reserving`, which also covers the name), so two
+  services created together do not take the same address.
 
 * Workers (`lib/mkit/workers/`, subclasses of `AWorker`) and sagas (`lib/mkit/sagas/`, subclasses of `ASaga`, e.g.
   create/destroy pod) declare their topics in `topics` and register themselves in `initialize`.
@@ -275,6 +294,9 @@ mkit:
     steps:                # one step of one workflow, wins over everything else
       create_pod:
         run_container: { retries: 2, backoff: 10 }
+  jobs:
+    interval: 10          # seconds between looks at the queue when nothing wakes it (a published job does)
+    threads: 4            # jobs that run at the same time: of different services; those of one service run in turn
   pod:
     drain_seconds: 5      # a pod leaves the proxy this long before it is stopped (0 = no drain)
     termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)

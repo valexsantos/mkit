@@ -88,7 +88,7 @@ describe MKIt::Workflow::Engine do
 
     it 'sends the workflows of the service that are waiting to be undone, the step that waits included' do
       run = parked('wait' => true)
-      MkitJob.expects(:publish).with(topic: :workflow_run, data: { 'workflow_id' => run.id })
+      MkitJob.expects(:publish).with(topic: :workflow_run, service_id: 5, data: { 'workflow_id' => run.id })
 
       assert_equal [run.id], engine.cancel('cancellable', service_id: 5).map(&:id)
       engine.advance(run.id)

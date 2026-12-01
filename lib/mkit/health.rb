@@ -7,10 +7,17 @@ module MKIt
     Line = Struct.new(:name, :healthy, :last_tick_at, :last_error)
 
     # the components of the daemon that run in a Ticker (registered in MKIt::System)
-    LOOPS = %i[watchdog supervisor workflow_timer workflow_janitor].freeze
+    LOOPS = %i[watchdog supervisor workflow_timer workflow_janitor job_manager].freeze
 
     def self.of(system)
-      new(LOOPS.to_h { |name| [name.to_s, system[name].ticker] })
+      new(LOOPS.flat_map { |name| tickers_of(name, system[name]) }.to_h)
+    end
+
+    # a component with several threads (the job manager) is listed as name_1, name_2...
+    def self.tickers_of(name, component)
+      return [[name.to_s, component.ticker]] unless component.respond_to?(:tickers)
+
+      component.tickers.each_with_index.map { |ticker, index| ["#{name}_#{index + 1}", ticker] }
     end
 
     # loops: { 'watchdog' => ticker, ... }

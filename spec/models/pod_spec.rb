@@ -96,7 +96,7 @@ describe Pod do
     it 'recreates the container when it does not exist (removed from outside)' do
       containers.stubs(:find).returns(nil)
       containers.expects(:start).never
-      MkitJob.expects(:publish).with(topic: :create_pod_saga, data: { pod_name: 'web' })
+      MkitJob.expects(:publish).with(topic: :create_pod_saga, service_id: pod.service_id, data: { pod_name: 'web' })
       pod.start
     end
 

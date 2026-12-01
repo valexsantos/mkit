@@ -167,7 +167,7 @@ describe Service do
   describe 'when the service goes away' do
     it 'cancels the rollouts in progress' do
       MkitJob.expects(:publish).with(topic: :cancel_rollout, service_id: service.id)
-      MkitJob.stubs(:publish).with(has_entry(topic: :destroy_proxy_config))
+      MkitJob.expects(:publish).with(topic: :destroy_proxy_config, service_id: service.id, data: { filename: 'web.cfg' })
       service.stubs(:proxy_filename).returns('web.cfg')
       service.send(:clean_up)
     end
