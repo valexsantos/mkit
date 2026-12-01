@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'mkit/container/spec'
+require 'mkit/pod_environment'
 
 describe MKIt::Container::Spec do
   def service(**attrs)
@@ -21,6 +22,21 @@ describe MKIt::Container::Spec do
     assert_equal ['sh', '-c', 'echo hi'], spec.command
     assert_equal 'mkit', spec.network
     assert_equal '10.0.0.1', spec.dns
+  end
+
+  describe 'environment of the pods' do
+    def env_with(global)
+      MKIt::Config.stubs(:fresh_section).with('pod').returns('environment' => global)
+      described_class.new(name: 'p1', service: service(name: 'web', version: 2)).env
+    end
+
+    it 'adds the variables of every pod' do
+      assert_equal ['OTEL=http://c:4317', 'A=b c'], env_with('OTEL' => 'http://c:4317')
+    end
+
+    it 'lets the environment of the service win over the one of every pod' do
+      assert_equal ['A=b c'], env_with('A' => 'global')
+    end
   end
 
   it 'tolerates a service without config, volumes or command' do

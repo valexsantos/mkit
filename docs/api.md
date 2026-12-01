@@ -25,6 +25,7 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `PUT /api/v1/services/:id/start` | start it: `202` with the service |
 | `PUT /api/v1/services/:id/stop` | stop it: `202` |
 | `PUT /api/v1/services/:id/restart` | stop and start it: `202` |
+| `PUT /api/v1/services/:id/rollout` | replace its pods by new ones, one at a time and without a cut (`mkit rollout`): `202` |
 | `GET /api/v1/containers` | the containers of the runtime, running or not |
 | `GET /api/v1/images` | the images of the runtime |
 | `GET /api/v1/volumes` | the volumes of the runtime |

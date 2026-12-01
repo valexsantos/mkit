@@ -134,6 +134,13 @@ class ServicesController < MKIt::Server
     format_response(srv)
   end
 
+  # replaces the pods without the definition changing, one at a time (a job, so it takes its turn with the others)
+  put '/services/:id/rollout' do
+    srv = find_by_id_or_name
+    MkitJob.publish(topic: :rollout_service, service_id: srv.id)
+    format_response(srv)
+  end
+
   get '/services/:id/pods/exec' do
     srv = find_by_id_or_name
     if request.websocket?

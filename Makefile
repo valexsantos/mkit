@@ -35,7 +35,7 @@ integration:
 
 # against a real mkitd (see integration/system/README.md): MKIT_SSH=user@host make system-test
 system-test:
-	@for f in rollout_under_load stop_mid_rollout update_mid_rollout parallel_services; do \
+	@for f in rollout_under_load stop_mid_rollout update_mid_rollout parallel_services supervisor_restarts supervisor_recreates stop_is_respected probes creation_failed; do \
 		echo; echo "######## $$f"; \
 		integration/system/$$f.sh || exit 1; \
 	done

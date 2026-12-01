@@ -125,6 +125,8 @@ container_state() {
   state=$(host "docker inspect -f '{{.State.Status}}' $1 2>/dev/null") || state=missing
   echo "$state"
 }
+# the value of a variable in the environment of the container of a pod (empty when it does not have it)
+container_env() { host "docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $1 2>/dev/null" | sed -n "s/^$2=//p"; }
 pod_running() { [ "$(container_state "$1")" = running ]; }
 failed_jobs() { sql "select count(*) from mkit_jobs where status = 'FAILED'"; }
 

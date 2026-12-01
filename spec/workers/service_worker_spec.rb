@@ -1,0 +1,32 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'support/logger'
+require 'mkit/workers/aworker'
+
+# minimal collaborators, the real ones need the whole application
+module MKIt
+  module System
+    def self.[](_name)
+      @job_manager ||= Object.new.tap { |o| o.define_singleton_method(:register_worker) { |*_| } }
+    end
+  end
+end
+class Service; end unless defined?(Service)
+require 'mkit/workers/service_worker'
+
+describe MKIt::ServiceWorker do
+  let(:worker) { described_class.new }
+  let(:service) { mock('service') }
+
+  def job(topic)
+    stub(topic: topic, service_id: 7)
+  end
+
+  it 'replaces the pods of the service on rollout_service' do
+    assert_includes worker.topics, 'rollout_service'
+    Service.stubs(:find).with(7).returns(service)
+    service.expects(:rollout!)
+    worker.do_the(job(:rollout_service))
+  end
+end

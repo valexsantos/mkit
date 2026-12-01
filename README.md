@@ -103,6 +103,28 @@ mkit:
     - ...
 ```
 
+#### Variables of every pod
+
+`mkit.pod.environment` has the variables that every pod gets, so they are not repeated in each service (for example
+OpenTelemetry):
+
+```
+# /etc/mkit/mkit_config.yml
+mkit:
+  pod:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: ${service.name}
+      OTEL_RESOURCE_ATTRIBUTES: service.name=${service.name},service.version=${service.version},service.instance.id=${pod.name}
+```
+
+* The file is read when a container is created: no need to restart `mkitd`.
+* A variable in the `environment` of the service wins over the one here.
+* `${service.name}`, `${service.version}` and `${pod.name}` are replaced in these values (any other name is an error).
+  The `environment` of a service is not expanded.
+* The environment of a container is fixed when it is created, so a pod that is running keeps what it has (a restart does
+  not change it). `mkit rollout <service>` replaces its pods by new ones, one at a time and without a cut.
+
 ### Client configuration
 
 On `mkit` first call, default configuration will be copied to `$HOME/.mkit` with `local`default profile set.
@@ -230,6 +252,7 @@ status       show services status
 start        start service
 stop         stop service
 restart      restart service
+rollout      replace the pods of a service by new ones, one at a time, without a cut
 create       create new service
 update       update service
 get          print service configuration
@@ -268,7 +291,7 @@ to the server authorized clients list.
 ## Web dashboard
 
 `mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and
-phases (and start / stop / restart), the images, volumes and containers of the runtime and what they use, the cpu and
+phases (and start / stop / restart / roll out), the images, volumes and containers of the runtime and what they use, the cpu and
 memory of the server, and the health of the daemon loops. It is read from the JSON API (`/api/v1`, see
 [docs/api.md](docs/api.md)).
 

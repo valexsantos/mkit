@@ -36,3 +36,4 @@ __PROBES__
   environment:
     LOGGING_LEVEL_ROOT: WARN
     ROLLOUT_TAG: __TAG__
+    MKIT_SYS_OVERRIDDEN: from-the-service # also in mkit.pod.environment (pod_environment.sh): this one wins

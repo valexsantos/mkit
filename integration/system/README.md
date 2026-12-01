@@ -29,6 +29,12 @@ Settings (environment variables, see `config.sh`): `MKIT_SSH` (required), `MKIT_
 | `stop_mid_rollout.sh` | a `mkit stop` in the middle of a rollout leaves the service stopped, with nothing running and no job failed; the `start` that follows takes the rollout up again |
 | `update_mid_rollout.sh` | an `update` in the middle of a rollout never starts a second replacement of the same pod: at most 3 pods and one replacement at a time, and it ends on the last version |
 | `parallel_services.sh` | the rollouts of two services together: the jobs of one service never run together, none fails, and both end |
+| `supervisor_restarts.sh` | a pod whose container dies is started again by the supervisor (the same pod, `restarts` counted, `RESTARTING` in `mkit status`) |
+| `supervisor_recreates.sh` | a pod whose container was removed is created again, and serves again |
+| `stop_is_respected.sh` | what `mkit stop` stopped stays stopped, what is stopped from outside is started again, and what `mkit rm` removed does not come back |
+| `probes.sh` | readiness (tcp open and closed), liveness and startup probes: ready or not, restarted when they keep failing, `STARTING` in `mkit status` |
+| `creation_failed.sh` | an image that does not exist ends in `FAILED` pods with the cause and nothing running; once the image is fixed the service comes up |
+| `pod_environment.sh` | the variables of every pod (`mkit.pod.environment`) reach the containers, expanded and under the ones of the service, and `mkit rollout` gives them to the running pods with no request failed. **Not in `make system-test`**: `mkitd` needs two variables in its config first (the top of the script says which) |
 
 `host/` has the scripts that run on the server (load, analysis, sampling); they are copied to a temporary directory
 there and removed at the end.

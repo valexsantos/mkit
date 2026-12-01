@@ -69,6 +69,19 @@
   request:
     verb: put
     uri: "/services/<%=id%>/restart"
+- cmd: rollout
+  usage:
+    - "<service_id_or_name>"
+  help: replace the pods of a service by new ones, one at a time, without a cut
+  args:
+    - name: id
+      help:
+        - id
+        - Service id or name
+      mandatory: true
+  request:
+    verb: put
+    uri: "/services/<%=id%>/rollout"
 - cmd: create
   usage:
     - "<service.yaml>"

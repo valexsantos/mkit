@@ -152,6 +152,20 @@ class Service < ActiveRecord::Base
     self.rollout_next
   end
 
+  # Replaces every pod with a new one, as an update does, but the definition stays as it is: for what only counts when
+  # a container is created (the variables of every pod in mkit_config.yml). The service gets a new version, so its
+  # pods are older; what the definition keeps by version follows the service.
+  def rollout!
+    ActiveRecord::Base.transaction do
+      self.version += 1
+      service_config.update_all(version: version)
+      service_port.update_all(version: version)
+      save!
+    end
+    # after the commit, as in update!
+    rollout_next
+  end
+
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
   # older version is replaced by a new one that must be ready before the old one goes away. Called after
   # the update, after each replacement and when the service starts. Without older pods it only completes the
