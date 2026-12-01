@@ -37,13 +37,13 @@ class Pod < ActiveRecord::Base
   # and saves them.
   #  - live:  the container runs and its liveness probe (if any) passes
   #  - ready: live, has an ip (a stopped pod keeps its last ip but is not ready), its startup probe (if any)
-  #           passed and its readiness probe (if any) passes
+  #           passed and its readiness probe (if any) passes, and it is not draining
   # Without probes the outcomes stay true, so this is the whole state.
   # Returns true when ready changed, i.e. when the proxy config must be refreshed.
   def sync_state(info)
     was_ready = self.ready
     self.live = info&.running? && self.liveness_ok ? true : false
-    self.ready = self.live && !self.ip.to_s.empty? && self.startup_ok && self.readiness_ok
+    self.ready = self.live && !self.ip.to_s.empty? && self.startup_ok && self.readiness_ok && !self.draining
     self.save if self.changed?
     was_ready != self.ready
   end
@@ -66,6 +66,7 @@ class Pod < ActiveRecord::Base
     self.restart_count += 1 unless self.started_at.nil?
     self.started_at = Time.now
     self.liveness_ok = true
+    self.draining = false # it serves again
     self.startup_ok = self.service&.probe(:startup).nil?
     self.readiness_ok = self.service&.probe(:readiness).nil?
     self.last_probe_error = nil
@@ -185,8 +186,33 @@ class Pod < ActiveRecord::Base
   end
 
   # Stops the container but keeps the pod wanted running: the supervisor starts it again (liveness failed).
+  # The container has the time its service allows to exit before it is killed.
   def halt
-    containers.stop(self.name) if container&.running?
+    containers.stop(self.name, **stop_options) if container&.running?
+  end
+
+  # Stops being sent traffic while the container runs on, so what it already has can finish: the proxy is refreshed
+  # without it (it is still wanted running, the supervisor leaves it alone). Safe to repeat.
+  def drain
+    update!(draining: true, ready: false)
+    MkitJob.publish(topic: :update_proxy_config, service_id: self.service.id)
+  end
+
+  # Takes it back (the workflow that drained it failed before it was stopped).
+  def undrain
+    update!(draining: false)
+    sync(container)
+  end
+
+  # how long a draining pod keeps serving before it is stopped
+  def drain_seconds
+    self.service.termination.drain_seconds
+  end
+
+  # the time to exit that the service allows, for the runtime (nothing: its own)
+  def stop_options
+    grace = self.service&.termination&.termination_grace_seconds
+    grace.nil? ? {} : { timeout: grace }
   end
 
   def clean_up
