@@ -2,8 +2,20 @@ require 'mkit/app/model/lease'
 require 'mkit/status'
 require 'mkit/exceptions'
 
+require 'monitor'
+
 class Pool < ActiveRecord::Base
   has_many :lease, dependent: :destroy
+
+  # Taking an address is reading the leases that exist and writing a new one, and a lease is only seen by the others
+  # when the transaction that creates the service commits: two services created together would take the same one.
+  # What reserves an address (the whole creation of a service) runs inside this lock, one at a time. It may be
+  # asked again from inside.
+  RESERVATION = Monitor.new
+
+  def self.reserving(&block)
+    RESERVATION.synchronize(&block)
+  end
 
   def check_status
     if status == MKIt::PoolStatus::EXAUSTED
@@ -34,18 +46,20 @@ class Pool < ActiveRecord::Base
   end
 
   def request(service:, status:)
-    lease_ip = next_lease_ip
-    idx = lease_ip.split('.')[3]
-    new_lease = Lease.new(
-      pool: self,
-      service: service,
-      interface_name: "vmkit#{idx}",
-      interface_type: 'tun',
-      status: status,
-      ip: lease_ip
-    )
-    new_lease.save
-    new_lease
+    self.class.reserving do
+      lease_ip = next_lease_ip
+      idx = lease_ip.split('.')[3]
+      new_lease = Lease.new(
+        pool: self,
+        service: service,
+        interface_name: "vmkit#{idx}",
+        interface_type: 'tun',
+        status: status,
+        ip: lease_ip
+      )
+      new_lease.save
+      new_lease
+    end
   end
 
   def request_for(service)

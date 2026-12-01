@@ -40,10 +40,18 @@ class Service < ActiveRecord::Base
 
   include MKIt::ERBHelper
 
+  # One creation at a time: the address it reserves (Pool.reserving) and the name it takes are only seen by the
+  # others when the transaction commits, so two services created together could get the same address or name.
   def self.create(yaml)
     config = yaml["service"]
-    raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config['name']).nil?
+    Pool.reserving do
+      raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config['name']).nil?
 
+      create_in_transaction(config)
+    end
+  end
+
+  def self.create_in_transaction(config)
     ActiveRecord::Base.transaction do
       srv = Service.new(
         name: config['name'],
