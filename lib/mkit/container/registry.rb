@@ -18,10 +18,10 @@ module MKIt
           @api = build(runtime, socket)
         end
 
-        # Reads mkit.container.{runtime,socket}; mkit.docker.socket is the legacy key for the socket.
+        # Reads mkit.container.{runtime,socket}.
         def configure_from(config)
           container = config['container']
-          configure(runtime: container&.dig('runtime'), socket: container&.dig('socket') || config.dig('docker', 'socket'))
+          configure(runtime: container&.dig('runtime'), socket: container&.dig('socket'))
         end
 
         private

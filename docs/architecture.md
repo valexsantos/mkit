@@ -112,8 +112,6 @@ mkit:
     socket: /var/run/docker.sock     # default
 ```
 
-`mkit.docker.socket` from previous releases is still read when `container.socket` is not set.
-
 ### Design
 
 ```
