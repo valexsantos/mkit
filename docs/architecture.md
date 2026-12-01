@@ -49,6 +49,10 @@ with an optional compensation:
 * a step may return `wait_for(event, key, timeout:)`: the workflow parks (`WAITING`) without holding a thread until
   `Engine#signal(event, key)` (a `workflow_signal` job) resumes it with the next step. `Workflow::Timer` flags the
   ones that waited too long (`expire`) and a `workflow_run` job compensates them, the parked step included;
+* a step may return `pause(seconds)`: the workflow parks (`WAITING`, `waiting_for` = `pause`) and `Engine#wake_due`
+  (called by the timer) resumes it with the next step when the time is over. It is not a failure: nothing is
+  compensated. The resolution is `mkit.workflow.timer_interval` (5 s by default: a pause of 5 s ends 5 to 10 s later,
+  set it to 1 for a finer one);
 * everything that executes steps runs in the job thread (`WorkflowWorker`: `workflow_run`, `workflow_signal`); the
   timer only flags. `PodWorker` signals `pod_ready` (key: pod id) when a pod becomes ready, which is what a rollout
   waits for.
@@ -134,6 +138,27 @@ container) and, when a probe turns healthy / unhealthy, stores it with `Pod#appl
   starts it again, with the same backoff as for a crash. The Monitor only observes.
 * trackers live in memory; only the outcome (`startup_ok`, `liveness_ok`, `readiness_ok`, `last_probe_at`, `last_probe_error`) is
   persisted.
+
+## How a pod leaves
+
+A pod that is replaced (rollout) or removed is not killed while the proxy still sends it traffic: the container died
+before HAProxy knew, and the requests in progress were cut (502). `MKIt::Termination` has the two times, in seconds:
+
+* `drain_seconds` (default 5): the pod leaves the proxy (`Pod#drain`: `draining`, not ready, `update_proxy_config`)
+  but its container runs on, so what it already had finishes. HAProxy reloads gracefully (`-sf`): the old process
+  keeps the connections it has. A drain of 0 skips this and the pod is removed at once, as before.
+* `termination_grace_seconds` (default 5): the time the container has to exit after the stop signal
+  (`Containers#stop(id, timeout:)`, the `t` of `docker stop`); then it is killed (0 = killed at once). The Docker
+  default is 10 s: a service that needs more (a database) sets its own.
+
+`mkit.pod` in `mkit_config.yml` has the values for every service; a service may set `drain_seconds` and
+`termination_grace_seconds` at the root of its definition, and what it sets wins. In a rollout the order is:
+new pod ready, `drain_old` (`Pod#drain`), `wait_drain` (a workflow `pause`), `retire_old` (`Pod#destroy`, whose job stops
+the container with the grace the pod's service had, then removes it). If the workflow is undone after `drain_old`, the
+old pod goes back into the proxy (`Pod#undrain`). `Pod#halt` (liveness, stop) also stops with the grace of the service.
+
+Not drained yet: `mkit stop`, `mkit restart` and `mkit rm` (they stop with the grace, but the pods keep their place in the
+proxy until they are down).
 
 ## HAProxy configuration
 
@@ -231,6 +256,9 @@ mkit:
     steps:                # one step of one workflow, wins over everything else
       create_pod:
         run_container: { retries: 2, backoff: 10 }
+  pod:
+    drain_seconds: 5      # a pod leaves the proxy this long before it is stopped (0 = no drain)
+    termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)
 ```
 
 A workflow step takes the first it finds of: its entry in `workflow.steps`, what its definition declares

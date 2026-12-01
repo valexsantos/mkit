@@ -4,6 +4,11 @@ service:
   image: mccutchen/go-httpbin
   command: 
   network: bridge
+  # optional, in seconds: how a pod leaves (a rollout, a removal). Without them the values of `mkit.pod` in
+  # mkit_config.yml apply (5 and 5). The pod stays in the proxy no more; it finishes what it has for drain_seconds, then it is
+  # told to stop and killed after termination_grace_seconds. 0 = no drain / killed at once.
+  # drain_seconds: 5
+  # termination_grace_seconds: 5
   ingress:
     frontend:
       - name: http-in-ssl

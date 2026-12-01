@@ -38,4 +38,7 @@ mkit:
     # steps:              # one step of one workflow (create_pod, replace_pod, destroy_pod), wins over everything else
     #   create_pod:
     #     run_container: { retries: 2, backoff: 10 }
+  pod:
+    drain_seconds: 5              # a pod leaves the proxy this long before it is stopped, to finish what it has (0 = no drain)
+    termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)
   clients: [] # add client's id to allow access to this server e.g. id: mkit init generated id
