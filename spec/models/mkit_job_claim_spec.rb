@@ -109,6 +109,33 @@ describe MkitJob do
     end
   end
 
+  describe '.on_published' do
+    after { described_class.on_published(nil) }
+
+    it 'tells the listener when a job is published, once the job is saved' do
+      seen = []
+      described_class.on_published { seen << described_class.count }
+      publish(:a, 1)
+
+      assert_equal [1], seen
+    end
+
+    it 'does not tell it for what changes later' do
+      job = publish(:a, 1)
+      calls = 0
+      described_class.on_published { calls += 1 }
+      job.update!(status: 'FAILED')
+
+      assert_equal 0, calls
+    end
+
+    it 'does not break the publication when the listener fails' do
+      described_class.on_published { raise 'boom' }
+
+      assert_equal 'READY', publish(:a, 1).status
+    end
+  end
+
   describe '.recover_interrupted' do
     it 'puts the jobs that were being processed when the daemon died back in the queue, counting the attempt' do
       job = publish(:a, 1)

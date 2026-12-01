@@ -5,6 +5,7 @@ require 'mkit/status'
 
 class MkitJob < ActiveRecord::Base
   before_destroy :clean_up
+  after_commit :announce, on: :create
 
   STATUS = %w{READY PROCESSING FAILED}
 
@@ -30,6 +31,15 @@ class MkitJob < ActiveRecord::Base
     where(status: 'READY').where(OLDEST)
                           .where(format(BUSY, "#{LINE % 'mkit_jobs'}"))
                           .order(:id).first
+  end
+
+  # What is told when a job is published (the job manager wakes up): a block. `on_published(nil)`: nobody listens.
+  def self.on_published(none = false, &listener)
+    @listener = none.nil? ? nil : listener
+  end
+
+  def self.listener
+    @listener
   end
 
   # The jobs that were being processed when the daemon died are not lost: they go back to the queue, counting the
@@ -80,6 +90,16 @@ class MkitJob < ActiveRecord::Base
   end
 
   def clean_up
+  end
+
+  private
+
+  # once the job is saved for good (after the transaction that published it), a listener that fails must not
+  # make the publication fail
+  def announce
+    self.class.listener&.call
+  rescue StandardError => e
+    MKItLogger.error("listener of the new jobs failed: #{e.message}")
   end
 
 end
