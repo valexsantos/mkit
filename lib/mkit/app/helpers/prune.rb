@@ -1,0 +1,73 @@
+# frozen_string_literal: true
+
+require 'mkit/container/errors'
+
+module MKIt
+  # What can be removed from the runtime to free space. The runtime only knows containers: the image or the volume of
+  # a stopped service has none and looks unused to it. Here "unused" is what no container and no service of mkit
+  # (see UsedBy) needs, so a prune never takes the data of a service that is only stopped.
+  class Prune
+    Item = Struct.new(:name, :bytes)
+    Failure = Struct.new(:name, :message)
+    # items: what was removed (what would be, on a dry run); bytes: their size, the most that is freed (the layers
+    # that images share stay while another image has them)
+    Result = Struct.new(:dry_run, :items, :failed) do
+      def bytes
+        items.sum { |item| item.bytes.to_i }
+      end
+    end
+
+    def initialize(runtime, used_by)
+      @runtime = runtime
+      @used_by = used_by
+    end
+
+    def images(dry_run:)
+      candidates = @runtime.images.list.select { |image| unused_image?(image) }
+      sweep(candidates, dry_run, ->(image) { image_name(image) }) { |image| remove_image(image) }
+    end
+
+    def volumes(dry_run:)
+      candidates = @runtime.volumes.list.select { |volume| unused_volume?(volume) }
+      sweep(candidates, dry_run, :name.to_proc) { |volume| @runtime.volumes.remove(volume.name) }
+    end
+
+    # every tag of the image goes (the last one takes the image); an image without tags goes by its id
+    def remove_image(image)
+      refs(image).each { |ref| @runtime.images.remove(ref) }
+    end
+
+    private
+
+    # containers is nil when the runtime did not say: then it is not known to be unused
+    def unused_image?(image)
+      image.containers&.zero? && @used_by.image(image.tags).empty?
+    end
+
+    def unused_volume?(volume)
+      volume.ref_count&.zero? && @used_by.volume(volume.name).empty?
+    end
+
+    def sweep(candidates, dry_run, namer)
+      result = Result.new(dry_run, [], [])
+      candidates.each { |candidate| attempt(result, namer.call(candidate), candidate, dry_run) { yield candidate } }
+      result
+    end
+
+    # a refusal of the runtime is reported, the others still go
+    def attempt(result, name, candidate, dry_run)
+      yield unless dry_run
+      result.items << Item.new(name, candidate.bytes)
+    rescue MKIt::Container::Error => e
+      result.failed << Failure.new(name, e.message)
+    end
+
+    def refs(image)
+      image.tags.empty? ? [image.id] : image.tags
+    end
+
+    def image_name(image)
+      image.tags.empty? ? image.id : image.tags.join(', ')
+    end
+  end
+end

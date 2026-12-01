@@ -11,6 +11,7 @@ require 'mkit/ttl_cache'
 require 'mkit/app/helpers/api_helpers'
 require 'mkit/app/helpers/api_presenters'
 require 'mkit/app/helpers/used_by'
+require 'mkit/app/helpers/prune'
 require 'mkit/app/helpers/overview'
 
 # The JSON API (see docs/api.md). It sits behind the same X-API-KEY filter as the rest of the server; only its own
@@ -96,6 +97,38 @@ class ApiController < MKIt::Server
     used = MKIt::UsedBy.new(services)
     list = from_runtime { runtime.volumes.list }
     json(list.map { |v| MKIt::ApiPresenters.volume(v, used.volume(v.name)) })
+  end
+
+  # what no container and no service of mkit needs; dry_run=true only says what would go
+  post "#{PREFIX}/images/prune" do
+    json(MKIt::ApiPresenters.prune(from_runtime { prune.images(dry_run: dry_run?) }))
+  end
+
+  post "#{PREFIX}/volumes/prune" do
+    json(MKIt::ApiPresenters.prune(from_runtime { prune.volumes(dry_run: dry_run?) }))
+  end
+
+  # by image id: every tag goes. A service that is stopped may need it (it is pulled again when it starts), the page
+  # asks before; a container that uses it makes the runtime answer 409.
+  delete "#{PREFIX}/images/:id" do
+    from_runtime do
+      image = runtime.images.list.find { |i| i.id == params[:id] }
+      halt 404, "Couldn't find Image '#{params[:id]}'" unless image
+      prune.remove_image(image)
+    end
+    halt 204
+  end
+
+  # the data of a volume cannot be pulled again: the volume of a service is not removed, even a stopped one
+  delete "#{PREFIX}/volumes/:name" do
+    from_runtime do
+      known = runtime.volumes.list.any? { |v| v.name == params[:name] }
+      halt 404, "Couldn't find Volume '#{params[:name]}'" unless known
+      owners = MKIt::UsedBy.new(services).volume(params[:name])
+      halt 409, "Volume '#{params[:name]}' is used by service '#{owners.first['service_name']}'" unless owners.empty?
+      runtime.volumes.remove(params[:name])
+    end
+    halt 204
   end
 
   get "#{PREFIX}/host" do

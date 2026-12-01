@@ -187,6 +187,108 @@ describe ApiController do
       assert_equal [[2], []], body.map { |v| v['used_by'].map { |o| o['service_id'] } }
     end
 
+    describe 'removing images and volumes' do
+      def image(id, tags, containers: 0)
+        MKIt::Container::Image.new(id: id, tags: tags, bytes: 100, shared_size: nil, containers: containers, created_at: Time.now)
+      end
+
+      def volume(name, ref_count: 0)
+        MKIt::Container::VolumeInfo.new(name: name, driver: 'local', mountpoint: '/v', bytes: 10, ref_count: ref_count,
+                                        created_at: Time.now)
+      end
+
+      before do
+        @services << service(id: 2, name: 'db', image: 'postgres:16', volumes: [ApiVolume.new('pgdata', 'docker')])
+        images.stubs(:list).returns([image('sha256:a', ['old:1', 'old:2']), image('sha256:b', []), image('sha256:p', ['postgres:16'])])
+        volumes.stubs(:list).returns([volume('scratch'), volume('pgdata')])
+        authorized
+      end
+
+      it 'removes every tag of an image' do
+        images.expects(:remove).with('old:1')
+        images.expects(:remove).with('old:2')
+        delete '/api/v1/images/sha256:a'
+
+        assert_equal 204, last_response.status
+      end
+
+      it 'removes an image that a stopped service needs: the page asks for confirmation' do
+        images.expects(:remove).with('postgres:16')
+        delete '/api/v1/images/sha256:p'
+
+        assert_equal 204, last_response.status
+      end
+
+      it 'answers 404 for an image that is not there' do
+        delete '/api/v1/images/sha256:zzz'
+
+        assert_equal 404, last_response.status
+      end
+
+      it 'answers 409 with the words of the runtime when a container uses the image' do
+        images.stubs(:remove).raises(MKIt::Container::Error.new('image is being used by a container', status: 409))
+        delete '/api/v1/images/sha256:b'
+
+        assert_equal 409, last_response.status
+        assert_match(/being used/, body['error']['message'])
+      end
+
+      it 'removes a volume' do
+        volumes.expects(:remove).with('scratch')
+        delete '/api/v1/volumes/scratch'
+
+        assert_equal 204, last_response.status
+      end
+
+      it 'does not remove the volume of a service, even a stopped one' do
+        volumes.expects(:remove).never
+        delete '/api/v1/volumes/pgdata'
+
+        assert_equal 409, last_response.status
+        assert_match(/used by service 'db'/, body['error']['message'])
+      end
+
+      it 'answers 404 for a volume that is not there' do
+        delete '/api/v1/volumes/nope'
+
+        assert_equal 404, last_response.status
+      end
+
+      it 'says what an image prune would remove without removing it' do
+        images.expects(:remove).never
+        post '/api/v1/images/prune', dry_run: 'true'
+
+        assert_equal 200, last_response.status
+        assert_equal true, body['dry_run']
+        assert_equal ['old:1, old:2', 'sha256:b'], body['items'].map { |i| i['name'] }
+        assert_equal 200, body['bytes']
+      end
+
+      it 'prunes the images that nothing needs' do
+        %w[old:1 old:2 sha256:b].each { |ref| images.expects(:remove).with(ref) }
+        post '/api/v1/images/prune'
+
+        assert_equal false, body['dry_run']
+        assert_equal 200, body['bytes']
+        assert_equal [], body['failed']
+      end
+
+      it 'prunes the volumes that nothing needs, and not the one of a stopped service' do
+        volumes.expects(:remove).with('scratch')
+        volumes.expects(:remove).with('pgdata').never
+        post '/api/v1/volumes/prune'
+
+        assert_equal ['scratch'], body['items'].map { |i| i['name'] }
+      end
+
+      it 'answers 503 when the runtime is down' do
+        images.stubs(:list).raises(MKIt::Container::Error, 'cannot reach socket')
+        post '/api/v1/images/prune'
+
+        assert_equal 503, last_response.status
+      end
+    end
+
     %w[containers images volumes].each do |kind|
       it "answers 503 in JSON when the runtime is down (#{kind})" do
         send(kind).stubs(:list).raises(MKIt::Container::Error, 'cannot reach socket')

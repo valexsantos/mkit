@@ -9,7 +9,7 @@ CONTRACTS = {
   MKIt::Container::Networks => %i[create find attach detach remove exists?],
   MKIt::Container::Volumes => %i[create find list remove],
   MKIt::Container::Events => %i[each],
-  MKIt::Container::Images => %i[list],
+  MKIt::Container::Images => %i[list remove],
   MKIt::Container::System => %i[info usage]
 }.freeze
 

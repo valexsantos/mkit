@@ -200,13 +200,35 @@ main.stale { opacity: 0.55; }
 }
 .button:hover { background: var(--wash); }
 .button.quiet { border-color: transparent; color: var(--ink-2); }
+.button.danger { color: var(--critical); }
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+.button:disabled:hover { background: var(--surface); }
 .button.primary { background: var(--series); border-color: var(--series); color: #fff; }
 .button:focus-visible, .link:focus-visible, #tabs a:focus-visible, input:focus-visible {
   outline: 2px solid var(--series);
   outline-offset: 2px;
 }
-.link { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
-.chevron { display: inline-block; width: 16px; color: var(--muted); }
+.link { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; display: inline-flex; align-items: center; }
+.chevron { position: relative; flex: none; width: 22px; height: 22px; margin-right: 4px; }
+/* half of a square turned 45 degrees: the box is centered, then the shape is moved back by what its tip sticks out
+   (a side of 10px has a diagonal of ~14px, so the tip is 7px from the middle and the shape is 3.5px off) */
+.chevron::before {
+  content: '';
+  box-sizing: border-box;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-right: 2.5px solid var(--ink-2);
+  border-bottom: 2.5px solid var(--ink-2);
+  transform: translateX(-3.5px) rotate(-45deg); /* closed: points right */
+  transition: transform 0.12s;
+}
+[aria-expanded="true"] > .chevron::before { transform: translateY(-3.5px) rotate(45deg); } /* open: points down */
+.link:hover .chevron::before { border-color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .chevron::before { transition: none; } }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 12px; padding: 0; max-width: 440px; width: calc(100% - 32px); }
@@ -216,6 +238,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .dialog-body p { margin: 0; color: var(--ink-2); }
 .dialog-body p.notice:empty { display: none; }
 .dialog-body input { font: inherit; padding: 8px 10px; border: 1px solid var(--axis); border-radius: 8px; background: var(--page); color: var(--ink); }
+.confirm-list { margin: 0; padding: 8px 12px 8px 28px; max-height: 40vh; overflow: auto; background: var(--wash); border-radius: 8px; font-size: 13px; }
+.confirm-list li { overflow-wrap: anywhere; } /* a long name breaks where it must: it is what is being removed */
+.confirm-list .size { margin-left: 8px; white-space: nowrap; }
+#confirm-dialog { max-width: 560px; }
+#confirm-text { overflow-wrap: anywhere; }
+.toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 5; max-width: calc(100% - 32px); }

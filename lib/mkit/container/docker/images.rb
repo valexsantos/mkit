@@ -16,6 +16,10 @@ module MKIt
         def list
           Array(@client.get('/images/json')).map { |payload| Mapper.image(payload) }
         end
+
+        def remove(ref)
+          @client.delete("/images/#{ref}")
+        end
       end
     end
   end
