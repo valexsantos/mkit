@@ -52,18 +52,10 @@ module MKIt
       case request[:verb].to_sym
       when :post
         req = Net::HTTP::Post.new(uri)
-        unless request[:file].nil?
-          (body, boundary) = attach(request[:file])
-          req.body = body
-          req['Content-Type'] = "multipart/form-data, boundary=#{boundary}"
-        end
+        attach_file(req, request[:file])
       when :put
         req = Net::HTTP::Put.new(uri)
-        unless request[:file].nil?
-          (body, boundary) = attach(request[:file])
-          req.body = body
-          req['Content-Type'] = "multipart/form-data, boundary=#{boundary}"
-        end
+        attach_file(req, request[:file])
       when :patch
         req = Net::HTTP::Patch.new(uri)
       when :get
@@ -76,11 +68,19 @@ module MKIt
       client(req).body
     end
 
+    def attach_file(req, file)
+      return if file.nil?
+
+      (body, boundary) = attach(file)
+      req.body = body
+      req['Content-Type'] = "multipart/form-data; boundary=#{boundary}"
+    end
+
     def attach(file)
       boundary = SecureRandom.alphanumeric
       body = []
       body << "--#{boundary}\r\n"
-      body << "Content-Disposition: form-data; name=file; filename='#{File.basename(file)}'\r\n"
+      body << %(Content-Disposition: form-data; name="file"; filename="#{File.basename(file)}"\r\n)
       body << "Content-Type: text/plain\r\n"
       body << "\r\n"
       body << File.read(file)
