@@ -230,6 +230,15 @@ main.stale { opacity: 0.55; }
 .link:hover .chevron::before { border-color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .chevron::before { transition: none; } }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ports { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; }
+/* services table: Address takes the free width (its ports wrap there), Service has a minimum and wraps its name, the others hug their content */
+@media (min-width: 641px) {
+  .table td.service-col { min-width: 24ch; }
+  .table td.service-col .link { overflow-wrap: anywhere; }
+  .table td.address-col { width: 100%; }
+  .table td.operations { white-space: nowrap; }
+  .table td.operations .actions { flex-wrap: nowrap; justify-content: flex-start; }
+}
 
 dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 12px; padding: 0; max-width: 440px; width: calc(100% - 32px); }
 dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
