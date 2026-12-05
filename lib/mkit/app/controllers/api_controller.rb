@@ -61,6 +61,31 @@ class ApiController < MKIt::Server
     json(MKIt::ApiPresenters.service(find_service, now: now))
   end
 
+  # the definition as `mkit create` takes it (details=true adds what mkit knows of it: status, ip, version, pods)
+  get "#{PREFIX}/services/:id/config" do
+    details = params[:details].to_s == 'true'
+    json('config' => find_service.to_h({ details: details }).to_yaml(line_width: -1))
+  end
+
+  # the body is the YAML of `mkit create`
+  post "#{PREFIX}/services" do
+    json(MKIt::ApiPresenters.service(Service.create(service_yaml), now: now), 201)
+  end
+
+  # a rolling update: the pods are replaced one at a time, so the service is as it was when the request came
+  put "#{PREFIX}/services/:id" do
+    srv = find_service
+    srv.update!(service_yaml)
+    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+  end
+
+  # asynchronous too: the pods and the proxy config go in the job
+  delete "#{PREFIX}/services/:id" do
+    srv = find_service
+    MkitJob.publish(topic: :delete_service, service_id: srv.id)
+    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+  end
+
   # the jobs are asynchronous: 202, the service is as it was when the request came
   put "#{PREFIX}/services/:id/start" do
     srv = find_service

@@ -589,6 +589,90 @@ describe ApiController do
     end
   end
 
+  describe 'the definition of a service' do
+    let(:yaml) { "service:\n  name: web\n  image: nginx\n" }
+    let(:yaml_header) { { 'CONTENT_TYPE' => 'text/yaml' } }
+
+    before do
+      Service.stubs(:find_by_id).with('1').returns(@services.first)
+      authorized
+    end
+
+    it 'shows it as the YAML of `mkit create`' do
+      @services.first.expects(:to_h).with({ details: false }).returns('service' => { 'name' => 'web', 'image' => 'nginx' })
+      get '/api/v1/services/1/config'
+
+      assert_equal 200, last_response.status
+      assert_equal({ 'service' => { 'name' => 'web', 'image' => 'nginx' } }, YAML.safe_load(body['config']))
+    end
+
+    it 'shows it with the details (status, ip, pods) when asked' do
+      @services.first.expects(:to_h).with({ details: true }).returns('service' => { 'name' => 'web', 'status' => 'RUNNING' })
+      get '/api/v1/services/1/config', details: 'true'
+
+      assert_equal 'RUNNING', YAML.safe_load(body['config']).dig('service', 'status')
+    end
+
+    it 'creates a service from a YAML and answers 201 with it' do
+      Service.expects(:create).with({ 'service' => { 'name' => 'web', 'image' => 'nginx' } }).returns(@services.first)
+      post '/api/v1/services', yaml, yaml_header
+
+      assert_equal 201, last_response.status
+      assert_equal 'web', body['name']
+    end
+
+    it 'does not create a service that exists, and says so (409)' do
+      Service.stubs(:create).raises(MKIt::ServiceAlreadyExists.new("Service 'web' already exists"))
+      post '/api/v1/services', yaml, yaml_header
+
+      assert_equal 409, last_response.status
+      assert_match(/already exists/, body['error']['message'])
+    end
+
+    it 'answers 400 for a body that is not YAML, or has no service' do
+      Service.expects(:create).never
+      post '/api/v1/services', "service: [unclosed\n", yaml_header
+      assert_equal 400, last_response.status
+      assert_match(/invalid YAML/, body['error']['message'])
+
+      post '/api/v1/services', "name: web\n", yaml_header
+      assert_equal 400, last_response.status
+      assert_match(/service/, body['error']['message'])
+
+      post '/api/v1/services', '', yaml_header
+      assert_equal 400, last_response.status
+    end
+
+    it 'updates a service from a YAML: a rolling update, so 202 with the service' do
+      @services.first.expects(:update!).with({ 'service' => { 'name' => 'web', 'image' => 'nginx' } })
+      put '/api/v1/services/1', yaml, yaml_header
+
+      assert_equal 202, last_response.status
+      assert_equal 'web', body['name']
+    end
+
+    it 'answers 400 when the YAML is of another service' do
+      @services.first.stubs(:update!).raises(MKIt::ServiceNameMismatch.new('name does not match'))
+      put '/api/v1/services/1', yaml, yaml_header
+
+      assert_equal 400, last_response.status
+    end
+
+    it 'removes it: publishes the job and answers 202 with the service as it is' do
+      MkitJob.expects(:publish).with(topic: :delete_service, service_id: 1)
+      delete '/api/v1/services/1'
+
+      assert_equal 202, last_response.status
+      assert_equal 'web', body['name']
+    end
+
+    it 'answers 404 for a service that is not there' do
+      delete '/api/v1/services/nope'
+
+      assert_equal 404, last_response.status
+    end
+  end
+
   describe 'operations on a service' do
     before { Service.stubs(:find_by_id).with('1').returns(@services.first) }
 

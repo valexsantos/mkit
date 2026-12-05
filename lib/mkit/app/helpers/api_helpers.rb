@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'json'
+require 'yaml'
+require 'mkit/exceptions'
 require 'mkit/container/registry'
 require 'mkit/container/errors'
 
@@ -36,6 +38,16 @@ module MKIt
 
     def services
       Service.all.to_a
+    end
+
+    # the YAML of a service in the body of the request (what `mkit create` reads from a file)
+    def service_yaml
+      yaml = YAML.safe_load(request.body.read.to_s)
+      return yaml if yaml.is_a?(Hash) && yaml['service'].is_a?(Hash)
+
+      raise MKIt::InvalidConfigurationException, "the body must be a YAML with a 'service' key"
+    rescue Psych::SyntaxError => e
+      raise MKIt::InvalidConfigurationException, "invalid YAML: #{e.message}"
     end
 
     def find_service
