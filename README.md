@@ -228,7 +228,7 @@ wait between attempts. `mkit ps` shows the phase of each pod (`RUNNING`, `STARTI
 
 `mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and phases
 (create, start / stop / restart / roll out, edit and remove), the images, volumes, containers and networks of the runtime
-and what uses them, the cpu and memory of the server, and the health of the daemon loops. It is read from the JSON API
+and what uses them, the cpu and memory of the server, the health of the daemon loops, and the database (where it is, what it holds, and a warning when it would not survive a reboot). It is read from the JSON API
 (`/api/v1`, see [docs/api.md](docs/api.md)).
 
 * **Services:** **Create service** takes a definition pasted or from a file. The arrow of a row has the pods and the

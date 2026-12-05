@@ -10,13 +10,14 @@ module MKIt
   # What the runtime stores is worked out by the daemon when asked and can take seconds, so it goes through a cache.
   class Overview
     # services: the models; system: Container::System; host: MKIt::Host; health: MKIt::Health;
-    # cache: MKIt::TtlCache for the usage report
+    # database: MKIt::DatabaseStatus; cache: MKIt::TtlCache for the usage report
     # rubocop:disable Metrics/ParameterLists -- each one is a different source of the picture, injected to be tested
-    def initialize(services:, system:, host:, health:, cache:, started_at:, now: -> { Time.now })
+    def initialize(services:, system:, host:, health:, database:, cache:, started_at:, now: -> { Time.now })
       @services = services.to_a
       @system = system
       @host = host
       @health = health
+      @database = database
       @cache = cache
       @started_at = started_at
       @now = now
@@ -25,7 +26,8 @@ module MKIt
 
     def to_h
       {
-        'mkit' => mkit, 'services' => services, 'pods' => pods, 'host' => @host.snapshot, 'docker' => docker
+        'mkit' => mkit, 'services' => services, 'pods' => pods, 'host' => @host.snapshot, 'database' => @database.to_h,
+        'docker' => docker
       }
     end
 

@@ -29,6 +29,7 @@ describe MKIt::Overview do
   end
   let(:host) { stub('host', snapshot: { 'cpus' => 2, 'load' => [0.1, 0.2, 0.3], 'memory' => nil }) }
   let(:health) { stub('health', to_h: { 'healthy' => true, 'loops' => [] }) }
+  let(:database) { stub('database', to_h: { 'path' => '/var/lib/mkit/development.sqlite', 'volatile' => false }) }
   let(:cache) { MKIt::TtlCache.new(ttl: 60, clock: -> { NOW_OV }) }
   let(:services) do
     [OvService.new('RUNNING', [OvPod.new('RUNNING'), OvPod.new('STARTING')]), OvService.new('RUNNING', [OvPod.new('RUNNING')]),
@@ -36,7 +37,7 @@ describe MKIt::Overview do
   end
 
   def overview(**over)
-    described_class.new(**{ services: services, system: system, host: host, health: health, cache: cache,
+    described_class.new(**{ services: services, system: system, host: host, health: health, cache: cache, database: database,
                             started_at: STARTED, now: -> { NOW_OV } }.merge(over)).to_h
   end
 
@@ -47,6 +48,10 @@ describe MKIt::Overview do
     assert_equal '2026-11-30T10:00:00Z', h['started_at']
     assert_equal 9005, h['uptime_seconds']
     assert_equal({ 'healthy' => true, 'loops' => [] }, h['health'])
+  end
+
+  it 'has the database as it says itself' do
+    assert_equal({ 'path' => '/var/lib/mkit/development.sqlite', 'volatile' => false }, overview['database'])
   end
 
   it 'counts the services by status and the pods by phase' do

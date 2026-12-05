@@ -328,6 +328,8 @@ from plain objects, so the controller only turns it into JSON:
   (`Service#to_h`), `POST /services` and `PUT /services/:id` take it in the body (`ApiHelpers#service_yaml`: a body that
   is not YAML or has no `service` is a 400), and `DELETE /services/:id` publishes the `delete_service` job. The update is
   a rolling update (`Service#update!`), the removal keeps the volumes (`Volume#clean_up` does nothing).
+* `MKIt::DatabaseStatus` says where the database is (path, size, journal), what it holds (jobs and workflow runs by status) and
+  whether the file would be lost at a reboot (a path in `/tmp`); what cannot be read is `null`.
 * `MKIt::Overview` puts the overview together; what the runtime stores (`Container::System#usage`) goes through a
   `MKIt::TtlCache` (60 s), and an unreachable runtime is `docker.available: false`, not a failure of the overview.
 * `MKIt::Host` reads cpu and memory from `/proc` (nil elsewhere).
