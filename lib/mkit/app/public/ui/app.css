@@ -233,6 +233,8 @@ main.stale { opacity: 0.55; }
 .network-detail .actions { justify-content: flex-start; }
 .container-detail { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.chips > span { overflow-wrap: anywhere; }
 .ports { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; }
 /* services table: Address takes the free width (its ports wrap there), Service has a minimum and wraps its name, the others hug their content */
 @media (min-width: 641px) {
