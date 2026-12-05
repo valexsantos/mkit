@@ -5,6 +5,8 @@ require 'json'
 require 'io/console'
 require 'mkit/client/console_websocket_client'
 require 'mkit/client/log_websocket_client'
+require 'mkit/client/connection_failed'
+require 'mkit/client/connection_failed'
 
 module MKIt
   class WebSocketClient
@@ -33,8 +35,21 @@ module MKIt
       when :ws
         client = LogWebSocketClient.new(uri, @options)
       end
-      client.doIt
+      result = client.doIt
+      report(client.error)
+      result
+    end
 
+    private
+
+    # a connection that could not be made is said as in the other commands; any other error is shown as it always was
+    def report(error)
+      return if error.nil?
+
+      failed = MKIt::ConnectionFailed.from_name(@server_url, error)
+      raise failed if failed
+
+      p [:error, error]
     end
   end
 end

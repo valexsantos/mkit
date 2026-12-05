@@ -7,6 +7,9 @@ require 'io/console'
 module MKIt
   class LogWebSocketClient
 
+    # the message of the error that ended the connection, nil when it ended without one
+    attr_reader :error
+
     def initialize(uri, options)
       @uri = uri
       @options = options
@@ -30,7 +33,7 @@ module MKIt
         end
 
         ws.on :error do |event|
-          p [:error, event.message]
+          @error = event.message
           ws = nil
           EventMachine.stop
         end

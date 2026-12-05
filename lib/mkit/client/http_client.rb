@@ -8,6 +8,7 @@ require 'securerandom'
 require 'erb'
 require 'uri'
 require 'fileutils'
+require 'mkit/client/connection_failed'
 
 module MKIt
   class HttpClient
@@ -35,7 +36,7 @@ module MKIt
       else
         raise InvalidParametersException, 'Invalid mkit server uri. Please check configuration'
       end
-      @client.request(req)
+      ConnectionFailed.wrap(@server_url) { @client.request(req) }
     end
 
     def request(request, request_data = {})
