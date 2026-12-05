@@ -178,15 +178,15 @@ describe ApiController do
       assert_equal %w[Alpha ext-httpbin web-1 web-2], body.map { |c| c['name'] }
     end
 
-    it 'lists the networks by name, whatever the order the runtime answers in' do
-      networks.stubs(:list).returns(%w[rabbitmq bridge mkit].map do |n|
+    it 'lists the networks of the runtime first, then the others, each by name, whatever the order the runtime answers in' do
+      networks.stubs(:list).returns(%w[rabbitmq none Mkit host bridge compose].map do |n|
         MKIt::Container::NetworkInfo.new(id: n, name: n, driver: 'bridge', scope: 'local', internal: false, subnets: [],
                                          created_at: Time.now, containers: nil)
       end)
       authorized
       get '/api/v1/networks'
 
-      assert_equal %w[bridge mkit rabbitmq], body.map { |n| n['name'] }
+      assert_equal %w[bridge host none compose Mkit rabbitmq], body.map { |n| n['name'] }
     end
 
     it 'lists the images with the services that use them (nginx matches nginx:latest)' do

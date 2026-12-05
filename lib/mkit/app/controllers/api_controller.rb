@@ -111,7 +111,10 @@ class ApiController < MKIt::Server
 
   get "#{PREFIX}/networks" do
     used = MKIt::UsedBy.new(services)
-    list = from_runtime { runtime.networks.list }.sort_by { |n| n.name.downcase }
+    # the ones the runtime makes first, then the others; each by name
+    list = from_runtime { runtime.networks.list }.sort_by do |n|
+      [MKIt::Container::Networks::PREDEFINED.include?(n.name) ? 0 : 1, n.name.downcase]
+    end
     json(list.map { |n| MKIt::ApiPresenters.network(n, used.network(n.name)) })
   end
 
