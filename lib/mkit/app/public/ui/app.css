@@ -244,8 +244,6 @@ main.stale { opacity: 0.55; }
 .config-text { overflow: auto; max-height: 60vh; white-space: pre; }
 .config-edit { width: 100%; box-sizing: border-box; resize: vertical; }
 .dialog-actions .file { cursor: pointer; margin-right: auto; }
-.row-head { display: flex; align-items: flex-start; min-width: 0; }
-.row-head > .link { flex: none; }
 .network-detail { display: flex; flex-direction: column; gap: 8px; }
 .network-detail .actions { justify-content: flex-start; }
 .container-detail { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
