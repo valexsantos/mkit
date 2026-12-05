@@ -43,7 +43,8 @@ module MKIt
         def container_summary(payload)
           ContainerSummary.new(
             id: payload['Id'], name: Array(payload['Names']).first.to_s.delete_prefix('/'), image: payload['Image'],
-            state: payload['State'], status: payload['Status'], created_at: unix_time(payload['Created'])
+            state: payload['State'], status: payload['Status'], created_at: unix_time(payload['Created']),
+            labels: payload['Labels'] || {}, bytes: known(payload['SizeRw'])
           )
         end
 

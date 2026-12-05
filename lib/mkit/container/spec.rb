@@ -8,6 +8,9 @@ module MKIt
   module Container
     # Runtime neutral description of the container a pod needs.
     class Spec
+      # the label of every container mkit creates: the runtime has no other way to tell them from the ones of others
+      MANAGED_LABEL = { 'mkit.managed' => 'true' }.freeze
+
       attr_reader :name
 
       def initialize(name:, service:)
@@ -25,6 +28,10 @@ module MKIt
               .select { |c| c.ctype == MKIt::CType::ENVIRONMENT.to_s }
               .to_h { |c| [c.key.to_s, c.value.to_s] }
         MKIt::PodEnvironment.for(service: @service, pod_name: @name).merge(own).map { |key, value| "#{key}=#{value}" }
+      end
+
+      def labels
+        MANAGED_LABEL
       end
 
       def binds

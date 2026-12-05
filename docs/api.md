@@ -15,7 +15,7 @@ in that browser; it travels in a header, never in a URL.
 |---|---|
 | Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), and the health of the daemon loops |
 | Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first |
-| Images, Volumes, Containers | what the runtime has and which service uses it. An image or a volume that nothing needs can be removed, one by one or all with **Prune unused**, which shows what would go before it removes anything |
+| Images, Volumes, Containers | what the runtime has and which service uses it. An image or a volume that nothing needs can be removed, one by one or all with **Prune unused**, and the containers that a pod left behind with **Prune orphans**; both show what would go before they remove anything |
 
 The dashboard needs no build and no external resource: plain HTML, CSS and JavaScript served by `mkitd`.
 
@@ -52,6 +52,7 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `GET /api/v1/volumes` | the volumes of the runtime |
 | `DELETE /api/v1/images/:id` | remove an image by id (every tag): `204`, `404`, or `409` while a container uses it |
 | `DELETE /api/v1/volumes/:name` | remove a volume: `204`, `404`, or `409` while a container or a service of mkit uses it |
+| `POST /api/v1/containers/prune` | remove the stopped containers of mkit that no pod owns (see below) |
 | `POST /api/v1/images/prune` | remove the images that nothing needs (see below) |
 | `POST /api/v1/volumes/prune` | remove the volumes that nothing needs (see below) |
 | `GET /api/v1/host` | cpu and memory of the machine mkitd runs on |
@@ -91,12 +92,17 @@ would go.
   "items": [{ "name": "old:1", "bytes": 300 }],
   "failed": [{ "name": "other:2", "message": "the runtime's own words" }] }
 ```
+`containers/prune` only takes the containers that mkit created (it labels them `mkit.managed=true`) that are not running
+and that no pod owns, the ones left when the database was lost or a service was removed while `mkitd` was down. A pod that
+is merely stopped is kept, and so is any container of somebody else, or one created before the label existed (remove those
+by hand). Their size is not counted: `bytes` is `0` for them.
+
 `bytes` is the most that is freed: the layers that images share stay while another image has them. A volume of a
 service is never removed (`409`), the image of a stopped service can be (the service pulls it again when it starts).
 
 #### Containers, images, volumes
 Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none does). The owner comes from the models
-(the image of the service, its `docker://` volumes, the names of its pods), not from labels of the runtime.
+(the image of the service, its `docker://` volumes, the names of its pods). The only label is `mkit.managed=true` on the containers mkit creates, which the prune of containers goes by.
 
 ```json
 { "id": "...", "name": "httpbin-1", "image": "kennethreitz/httpbin", "state": "running", "status": "Up 2 hours",

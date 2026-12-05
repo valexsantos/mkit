@@ -192,6 +192,11 @@ describe ApiController do
         MKIt::Container::Image.new(id: id, tags: tags, bytes: 100, shared_size: nil, containers: containers, created_at: Time.now)
       end
 
+      def summary(id, name, state)
+        MKIt::Container::ContainerSummary.new(id: id, name: name, image: 'img', state: state, status: state,
+                                              created_at: Time.now, labels: { 'mkit.managed' => 'true' })
+      end
+
       def volume(name, ref_count: 0)
         MKIt::Container::VolumeInfo.new(name: name, driver: 'local', mountpoint: '/v', bytes: 10, ref_count: ref_count,
                                         created_at: Time.now)
@@ -279,6 +284,26 @@ describe ApiController do
         post '/api/v1/volumes/prune'
 
         assert_equal ['scratch'], body['items'].map { |i| i['name'] }
+      end
+
+      it 'prunes the stopped containers of mkit that no pod owns, and not the ones of a pod' do
+        containers.stubs(:list).returns([
+          summary('a', 'web-1', 'exited'), summary('b', 'gone', 'exited'),
+          summary('c', 'running-gone', 'running')
+        ])
+        containers.expects(:remove).with('b')
+        post '/api/v1/containers/prune'
+
+        assert_equal ['gone'], body['items'].map { |i| i['name'] }
+      end
+
+      it 'says what a container prune would remove without removing it' do
+        containers.stubs(:list).returns([summary('b', 'gone', 'exited')])
+        containers.expects(:remove).never
+        post '/api/v1/containers/prune', dry_run: 'true'
+
+        assert_equal true, body['dry_run']
+        assert_equal ['gone'], body['items'].map { |i| i['name'] }
       end
 
       it 'answers 503 when the runtime is down' do

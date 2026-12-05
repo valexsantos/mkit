@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/container/errors'
+require 'mkit/container/spec'
 
 module MKIt
   # What can be removed from the runtime to free space. The runtime only knows containers: the image or the volume of
@@ -22,6 +23,14 @@ module MKIt
       @used_by = used_by
     end
 
+    # the ones mkit created (see Container::Spec::MANAGED_LABEL) that are not running and that no pod owns: what is left
+    # of a pod that is gone (the database was lost, the service removed while mkitd was down). A pod that is only
+    # stopped is kept, and so is any container of somebody else.
+    def containers(dry_run:)
+      candidates = @runtime.containers.list.select { |container| orphan_container?(container) }
+      sweep(candidates, dry_run, :name.to_proc) { |container| @runtime.containers.remove(container.id) }
+    end
+
     def images(dry_run:)
       candidates = @runtime.images.list.select { |image| unused_image?(image) }
       sweep(candidates, dry_run, ->(image) { image_name(image) }) { |image| remove_image(image) }
@@ -38,6 +47,17 @@ module MKIt
     end
 
     private
+
+    STOPPED = %w[exited dead created].freeze
+
+    def orphan_container?(container)
+      managed?(container) && STOPPED.include?(container.state) && @used_by.container(container.name).nil?
+    end
+
+    def managed?(container)
+      labels = container.labels.to_h
+      MKIt::Container::Spec::MANAGED_LABEL.all? { |key, value| labels[key] == value }
+    end
 
     # containers is nil when the runtime did not say: then it is not known to be unused
     def unused_image?(image)

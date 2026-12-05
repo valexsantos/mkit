@@ -1,10 +1,11 @@
 # MKIt - Micro Kubernetes on Ruby
 
-This is micro kubernetes(tm) on Ruby(tm), a simple tool to deploy containers to mimic a (very) minimalistic k8 cluster with a nice REST API.
+This is micro kubernetes on Ruby, a simple tool to deploy containers to mimic a (very) minimalistic k8 cluster with a nice REST API.
 
-The service is described in a YAML file, and MKIt runs its
-containers, gives it an address and a DNS name, routes traffic to it through HAProxy, keeps it alive and replaces its
-pods without cutting a request. It also comes with a command line, a JSON API and a web dashboard.
+MKIt is a small container orchestrator: a client (the `mkit` command, the API or the dashboard) submits operations, and
+the daemon, `mkitd`, keeps the services and their pods in the state you asked for. It gives each service its own address
+and DNS name, routes traffic to it through HAProxy, restarts the pods that die and replaces them without cutting a
+request.
 
 It is **simple**: one daemon, one SQLite database and one YAML file per service. Every service
 gets its own IP and DNS name, so any container runs on its default port without remapping anything by hand, and probes
@@ -233,6 +234,8 @@ memory of the server, and the health of the daemon loops. It is read from the JS
 Images and volumes can be removed one by one or pruned ("Prune unused" lists what goes and asks first). The runtime
 only knows containers, so the prune of mkit only takes what no container and no service of mkit needs: the volume of a
 service is never removed, even a stopped one, and the image of a stopped service only by hand, after a confirmation.
+"Prune orphans" in the containers list removes the stopped containers that mkit created and no pod owns any more (they carry
+the label `mkit.managed=true`); the pods of services, stopped or not, are kept.
 
 The page asks for a client key once (the client id that `mkit init` made, the same one the
 CLI uses) and keeps it in the browser; the page itself loads without it, the data does not.

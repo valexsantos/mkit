@@ -107,6 +107,10 @@ class ApiController < MKIt::Server
   end
 
   # what no container and no service of mkit needs; dry_run=true only says what would go
+  post "#{PREFIX}/containers/prune" do
+    json(MKIt::ApiPresenters.prune(from_runtime { prune.containers(dry_run: dry_run?) }))
+  end
+
   post "#{PREFIX}/images/prune" do
     json(MKIt::ApiPresenters.prune(from_runtime { prune.images(dry_run: dry_run?) }))
   end

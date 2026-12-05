@@ -24,6 +24,10 @@ describe MKIt::Container::Docker::Payload do
     assert_equal ['10.0.0.1'], h['HostConfig']['Dns']
   end
 
+  it 'labels the container as one of mkit' do
+    assert_equal({ 'mkit.managed' => 'true' }, payload['Labels'])
+  end
+
   it 'leaves restarting to mkit' do
     assert_equal({ 'Name' => 'no' }, payload['HostConfig']['RestartPolicy'])
   end
