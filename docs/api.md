@@ -14,7 +14,7 @@ in that browser; it travels in a header, never in a URL.
 | tab | |
 |---|---|
 | Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), and the health of the daemon loops |
-| Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first |
+| Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first. **Create service** takes the YAML of [a service](service.md) (pasted, or from a file); the arrow of a row opens its pods and its **Config**: the definition as `mkit create` takes it (**Show details** adds the status, the ip and the pods), which can be edited and updated (a [rolling update](service.md#changing-a-service)), and **Remove** |
 | Images, Volumes, Containers | what the runtime has and which service uses it. An image or a volume that nothing needs can be removed, one by one or all with **Prune unused**, the containers that a pod left behind with **Prune orphans**, and any container can be started, stopped or removed from the arrow of its row; both show what would go before they remove anything |
 
 The dashboard needs no build and no external resource: plain HTML, CSS and JavaScript served by `mkitd`.
@@ -43,6 +43,10 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `GET /api/v1/overview` | mkit, services, pods, host and container runtime in one answer |
 | `GET /api/v1/services` | the services |
 | `GET /api/v1/services/:id` | one service, by id or by name |
+| `GET /api/v1/services/:id/config` | the definition as the YAML of `mkit create`, in `config`; `?details=true` adds status, ip, version and pods |
+| `POST /api/v1/services` | create a service from the YAML in the body (`Content-Type: text/yaml`): `201` with the service, `400` when the body is not YAML or has no `service`, `409` when it exists |
+| `PUT /api/v1/services/:id` | update it from the YAML in the body, a rolling update: `202` with the service, `400` when it is of another service |
+| `DELETE /api/v1/services/:id` | remove it (a job): `202`. Its volumes, and their data, are kept |
 | `PUT /api/v1/services/:id/start` | start it: `202` with the service |
 | `PUT /api/v1/services/:id/stop` | stop it: `202` |
 | `PUT /api/v1/services/:id/restart` | stop and start it: `202` |

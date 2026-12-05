@@ -41,6 +41,21 @@
     </form>
   </dialog>
 
+  <dialog id="create-dialog">
+    <form id="create-form" class="dialog-body">
+      <h2>Create service</h2>
+      <p>The definition of the service, as <code>mkit create</code> takes it (<a href="https://github.com/valexsantos/mkit/blob/master/docs/service.md" target="_blank" rel="noopener">the fields</a>).</p>
+      <p id="create-error" class="notice" data-tone="serious"></p>
+      <textarea id="create-yaml" class="config-edit" rows="18" spellcheck="false" aria-label="Definition of the service" required></textarea>
+      <div class="dialog-actions">
+        <label class="button quiet file">Choose a file<input id="create-file" type="file" accept=".yml,.yaml,text/yaml" hidden></label>
+        <button id="create-example" type="button" class="button quiet">Load an example</button>
+        <button id="create-cancel" type="button" class="button">Cancel</button>
+        <button class="button primary" type="submit">Create</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="confirm-dialog">
     <form method="dialog" class="dialog-body">
       <p id="confirm-text"></p>
