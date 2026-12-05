@@ -26,7 +26,8 @@ DNS and a SQLite database (ActiveRecord). `mkit` is the command line client of t
 4. Registers the singletons in a `Dry::Container` (`MKIt::System`: `job_manager`, `mkit_dns`, `container_listener`),
    then the workers and sagas.
 5. Starts the job manager and the container event listener, then `restore_operation` (recreates the service
-   networks, recomputes the services status and restarts HAProxy).
+   networks, recomputes the services status, removes the HAProxy configs of services that are not in the database and restarts
+   HAProxy: a config of a service that is gone binds an address that nobody brings up, and HAProxy would not start).
 
 ## Async job pipeline
 
@@ -313,8 +314,8 @@ restarted while mkitd is down; after a host reboot the containers start when mki
 behind the same `X-API-KEY` filter as the other controllers; only its own paths answer errors as JSON. The data comes
 from plain objects, so the controller only turns it into JSON:
 
-* `MKIt::ApiPresenters` builds the hashes of a service, a pod, a container, an image, a volume and the runtime numbers.
-* `MKIt::UsedBy` says which service owns an image, a volume or a container, from the models (the only label is `mkit.managed=true` on the containers mkit creates).
+* `MKIt::ApiPresenters` builds the hashes of a service, a pod, a container, an image, a volume, a network and the runtime numbers.
+* `MKIt::UsedBy` says which service owns an image, a volume, a network or a container, from the models (the only label is `mkit.managed=true` on the containers mkit creates).
 * `MKIt::Prune` decides what can leave the runtime (`DELETE` of an image or a volume, `POST .../prune`): the runtime
   takes the image or the volume of a stopped service for unused, so it only offers what no container and no service
   of mkit needs (`UsedBy`), and removes one by one through `Images#remove` / `Volumes#remove`. The volume of a service
@@ -323,12 +324,16 @@ from plain objects, so the controller only turns it into JSON:
   and the runtime refuses to remove one that has containers (403, which the API answers as 409).
   Start, stop and remove of a container (`/containers/:name/...`) go by name, as mkit does everywhere, and act on any
   container of the runtime.
+* The definition of a service goes in and out as the YAML of `mkit create`: `GET /services/:id/config` gives it
+  (`Service#to_h`), `POST /services` and `PUT /services/:id` take it in the body (`ApiHelpers#service_yaml`: a body that
+  is not YAML or has no `service` is a 400), and `DELETE /services/:id` publishes the `delete_service` job. The update is
+  a rolling update (`Service#update!`), the removal keeps the volumes (`Volume#clean_up` does nothing).
 * `MKIt::Overview` puts the overview together; what the runtime stores (`Container::System#usage`) goes through a
   `MKIt::TtlCache` (60 s), and an unreachable runtime is `docker.available: false`, not a failure of the overview.
 * `MKIt::Host` reads cpu and memory from `/proc` (nil elsewhere).
-* The container contract has the listings for this: `Containers#list`, `Volumes#list`, `Images#list` (and `#remove`) and `System`
-  (`info`, `usage`), with runtime neutral values (`Container::ContainerSummary`, `Image`, `VolumeInfo`, `SystemInfo`,
-  `DiskUsage`).
+* The container contract has the listings for this: `Containers#list`, `Volumes#list`, `Images#list` (and `#remove`),
+  `Networks#list` and `#detail`, and `System` (`info`, `usage`), with runtime neutral values (`Container::ContainerSummary`,
+  `Image`, `VolumeInfo`, `NetworkInfo`, `SystemInfo`, `DiskUsage`).
 
 `MKIt::UiMiddleware` serves the dashboard (`lib/mkit/app/public/ui`, plain HTML, CSS and JS modules, no build step) at
 `/ui/`. It is the first of the stack, so the page loads without the key (the controllers' filter never sees it); every

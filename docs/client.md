@@ -79,6 +79,18 @@ was restarted, its `age` (since the pod was created) and `up` (since its contain
 running). A pod waiting to be restarted, or that could not be created, says so at the end of the line:
 `RESTARTING ... (restart in 12s)`, `FAILED ... (<cause>)`.
 
+### When the server does not answer
+
+A command that cannot reach the server says so in one line and exits with 1:
+
+```
+$ mkit ps
+cannot connect to mkit server at https://minion:4567 - is it running? (connection refused)
+```
+
+The address is the `server.uri` of the active [profile](#configuration). The reason in parentheses can also be `host
+unreachable`, `network unreachable`, `connection timed out`, `unknown host` or `socket not found`.
+
 ## See also
 
 [Server configuration](server-configuration.md) · [Rollouts](rollouts.md) · [JSON API and web dashboard](api.md)
