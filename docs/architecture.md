@@ -88,6 +88,11 @@ with an optional compensation:
 * `Workflow::Janitor` removes the `COMPLETED` and `COMPENSATED` runs older than `mkit.workflow.retention_days` (default 7)
   once an hour; the `FAILED` ones (a compensation failed too) stay for someone to look at.
 
+* `JobJanitor` (once a minute) puts back in the queue the jobs left `PROCESSING` that the job manager is not running
+  (the outcome of the job could not be written, or its thread is gone): such a job holds its service, as nothing else of
+  it runs. A job claimed in the last minute is left alone, and the attempt is counted as after a stop: one that came
+  back more than 3 times is given up (`FAILED`). The jobs a stop left behind are taken up at startup.
+
 New workflows are registered in `MKIt.startup` (`System[:workflow_engine]`).
 
 ## Models
@@ -299,7 +304,7 @@ definition (`Definition#failed`) and `create_pod` stores the cause in `pods.crea
 `FAILED` with `creation_error`; `mkit start` creates it again (`Pod#start` recreates a missing container) and the
 error is cleared when it runs.
 
-The daemon loops (watchdog, supervisor, workflow timer, janitor and the threads of the job manager) run in a `MKIt::Ticker`: a tick that raises,
+The daemon loops (watchdog, supervisor, workflow timer, the janitors of the workflows and of the jobs, and the threads of the job manager) run in a `MKIt::Ticker`: a tick that raises,
 whatever the exception, is logged and the next one runs, so a loop does not die silently (a daemon restart is
 expensive: HAProxy is restarted at startup). `ticker.last_tick_at` / `ticked_within?(seconds)` tell whether a loop
 is still answering: `GET /mkit/health` (client: `mkit health`) lists the loops with their last tick and last

@@ -42,10 +42,15 @@ class MkitJob < ActiveRecord::Base
     @listener
   end
 
-  # The jobs that were being processed when the daemon died are not lost: they go back to the queue, counting the
+  # The jobs that were being processed and nobody is running are not lost: they go back to the queue, counting the
   # attempt, and a job that already came back `max` times is given up (it may be what kills the daemon).
-  def self.recover_interrupted(max: 3)
-    where(status: 'PROCESSING').to_a.each do |job|
+  # At startup that is every one of them; later, `except` are the ids the daemon is running now, and `before` leaves
+  # alone the ones claimed since (they are not yet among those).
+  def self.recover_interrupted(max: 3, except: [], before: nil)
+    orphans = where(status: 'PROCESSING')
+    orphans = orphans.where.not(id: except.to_a) unless except.empty?
+    orphans = orphans.where('updated_at < ?', before) if before
+    orphans.to_a.each do |job|
       attempts = job.retries.to_i + 1
       job.update!(retries: attempts.to_s, status: attempts > max ? 'FAILED' : 'READY')
     end.size

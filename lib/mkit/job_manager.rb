@@ -2,6 +2,7 @@ require 'mkit/app/model/mkit_job'
 require 'mkit/jobs'
 require 'mkit/ticker'
 require 'mkit/utils'
+require 'set'
 
 module MKIt
   # Runs the jobs of the queue (MkitJob), which is how the daemon does what takes time (see docs/architecture.md).
@@ -20,6 +21,8 @@ module MKIt
 
     def initialize(settings: MKIt::Jobs.settings)
       @workers = {}
+      @running = Set.new
+      @mutex = Mutex.new
       @tickers = Array.new(settings.dig('threads')) do |index|
         Ticker.new(name: "job manager #{index + 1}", interval: settings.dig('interval')) { run_waiting }
       end
@@ -46,6 +49,11 @@ module MKIt
       @tickers.each(&:stop)
     end
 
+    # the ids of the jobs this daemon is running now: a PROCESSING job that is not one of them is nobody's
+    def running
+      @mutex.synchronize { @running.dup }
+    end
+
     # looks at the queue now (every thread: the ones with nothing to do go back to sleep)
     def wake
       @tickers.each(&:wake)
@@ -56,8 +64,15 @@ module MKIt
     # until nothing can run now
     def run_waiting
       while (job = MkitJob.claim)
-        process(job)
+        running_job(job) { process(job) }
       end
+    end
+
+    def running_job(job)
+      @mutex.synchronize { @running << job.id }
+      yield
+    ensure
+      @mutex.synchronize { @running.delete(job.id) }
     end
 
     def process(job)
