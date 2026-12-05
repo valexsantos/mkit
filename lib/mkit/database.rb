@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'fileutils'
+
 module MKIt
   # How mkitd connects to its database.
   module Database
@@ -14,6 +16,15 @@ module MKIt
       return config unless config['adapter'].to_s.start_with?('sqlite')
 
       { 'timeout' => BUSY_TIMEOUT_MS }.merge(config)
+    end
+
+    # SQLite creates the file but not the directory it lives in: a new install has no /var/lib/mkit yet.
+    def self.ensure_directory(config)
+      config = config.to_h.transform_keys(&:to_s)
+      file = config['database'].to_s
+      return unless config['adapter'].to_s.start_with?('sqlite') && !file.empty? && !file.start_with?(':')
+
+      FileUtils.mkdir_p(File.dirname(file))
     end
   end
 end

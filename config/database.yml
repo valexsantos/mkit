@@ -1,5 +1,5 @@
 
 development:
   adapter: "sqlite3"
-  database: "/tmp/development.sqlite"
+  database: "/var/lib/mkit/development.sqlite"
   pool: 1024
