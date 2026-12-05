@@ -52,6 +52,10 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `GET /api/v1/volumes` | the volumes of the runtime |
 | `DELETE /api/v1/images/:id` | remove an image by id (every tag): `204`, `404`, or `409` while a container uses it |
 | `DELETE /api/v1/volumes/:name` | remove a volume: `204`, `404`, or `409` while a container or a service of mkit uses it |
+| `GET /api/v1/networks` | the networks of the runtime and the services that run in each (`used_by`), without their containers |
+| `GET /api/v1/networks/:name` | one network, with the containers attached and their address: `404` when there is none |
+| `DELETE /api/v1/networks/:name` | remove a network: `204`, `404`, or `409` while containers are attached (and for `bridge`, `host` and `none`) |
+| `POST /api/v1/networks/prune` | remove the empty networks that nothing needs (see below) |
 | `POST /api/v1/containers/:name/start` | start a container (any container of the runtime, a pod of mkit or not): `204`, or `404` |
 | `POST /api/v1/containers/:name/stop` | stop a container: `204`, or `404` |
 | `DELETE /api/v1/containers/:name` | remove a container, running or not: `204`, or `404` |
@@ -99,6 +103,10 @@ would go.
 and that no pod owns, the ones left when the database was lost or a service was removed while `mkitd` was down. A pod that
 is merely stopped is kept, and so is any container of somebody else, or one created before the label existed (remove those
 by hand). Their size is not counted: `bytes` is `0` for them.
+
+`networks/prune` takes the networks that have no container and are not `bridge`, `host` or `none`, and that no service of
+mkit runs in (a service makes its network again when it starts, but the one it uses is not offered). A network takes no
+space of its own: `bytes` is `0`.
 
 `bytes` is the most that is freed: the layers that images share stay while another image has them. A volume of a
 service is never removed (`409`), the image of a stopped service can be (the service pulls it again when it starts).

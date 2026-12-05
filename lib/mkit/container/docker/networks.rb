@@ -2,6 +2,7 @@
 
 require 'mkit/container/networks'
 require 'mkit/container/errors'
+require 'mkit/container/docker/mapper'
 
 module MKIt
   module Container
@@ -24,6 +25,15 @@ module MKIt
 
         def find(name)
           @client.get("/networks/#{name}")
+        end
+
+        def list
+          Array(@client.get('/networks')).map { |payload| Mapper.network(payload) }
+        end
+
+        def detail(name)
+          payload = @client.get("/networks/#{name}")
+          payload && Mapper.network(payload)
         end
 
         def attach(network, container)

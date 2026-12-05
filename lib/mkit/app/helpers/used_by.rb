@@ -22,6 +22,11 @@ module MKIt
       owners(@services.select { |srv| srv.volume.any? { |v| v.ctype == docker && v.name == name } })
     end
 
+    # services whose pods run in the network (every service has one, "mkit" unless it asks for another)
+    def network(name)
+      owners(@services.select { |srv| srv.pods_network == name })
+    end
+
     # the pod of that name and its service, nil when the container is not a pod of mkit
     def container(name)
       srv = @services.find { |s| s.pod.any? { |p| p.name == name } }

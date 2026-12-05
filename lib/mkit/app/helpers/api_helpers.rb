@@ -49,18 +49,26 @@ module MKIt
     def from_runtime
       yield
     rescue MKIt::Container::Error => e
-      halt 409, e.message if e.status == 409
+      # a network with containers attached is refused with 403 (forbidden), which is a conflict like the others
+      halt 409, e.message if [403, 409].include?(e.status)
       halt 503, "container runtime not available: #{e.message}"
     end
 
-    # what the runtime accepts as the name of a container
-    CONTAINER_NAME = /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/
+    # what the runtime accepts as the name of a container or a network
+    RUNTIME_NAME = /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/
 
     # the name of a container that exists (404 otherwise); the runtime does not say that it is not there
     def existing_container(name)
-      found = CONTAINER_NAME.match?(name.to_s) && runtime.containers.find(name)
+      found = RUNTIME_NAME.match?(name.to_s) && runtime.containers.find(name)
       halt 404, "Couldn't find Container '#{name}'" unless found
       name
+    end
+
+    # the network, 404 when there is none (the runtime says nothing: a name that is not there answers nil)
+    def existing_network(name)
+      network = RUNTIME_NAME.match?(name.to_s) ? from_runtime { runtime.networks.detail(name) } : nil
+      halt 404, "Couldn't find Network '#{name}'" unless network
+      network
     end
 
     def prune

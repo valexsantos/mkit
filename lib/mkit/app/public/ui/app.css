@@ -229,6 +229,8 @@ main.stale { opacity: 0.55; }
 [aria-expanded="true"] > .chevron::before { transform: translateY(-3.5px) rotate(45deg); } /* open: points down */
 .link:hover .chevron::before { border-color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .chevron::before { transition: none; } }
+.network-detail { display: flex; flex-direction: column; gap: 8px; }
+.network-detail .actions { justify-content: flex-start; }
 .container-detail { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .ports { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; }

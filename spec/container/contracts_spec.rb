@@ -6,7 +6,7 @@ require 'mkit/container/docker/api'
 # Every runtime implementation must provide the whole contract.
 CONTRACTS = {
   MKIt::Container::Containers => %i[run start stop remove find list exec logs log_path follow_logs attach_exec],
-  MKIt::Container::Networks => %i[create find attach detach remove exists?],
+  MKIt::Container::Networks => %i[create find list detail attach detach remove exists?],
   MKIt::Container::Volumes => %i[create find list remove],
   MKIt::Container::Events => %i[each],
   MKIt::Container::Images => %i[list remove],

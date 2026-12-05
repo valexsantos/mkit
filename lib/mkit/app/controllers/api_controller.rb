@@ -109,6 +109,28 @@ class ApiController < MKIt::Server
     halt 204
   end
 
+  get "#{PREFIX}/networks" do
+    used = MKIt::UsedBy.new(services)
+    list = from_runtime { runtime.networks.list }
+    json(list.map { |n| MKIt::ApiPresenters.network(n, used.network(n.name)) })
+  end
+
+  # the containers attached are only known when the network is asked for alone
+  get "#{PREFIX}/networks/:name" do
+    network = existing_network(params[:name])
+    json(MKIt::ApiPresenters.network(network, MKIt::UsedBy.new(services).network(network.name), with_containers: true))
+  end
+
+  # the runtime refuses a network that has containers (409), and the ones it makes itself
+  delete "#{PREFIX}/networks/:name" do
+    from_runtime { runtime.networks.remove(existing_network(params[:name]).name) }
+    halt 204
+  end
+
+  post "#{PREFIX}/networks/prune" do
+    json(MKIt::ApiPresenters.prune(from_runtime { prune.networks(dry_run: dry_run?) }))
+  end
+
   get "#{PREFIX}/images" do
     used = MKIt::UsedBy.new(services)
     list = from_runtime { runtime.images.list }

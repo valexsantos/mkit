@@ -120,6 +120,28 @@ describe MKIt::ApiPresenters do
       assert_equal [['nginx:1'], 100, nil, 2, [owner]], h.values_at('tags', 'bytes', 'shared_bytes', 'containers', 'used_by')
     end
 
+    it 'network, without its containers, and whether the runtime owns it' do
+      n = MKIt::Container::NetworkInfo.new(id: 'abc', name: 'bridge', driver: 'bridge', scope: 'local', internal: false,
+                                           subnets: [{ 'subnet' => '172.17.0.0/16', 'gateway' => '172.17.0.1' }],
+                                           created_at: NOW_P, containers: nil)
+      h = described_class.network(n, [owner])
+
+      assert_equal ['abc', 'bridge', 'bridge', 'local', false, true, [owner]],
+                   h.values_at('id', 'name', 'driver', 'scope', 'internal', 'predefined', 'used_by')
+      assert_equal [{ 'subnet' => '172.17.0.0/16', 'gateway' => '172.17.0.1' }], h['subnets']
+      refute h.key?('containers')
+    end
+
+    it 'network with its containers' do
+      n = MKIt::Container::NetworkInfo.new(id: 'abc', name: 'mkit', driver: 'bridge', scope: 'local', internal: false,
+                                           subnets: [], created_at: NOW_P,
+                                           containers: [{ 'name' => 'web-1', 'ip' => '172.19.0.2' }])
+      h = described_class.network(n, [], with_containers: true)
+
+      assert_equal false, h['predefined']
+      assert_equal [{ 'name' => 'web-1', 'ip' => '172.19.0.2' }], h['containers']
+    end
+
     it 'volume' do
       v = MKIt::Container::VolumeInfo.new(name: 'data', driver: 'local', mountpoint: '/v/data', bytes: 5, ref_count: 1,
                                           created_at: NOW_P)

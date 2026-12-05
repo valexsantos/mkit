@@ -319,6 +319,8 @@ from plain objects, so the controller only turns it into JSON:
   takes the image or the volume of a stopped service for unused, so it only offers what no container and no service
   of mkit needs (`UsedBy`), and removes one by one through `Images#remove` / `Volumes#remove`. The volume of a service
   is never removed. `Prune#containers` takes the stopped containers with the `mkit.managed` label that no pod owns.
+  Networks are listed by `Networks#list` (the runtime says the containers of a network only for that one, `Networks#detail`),
+  and the runtime refuses to remove one that has containers (403, which the API answers as 409).
   Start, stop and remove of a container (`/containers/:name/...`) go by name, as mkit does everywhere, and act on any
   container of the runtime.
 * `MKIt::Overview` puts the overview together; what the runtime stores (`Container::System#usage`) goes through a

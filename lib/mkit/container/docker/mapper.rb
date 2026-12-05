@@ -48,6 +48,29 @@ module MKIt
           )
         end
 
+        # an item of GET /networks, or GET /networks/{name} (which is the only one that says the containers)
+        def network(payload)
+          NetworkInfo.new(
+            id: payload['Id'], name: payload['Name'], driver: payload['Driver'], scope: payload['Scope'],
+            internal: payload['Internal'] == true, subnets: subnets(payload), containers: attached(payload['Containers']),
+            created_at: payload['Created'] && Time.parse(payload['Created'])
+          )
+        end
+
+        def subnets(payload)
+          Array(payload.dig('IPAM', 'Config')).map { |c| { 'subnet' => c['Subnet'], 'gateway' => c['Gateway'] } }
+        end
+
+        # nil when the runtime did not say; the address without the mask, nil when it has none
+        def attached(containers)
+          return nil if containers.nil?
+
+          containers.values.map do |c|
+            address = c['IPv4Address'].to_s.split('/').first
+            { 'name' => c['Name'], 'ip' => address.nil? || address.empty? ? nil : address }
+          end
+        end
+
         # GET /images/json (a size of -1 is a size the daemon did not work out)
         def image(payload)
           Image.new(

@@ -7,14 +7,23 @@ require 'mkit/app/helpers/used_by'
 describe MKIt::UsedBy do
   FakeVol = Struct.new(:name, :ctype)
   FakePodName = Struct.new(:name)
-  UsedService = Struct.new(:id, :name, :image, :volume, :pod)
+  UsedService = Struct.new(:id, :name, :image, :volume, :pod, :pods_network)
 
-  def service(id, name, image: 'nginx', volumes: [], pods: [])
-    UsedService.new(id, name, image, volumes, pods.map { |p| FakePodName.new(p) })
+  def service(id, name, image: 'nginx', volumes: [], pods: [], network: 'mkit')
+    UsedService.new(id, name, image, volumes, pods.map { |p| FakePodName.new(p) }, network)
   end
 
   def docker(name)
     FakeVol.new(name, MKIt::CType::DOCKER_STORAGE.to_s)
+  end
+
+  describe '#network' do
+    it 'finds the services whose pods run in the network' do
+      used = described_class.new([service(1, 'web'), service(2, 'db', network: 'backend'), service(3, 'api')])
+
+      assert_equal [1, 3], used.network('mkit').map { |s| s['service_id'] }
+      assert_empty used.network('compose_default')
+    end
   end
 
   describe '#image' do

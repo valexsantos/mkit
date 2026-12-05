@@ -36,6 +36,55 @@ describe MKIt::Container::Docker::Networks do
     end
   end
 
+  describe 'what the runtime lists' do
+    # the daemon answers the containers of a network only when asked for that one, and none in the list
+    let(:listed) do
+      { 'Id' => 'abc', 'Name' => 'mkit', 'Driver' => 'bridge', 'Scope' => 'local', 'Internal' => false,
+        'Created' => '2026-11-29T09:31:00.123456789Z', 'Containers' => nil,
+        'IPAM' => { 'Config' => [{ 'Subnet' => '172.19.0.0/16', 'Gateway' => '172.19.0.1' }] } }
+    end
+    let(:inspected) do
+      listed.merge('Containers' => { 'c1' => { 'Name' => 'web-1', 'IPv4Address' => '172.19.0.2/16' },
+                                     'c2' => { 'Name' => 'ext', 'IPv4Address' => '' } })
+    end
+
+    it 'lists the networks, without their containers' do
+      client.stubs(:get).with('/networks').returns([listed])
+      network = networks.list.first
+
+      assert_equal %w[abc mkit bridge local], [network.id, network.name, network.driver, network.scope]
+      assert_equal false, network.internal
+      assert_equal [{ 'subnet' => '172.19.0.0/16', 'gateway' => '172.19.0.1' }], network.subnets
+      assert_kind_of Time, network.created_at
+      assert_nil network.containers
+    end
+
+    it 'gives one network with the containers that are attached, and their address' do
+      client.stubs(:get).with('/networks/mkit').returns(inspected)
+
+      assert_equal [{ 'name' => 'web-1', 'ip' => '172.19.0.2' }, { 'name' => 'ext', 'ip' => nil }],
+                   networks.detail('mkit').containers.sort_by { |c| c['name'] }.reverse
+    end
+
+    it 'says an empty network has no containers (not that it is not known)' do
+      client.stubs(:get).with('/networks/mkit').returns(listed.merge('Containers' => {}))
+
+      assert_equal [], networks.detail('mkit').containers
+    end
+
+    it 'gives nil for a network that is not there' do
+      client.stubs(:get).with('/networks/nope').returns(nil)
+
+      assert_nil networks.detail('nope')
+    end
+
+    it 'takes a network without address configuration (host, none)' do
+      client.stubs(:get).with('/networks').returns([listed.merge('IPAM' => { 'Config' => nil })])
+
+      assert_equal [], networks.list.first.subnets
+    end
+  end
+
   it 'finds networks and tells if they exist' do
     client.stubs(:get).with('/networks/mkit').returns('Id' => '1')
     client.stubs(:get).with('/networks/none').returns(nil)

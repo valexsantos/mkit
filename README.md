@@ -237,6 +237,8 @@ service is never removed, even a stopped one, and the image of a stopped service
 "Prune orphans" in the containers list removes the stopped containers that mkit created and no pod owns any more (they carry
 the label `mkit.managed=true`); the pods of services, stopped or not, are kept. The arrow of a row opens Start / Stop / Remove for
 that container, whether mkit created it or not (a pod that is stopped or removed this way is started or created again).
+The Networks tab lists the networks of the runtime and the services that run in each; the arrow shows the containers attached,
+and a network can be removed (the runtime refuses one that has containers) or pruned when it is empty and no service needs it.
 
 The page asks for a client key once (the client id that `mkit init` made, the same one the
 CLI uses) and keeps it in the browser; the page itself loads without it, the data does not.
