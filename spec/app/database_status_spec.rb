@@ -13,7 +13,7 @@ describe MKIt::DatabaseStatus do
     described_class.new(**{
       config: config, journal_mode: -> { 'wal' }, size: ->(path) { SIZES[path] },
       jobs: -> { { 'READY' => 1, 'PROCESSING' => 2 } }, oldest_processing: -> { NOW_DB - 90 },
-      runs: -> { { 'RUNNING' => 1, 'COMPLETED' => 7 } }, now: -> { NOW_DB }
+      now: -> { NOW_DB }
     }.merge(over)).to_h
   end
 
@@ -24,11 +24,10 @@ describe MKIt::DatabaseStatus do
                  h.values_at('adapter', 'path', 'bytes', 'wal_bytes', 'journal_mode')
   end
 
-  it 'counts the jobs by status and the workflow runs by status' do
+  it 'counts the jobs by status' do
     h = status
 
     assert_equal({ 'READY' => 1, 'PROCESSING' => 2 }, h['jobs'])
-    assert_equal({ 'RUNNING' => 1, 'COMPLETED' => 7 }, h['workflow_runs'])
   end
 
   it 'says for how long the oldest job has been processing' do
@@ -58,9 +57,9 @@ describe MKIt::DatabaseStatus do
 
   it 'does not fail when something cannot be read: it says it does not know' do
     boom = -> { raise 'database is locked' }
-    h = status(jobs: boom, runs: boom, journal_mode: boom, oldest_processing: boom)
+    h = status(jobs: boom, journal_mode: boom, oldest_processing: boom)
 
-    assert_equal [nil, nil, nil, nil], h.values_at('jobs', 'workflow_runs', 'journal_mode', 'oldest_processing_seconds')
+    assert_equal [nil, nil, nil], h.values_at('jobs', 'journal_mode', 'oldest_processing_seconds')
     assert_equal '/var/lib/mkit/development.sqlite', h['path']
   end
 end
