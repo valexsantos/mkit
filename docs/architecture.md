@@ -319,6 +319,8 @@ from plain objects, so the controller only turns it into JSON:
   takes the image or the volume of a stopped service for unused, so it only offers what no container and no service
   of mkit needs (`UsedBy`), and removes one by one through `Images#remove` / `Volumes#remove`. The volume of a service
   is never removed. `Prune#containers` takes the stopped containers with the `mkit.managed` label that no pod owns.
+  Start, stop and remove of a container (`/containers/:name/...`) go by name, as mkit does everywhere, and act on any
+  container of the runtime.
 * `MKIt::Overview` puts the overview together; what the runtime stores (`Container::System#usage`) goes through a
   `MKIt::TtlCache` (60 s), and an unreachable runtime is `docker.available: false`, not a failure of the overview.
 * `MKIt::Host` reads cpu and memory from `/proc` (nil elsewhere).

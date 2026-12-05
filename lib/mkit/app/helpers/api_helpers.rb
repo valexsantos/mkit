@@ -53,6 +53,16 @@ module MKIt
       halt 503, "container runtime not available: #{e.message}"
     end
 
+    # what the runtime accepts as the name of a container
+    CONTAINER_NAME = /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/
+
+    # the name of a container that exists (404 otherwise); the runtime does not say that it is not there
+    def existing_container(name)
+      found = CONTAINER_NAME.match?(name.to_s) && runtime.containers.find(name)
+      halt 404, "Couldn't find Container '#{name}'" unless found
+      name
+    end
+
     def prune
       MKIt::Prune.new(runtime, MKIt::UsedBy.new(services))
     end

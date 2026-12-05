@@ -235,7 +235,8 @@ Images and volumes can be removed one by one or pruned ("Prune unused" lists wha
 only knows containers, so the prune of mkit only takes what no container and no service of mkit needs: the volume of a
 service is never removed, even a stopped one, and the image of a stopped service only by hand, after a confirmation.
 "Prune orphans" in the containers list removes the stopped containers that mkit created and no pod owns any more (they carry
-the label `mkit.managed=true`); the pods of services, stopped or not, are kept.
+the label `mkit.managed=true`); the pods of services, stopped or not, are kept. The arrow of a row opens Start / Stop / Remove for
+that container, whether mkit created it or not (a pod that is stopped or removed this way is started or created again).
 
 The page asks for a client key once (the client id that `mkit init` made, the same one the
 CLI uses) and keeps it in the browser; the page itself loads without it, the data does not.

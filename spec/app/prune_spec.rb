@@ -113,15 +113,15 @@ describe MKIt::Prune do
       prune.containers(dry_run: true)
     end
 
-    it 'removes them by id' do
-      %w[c1 c5 c6].each { |id| containers.expects(:remove).with(id) }
+    it 'removes them by name, the way mkit finds its containers' do
+      %w[orphan half broken].each { |name| containers.expects(:remove).with(name) }
       prune.containers(dry_run: false)
     end
 
     it 'reports what the runtime refused and goes on' do
-      containers.stubs(:remove).with('c1').raises(MKIt::Container::Error.new('busy', status: 409))
-      containers.stubs(:remove).with('c5')
-      containers.stubs(:remove).with('c6')
+      containers.stubs(:remove).with('orphan').raises(MKIt::Container::Error.new('busy', status: 409))
+      containers.stubs(:remove).with('half')
+      containers.stubs(:remove).with('broken')
       result = prune.containers(dry_run: false)
 
       assert_equal %w[half broken], result.items.map(&:name)

@@ -15,7 +15,7 @@ in that browser; it travels in a header, never in a URL.
 |---|---|
 | Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), and the health of the daemon loops |
 | Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first |
-| Images, Volumes, Containers | what the runtime has and which service uses it. An image or a volume that nothing needs can be removed, one by one or all with **Prune unused**, and the containers that a pod left behind with **Prune orphans**; both show what would go before they remove anything |
+| Images, Volumes, Containers | what the runtime has and which service uses it. An image or a volume that nothing needs can be removed, one by one or all with **Prune unused**, the containers that a pod left behind with **Prune orphans**, and any container can be started, stopped or removed from the arrow of its row; both show what would go before they remove anything |
 
 The dashboard needs no build and no external resource: plain HTML, CSS and JavaScript served by `mkitd`.
 
@@ -52,6 +52,9 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `GET /api/v1/volumes` | the volumes of the runtime |
 | `DELETE /api/v1/images/:id` | remove an image by id (every tag): `204`, `404`, or `409` while a container uses it |
 | `DELETE /api/v1/volumes/:name` | remove a volume: `204`, `404`, or `409` while a container or a service of mkit uses it |
+| `POST /api/v1/containers/:name/start` | start a container (any container of the runtime, a pod of mkit or not): `204`, or `404` |
+| `POST /api/v1/containers/:name/stop` | stop a container: `204`, or `404` |
+| `DELETE /api/v1/containers/:name` | remove a container, running or not: `204`, or `404` |
 | `POST /api/v1/containers/prune` | remove the stopped containers of mkit that no pod owns (see below) |
 | `POST /api/v1/images/prune` | remove the images that nothing needs (see below) |
 | `POST /api/v1/volumes/prune` | remove the volumes that nothing needs (see below) |
@@ -99,6 +102,12 @@ by hand). Their size is not counted: `bytes` is `0` for them.
 
 `bytes` is the most that is freed: the layers that images share stay while another image has them. A volume of a
 service is never removed (`409`), the image of a stopped service can be (the service pulls it again when it starts).
+
+#### Controlling a container
+The three calls take the **name** of the container (the `name` of `GET /containers`): it is how mkit finds its own
+containers (the name of a pod, unique and known before the container exists). They do not look at who owns the container.
+For the container of a pod that is the same as a crash: the supervisor starts a stopped pod again, and a removed container
+is created again, with the backoff of the restarts. To stop a service for good, stop the service.
 
 #### Containers, images, volumes
 Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none does). The owner comes from the models

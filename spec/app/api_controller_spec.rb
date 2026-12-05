@@ -187,6 +187,75 @@ describe ApiController do
       assert_equal [[2], []], body.map { |v| v['used_by'].map { |o| o['service_id'] } }
     end
 
+    # any container of the runtime, a pod of mkit or not: mkit reacts to a pod that is gone like to any other crash
+    describe 'controlling a container' do
+      before do
+        containers.stubs(:find).with('ext-httpbin').returns(stub('info'))
+        containers.stubs(:find).with('web-1').returns(stub('info'))
+        containers.stubs(:find).with('gone').returns(nil)
+        authorized
+      end
+
+      { 'start' => :start, 'stop' => :stop }.each do |action, method|
+        it "#{action}s a container that is not a pod" do
+          containers.expects(method).with('ext-httpbin')
+          post "/api/v1/containers/ext-httpbin/#{action}"
+
+          assert_equal 204, last_response.status
+        end
+
+        it "#{action}s the container of a pod too" do
+          containers.expects(method).with('web-1')
+          post "/api/v1/containers/web-1/#{action}"
+
+          assert_equal 204, last_response.status
+        end
+
+        it "answers 404 when there is no container to #{action}" do
+          containers.expects(method).never
+          post "/api/v1/containers/gone/#{action}"
+
+          assert_equal 404, last_response.status
+        end
+      end
+
+      it 'removes a container' do
+        containers.expects(:remove).with('ext-httpbin')
+        delete '/api/v1/containers/ext-httpbin'
+
+        assert_equal 204, last_response.status
+      end
+
+      it 'removes the container of a pod too' do
+        containers.expects(:remove).with('web-1')
+        delete '/api/v1/containers/web-1'
+
+        assert_equal 204, last_response.status
+      end
+
+      it 'answers 404 when there is no container to remove' do
+        containers.expects(:remove).never
+        delete '/api/v1/containers/gone'
+
+        assert_equal 404, last_response.status
+      end
+
+      it 'does not take a name the runtime would not give to a container' do
+        containers.expects(:find).never
+        containers.expects(:remove).never
+        delete '/api/v1/containers/bad%20name'
+
+        assert_equal 404, last_response.status
+      end
+
+      it 'answers 503 when the runtime is down' do
+        containers.stubs(:find).with('ext-httpbin').raises(MKIt::Container::Error, 'cannot reach socket')
+        post '/api/v1/containers/ext-httpbin/stop'
+
+        assert_equal 503, last_response.status
+      end
+    end
+
     describe 'removing images and volumes' do
       def image(id, tags, containers: 0)
         MKIt::Container::Image.new(id: id, tags: tags, bytes: 100, shared_size: nil, containers: containers, created_at: Time.now)
@@ -291,7 +360,7 @@ describe ApiController do
           summary('a', 'web-1', 'exited'), summary('b', 'gone', 'exited'),
           summary('c', 'running-gone', 'running')
         ])
-        containers.expects(:remove).with('b')
+        containers.expects(:remove).with('gone')
         post '/api/v1/containers/prune'
 
         assert_equal ['gone'], body['items'].map { |i| i['name'] }
