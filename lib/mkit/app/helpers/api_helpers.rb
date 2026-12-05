@@ -64,6 +64,15 @@ module MKIt
       name
     end
 
+    # "service 'a'", "services 'a', 'b'", or the first few and how many more: the list of owners can grow
+    def service_names(owners, max = 3)
+      names = owners.map { |o| "'#{o['service_name']}'" }
+      shown = names.first(max).join(', ')
+      return "service #{shown}" if names.size == 1
+
+      names.size > max ? "services #{shown} and #{names.size - max} more" : "services #{shown}"
+    end
+
     # the network, 404 when there is none (the runtime says nothing: a name that is not there answers nil)
     def existing_network(name)
       network = RUNTIME_NAME.match?(name.to_s) ? from_runtime { runtime.networks.detail(name) } : nil

@@ -173,7 +173,7 @@ class ApiController < MKIt::Server
       known = runtime.volumes.list.any? { |v| v.name == params[:name] }
       halt 404, "Couldn't find Volume '#{params[:name]}'" unless known
       owners = MKIt::UsedBy.new(services).volume(params[:name])
-      halt 409, "Volume '#{params[:name]}' is used by service '#{owners.first['service_name']}'" unless owners.empty?
+      halt 409, "Volume '#{params[:name]}' is used by #{service_names(owners)}" unless owners.empty?
       runtime.volumes.remove(params[:name])
     end
     halt 204

@@ -431,6 +431,14 @@ describe ApiController do
         assert_match(/used by service 'db'/, body['error']['message'])
       end
 
+      it 'names the services that use the volume, a few and then how many more' do
+        (3..7).each { |id| @services << service(id: id, name: "svc#{id}", volumes: [ApiVolume.new('pgdata', 'docker')]) }
+        delete '/api/v1/volumes/pgdata'
+
+        assert_equal 409, last_response.status
+        assert_match(/used by services 'db', 'svc3', 'svc4' and 3 more/, body['error']['message'])
+      end
+
       it 'answers 404 for a volume that is not there' do
         delete '/api/v1/volumes/nope'
 
