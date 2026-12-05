@@ -13,6 +13,7 @@ require 'uri'
 require 'fileutils'
 require 'mkit/client/command_parser'
 require 'mkit/client/mkitd_client'
+require 'mkit/client/connection_failed'
 require 'mkit/config/permissions'
 require 'mkit/version'
 
@@ -83,6 +84,9 @@ class MKItClient
     puts result
   rescue InvalidParametersException => e
     @parser.help(cause: e)
+  rescue MKIt::ConnectionFailed => e
+    warn e.message
+    exit 1
   end
 
   def execute(request)
