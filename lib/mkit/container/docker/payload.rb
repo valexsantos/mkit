@@ -12,7 +12,7 @@ module MKIt
         end
 
         def to_h
-          payload = { 'Image' => @spec.image, 'Env' => @spec.env, 'HostConfig' => host_config }
+          payload = { 'Image' => @spec.image, 'Env' => @spec.env, 'Labels' => @spec.labels, 'HostConfig' => host_config }
           cmd = @spec.command
           payload['Cmd'] = cmd unless cmd.empty?
           payload

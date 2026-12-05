@@ -24,6 +24,10 @@ describe MKIt::Container::Spec do
     assert_equal '10.0.0.1', spec.dns
   end
 
+  it 'marks the container as one of mkit (what a prune of containers goes by)' do
+    assert_equal({ 'mkit.managed' => 'true' }, spec.labels)
+  end
+
   describe 'environment of the pods' do
     def env_with(global)
       MKIt::Config.stubs(:fresh_section).with('pod').returns('environment' => global)

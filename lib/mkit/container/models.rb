@@ -6,7 +6,9 @@ module MKIt
     # System). Sizes are in bytes (`bytes`); one that the runtime does not know is nil.
 
     # a container, running or not
-    ContainerSummary = Struct.new(:id, :name, :image, :state, :status, :created_at, keyword_init: true)
+    # (labels: what the runtime has on it, {} when none; bytes: what its writable layer takes, nil: the listing did not
+    # work it out, which costs the runtime)
+    ContainerSummary = Struct.new(:id, :name, :image, :state, :status, :created_at, :labels, :bytes, keyword_init: true)
 
     # an image: tags are the "repo:tag" it is known by, containers how many use it
     Image = Struct.new(:id, :tags, :bytes, :shared_size, :containers, :created_at, keyword_init: true)

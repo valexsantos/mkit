@@ -11,10 +11,13 @@ describe MKIt::Prune do
   Vol = MKIt::Container::VolumeInfo
   PruneVolume = Struct.new(:name, :ctype)
   PruneService = Struct.new(:id, :name, :image, :volume, :pod)
+  PrunePod = Struct.new(:name)
+  Summary = MKIt::Container::ContainerSummary
 
   let(:images) { mock('images') }
   let(:volumes) { mock('volumes') }
-  let(:runtime) { stub('runtime', images: images, volumes: volumes) }
+  let(:containers) { mock('containers') }
+  let(:runtime) { stub('runtime', images: images, volumes: volumes, containers: containers) }
   let(:stopped) { PruneService.new(1, 'db', 'postgres:16', [PruneVolume.new('pgdata', 'docker')], []) }
   let(:prune) { described_class.new(runtime, MKIt::UsedBy.new([stopped])) }
 
@@ -74,6 +77,59 @@ describe MKIt::Prune do
       images.expects(:remove).with('a:1')
       images.expects(:remove).with('a:2')
       prune.remove_image(image('sha256:a', ['a:1', 'a:2']))
+    end
+  end
+
+  describe '#containers' do
+    let(:managed) { { 'mkit.managed' => 'true' } }
+    let(:running) { PruneService.new(2, 'web', 'nginx', [], [PrunePod.new('web-1'), PrunePod.new('web-2')]) }
+    let(:prune) { described_class.new(runtime, MKIt::UsedBy.new([stopped, running])) }
+
+    def container(id, name, state, labels)
+      Summary.new(id: id, name: name, image: 'img', state: state, status: state, created_at: nil, labels: labels)
+    end
+
+    before do
+      containers.stubs(:list).returns([
+        container('c1', 'orphan', 'exited', managed),
+        container('c2', 'web-2', 'exited', managed),
+        container('c3', 'live-orphan', 'running', managed),
+        container('c4', 'postgres', 'exited', {}),
+        container('c5', 'half', 'created', managed),
+        container('c6', 'broken', 'dead', managed),
+        container('c7', 'unlabeled', 'exited', nil)
+      ])
+    end
+
+    it 'only offers the stopped containers of mkit that no pod owns' do
+      result = prune.containers(dry_run: true)
+
+      assert_equal %w[orphan half broken], result.items.map(&:name)
+      assert_empty result.failed
+    end
+
+    it 'removes nothing on a dry run' do
+      containers.expects(:remove).never
+      prune.containers(dry_run: true)
+    end
+
+    it 'removes them by id' do
+      %w[c1 c5 c6].each { |id| containers.expects(:remove).with(id) }
+      prune.containers(dry_run: false)
+    end
+
+    it 'reports what the runtime refused and goes on' do
+      containers.stubs(:remove).with('c1').raises(MKIt::Container::Error.new('busy', status: 409))
+      containers.stubs(:remove).with('c5')
+      containers.stubs(:remove).with('c6')
+      result = prune.containers(dry_run: false)
+
+      assert_equal %w[half broken], result.items.map(&:name)
+      assert_equal [%w[orphan busy]], result.failed.map { |f| [f.name, f.message] }
+    end
+
+    it 'does not know their size, and counts it as zero' do
+      assert_equal 0, prune.containers(dry_run: true).bytes
     end
   end
 

@@ -3,8 +3,8 @@
 require 'mkit/ctypes'
 
 module MKIt
-  # Which service of mkit owns what the runtime lists (images, volumes, containers). The runtime has no labels from
-  # mkit: the owner comes from the models (the image of the service, its docker volumes, the names of its pods).
+  # Which service of mkit owns what the runtime lists (images, volumes, containers). The owner comes from the models
+  # (the image of the service, its docker volumes, the names of its pods).
   class UsedBy
     def initialize(services)
       @services = services.to_a

@@ -26,6 +26,14 @@ describe 'Docker listings' do
     it 'maps the creation time to a Time' do
       assert_kind_of Time, summary.created_at
     end
+
+    it 'maps the labels, none when the runtime says none' do
+      with = M.container_summary('Id' => 'a', 'Names' => ['/x'], 'Labels' => { 'mkit.managed' => 'true' })
+      without = M.container_summary('Id' => 'b', 'Names' => ['/y'], 'Labels' => nil)
+
+      assert_equal({ 'mkit.managed' => 'true' }, with.labels)
+      assert_equal({}, without.labels)
+    end
   end
 
   describe 'Mapper.image' do
