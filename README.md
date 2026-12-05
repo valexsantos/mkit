@@ -1,10 +1,11 @@
 # MKIt - Micro Kubernetes on Ruby
 
-This is micro kubernetes(tm) on Ruby(tm), a simple tool to deploy containers to mimic a (very) minimalistic k8 cluster with a nice REST API.
+This is micro kubernetes on Ruby, a simple tool to deploy containers to mimic a (very) minimalistic k8 cluster with a nice REST API.
 
-The service is described in a YAML file, and MKIt runs its
-containers, gives it an address and a DNS name, routes traffic to it through HAProxy, keeps it alive and replaces its
-pods without cutting a request. It also comes with a command line, a JSON API and a web dashboard.
+MKIt is a small container orchestrator: a client (the `mkit` command, the API or the dashboard) submits operations, and
+the daemon, `mkitd`, keeps the services and their pods in the state you asked for. It gives each service its own address
+and DNS name, routes traffic to it through HAProxy, restarts the pods that die and replaces them without cutting a
+request.
 
 It is **simple**: one daemon, one SQLite database and one YAML file per service. Every service
 gets its own IP and DNS name, so any container runs on its default port without remapping anything by hand, and probes
