@@ -13,6 +13,7 @@ require 'mkit/app/helpers/api_presenters'
 require 'mkit/app/helpers/used_by'
 require 'mkit/app/helpers/prune'
 require 'mkit/app/helpers/overview'
+require 'mkit/app/helpers/database_status'
 
 # The JSON API (see docs/api.md). It sits behind the same X-API-KEY filter as the rest of the server; only its own
 # paths (/api/v1/...) answer errors as JSON, the text endpoints of the other controllers keep their format.
@@ -48,6 +49,7 @@ class ApiController < MKIt::Server
   get "#{PREFIX}/overview" do
     overview = MKIt::Overview.new(
       services: services, system: runtime.system, host: MKIt::Host.new, health: MKIt::Health.of(MKIt::System),
+      database: MKIt::DatabaseStatus.current,
       cache: settings.usage_cache, started_at: settings.started_at, now: -> { now }
     )
     json(overview.to_h)

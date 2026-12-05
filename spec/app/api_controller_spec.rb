@@ -525,15 +525,17 @@ describe ApiController do
         system.stubs(:usage).returns(MKIt::Container::DiskUsage.new(images: cat, containers: cat, volumes: cat, build_cache: cat))
         MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 1, 'load' => nil, 'memory' => nil }))
         MKIt::Health.stubs(:of).returns(stub(to_h: { 'healthy' => true, 'loops' => [] }))
+        MKIt::DatabaseStatus.stubs(:current).returns(stub(to_h: { 'path' => '/var/lib/mkit/development.sqlite', 'volatile' => false }))
       end
 
-      it 'has mkit, the services, the pods, the host and the runtime' do
+      it 'has mkit, the services, the pods, the host, the database and the runtime' do
         system.stubs(:info).returns(info)
         authorized
         get '/api/v1/overview'
 
         assert_equal 200, last_response.status
-        assert_equal %w[docker host mkit pods services], body.keys.sort
+        assert_equal %w[database docker host mkit pods services], body.keys.sort
+        assert_equal false, body['database']['volatile']
         assert_equal [1, true], [body['services']['total'], body['docker']['available']]
         assert_equal({ 'RUNNING' => 1 }, body['pods']['by_phase'])
       end

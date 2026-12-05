@@ -13,7 +13,7 @@ in that browser; it travels in a header, never in a URL.
 
 | tab | |
 |---|---|
-| Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), and the health of the daemon loops |
+| Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), the health of the daemon loops, and the database: where it is, its size, the jobs by status, and a warning when it would not survive a reboot or a job has been processing for ten minutes |
 | Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first. **Create service** takes the YAML of [a service](service.md) (pasted, or from a file). The arrow of a row opens **Pods** and **Config**: the definition as `mkit create` takes it (**Show details** adds the status, the ip and the pods, to read only), which can be edited and updated (a [rolling update](service.md#changing-a-service), asked first), and **Remove** (the pods go, the volumes and their data stay) |
 | Images, Volumes | what the runtime has and which service uses it. The arrow of a row opens its details and **Remove**; **Prune unused** removes what nothing needs, after showing what would go. A volume of a service is never removed |
 | Containers | every container of the runtime and the service whose pod it is. The arrow of a row opens **Start** or **Stop**, **Remove** and the id, for any container, a pod of mkit or not (to mkit that is a crash: the pod is started or created again). **Prune orphans** removes the containers that a pod left behind |
@@ -165,6 +165,9 @@ runtime first.
   "services": { "total": 3, "by_status": { "RUNNING": 2, "STOPPED": 1 } },
   "pods": { "total": 6, "by_phase": { "RUNNING": 5, "RESTARTING": 1 } },
   "host": { "cpus": 4, "load": [1.2, 0.9, 0.6], "memory": { "total": 8589934592, "available": 5000000000, "used": 3589934592 } },
+  "database": { "adapter": "sqlite3", "path": "/var/lib/mkit/development.sqlite", "bytes": 106496, "wal_bytes": 4120032,
+                "journal_mode": "wal", "volatile": false, "jobs": { "READY": 0, "PROCESSING": 1 },
+                "oldest_processing_seconds": 4 },
   "docker": {
     "available": true, "name": "host", "version": "29.8.0", "api_version": "1.56", "os": "Ubuntu 22.04", "kernel": "5.15",
     "driver": "overlay2", "root_dir": "/var/lib/docker", "cpus": 4, "memory": 8589934592,
@@ -175,6 +178,11 @@ runtime first.
 }
 ```
 - `host.load` and `host.memory` are `null` when the machine has no `/proc` (not Linux).
+- `database` is where the daemon keeps its state. `volatile` is `true` for a file that does not survive a reboot (in
+  `/tmp`, `/var/tmp`, `/dev/shm`, `/run`, or `:memory:`): every service, pod and address goes with it, and the dashboard
+  says so. `jobs` is a count by status, `oldest_processing_seconds` how long the oldest job has been
+  processing (a job that stays there holds its service). What could not be read, for instance while the database is
+  locked, is `null`. `path`, `bytes`, `wal_bytes` and `journal_mode` are only for an SQLite database.
 - `docker.usage` is what the daemon says it stores, by kind: how many objects (`total`), how many are in use (`active`),
   their `bytes` and the bytes that could be freed (`reclaimable`). The runtime does not report the capacity or the free
   space of the disk, so there is no percentage of the disk. The daemon works these numbers out when asked and it can
