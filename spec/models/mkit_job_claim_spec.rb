@@ -154,6 +154,28 @@ describe MkitJob do
       assert_equal 'FAILED', job.reload.status
     end
 
+    it 'leaves alone the jobs that are being run now (except)' do
+      running = publish(:a, 1)
+      left = publish(:b, 2)
+      described_class.claim
+      described_class.claim
+
+      assert_equal 1, described_class.recover_interrupted(except: [running.id])
+      assert_equal 'PROCESSING', running.reload.status
+      assert_equal 'READY', left.reload.status
+    end
+
+    it 'leaves alone the jobs claimed since the moment given (before)' do
+      old = publish(:a, 1)
+      recent = publish(:b, 2)
+      old.update!(status: 'PROCESSING', updated_at: Time.now - 120)
+      recent.update!(status: 'PROCESSING', updated_at: Time.now)
+
+      assert_equal 1, described_class.recover_interrupted(before: Time.now - 60)
+      assert_equal 'READY', old.reload.status
+      assert_equal 'PROCESSING', recent.reload.status
+    end
+
     it 'leaves the others alone' do
       ready = publish(:a, 1)
       described_class.recover_interrupted

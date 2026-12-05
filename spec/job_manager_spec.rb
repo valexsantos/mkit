@@ -178,6 +178,18 @@ describe MKIt::JobManager do
     assert_equal [['orphan', '1']], ran(1)
   end
 
+  it 'tells the jobs it is running, and only while it runs them' do
+    worker.hold('slow')
+    manager.start
+    job = publish('slow', 1)
+    Timeout.timeout(5) { sleep 0.01 until @manager.running.include?(job.id) }
+    worker.release('slow')
+    ran(1)
+    Timeout.timeout(5) { sleep 0.01 until @manager.running.empty? }
+
+    assert_empty @manager.running
+  end
+
   describe 'when the database is busy as the outcome of a job is written' do
     # a job left PROCESSING holds its service for good: the write is tried again
     before { MkitJob.done_failures = 0 }

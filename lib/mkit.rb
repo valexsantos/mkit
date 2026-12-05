@@ -34,6 +34,7 @@ require 'mkit/mkit_interface'
 require 'mkit/mkit_dns'
 require 'mkit/database'
 require 'mkit/job_manager'
+require 'mkit/job_janitor'
 require 'mkit/workers/worker_manager'
 require 'mkit/sagas/saga_manager'
 require 'mkit/app/helpers/haproxy'
@@ -193,6 +194,9 @@ module MKIt
     System.register(:job_manager, memoize: true) do
       MKIt::JobManager.new
     end
+    System.register(:job_janitor, memoize: true) do
+      MKIt::JobJanitor.new(manager: System[:job_manager])
+    end
     System.register(:mkit_dns, memoize: true) do
       Thread.new do
         dns = MKIt::DNS.new
@@ -225,6 +229,7 @@ module MKIt
     WorkerManager.register_workers
     SagaManager.register_workers
     System[:job_manager].start
+    System[:job_janitor].start
     System[:container_listener].start
     System[:watchdog].start
     System[:supervisor].start

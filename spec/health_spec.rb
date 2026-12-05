@@ -16,7 +16,7 @@ describe MKIt::Health do
     described_class::LOOPS.each { |name| system[name] = stub(ticker: ticker(healthy: true)) }
     health = described_class.of(system)
     assert health.healthy?
-    assert_equal %w[watchdog supervisor workflow_timer workflow_janitor job_manager], health.lines.map(&:name)
+    assert_equal %w[watchdog supervisor workflow_timer workflow_janitor job_manager job_janitor], health.lines.map(&:name)
   end
 
   it 'lists each thread of a component that has several, as name_1, name_2' do
