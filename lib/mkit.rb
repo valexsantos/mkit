@@ -135,9 +135,9 @@ module MKIt
   end
 
   def self.establish_db_connection
-    ActiveRecord::Base.establish_connection(
-      MKIt::Database.connection_config(DatabaseTasks.database_configuration[DatabaseTasks.env])
-    )
+    db_config = DatabaseTasks.database_configuration[DatabaseTasks.env]
+    MKIt::Database.ensure_directory(db_config)
+    ActiveRecord::Base.establish_connection(MKIt::Database.connection_config(db_config))
     ActiveRecord::Base.connection.migration_context.migrations_paths.clear
     ActiveRecord::Base.connection.migration_context.migrations_paths << "#{@root}/db/migrate"
     MKItLogger.debug "database_tasks migration paths     #{DatabaseTasks.migrations_paths}"
@@ -162,6 +162,10 @@ module MKIt
       rescue => e
         MKItLogger.warn "Error restoring service #{srv.name}: #{e.message}"
       end
+    end
+    # a config without its service binds an address that will not come up, and HAProxy would not start
+    MKIt::HAProxy.remove_orphan_configs(keep: Service.all.select(&:lease).map(&:proxy_filename)).each do |f|
+      MKItLogger.warn "removed the HAProxy config #{f}: no service owns it"
     end
     # daemontools would eventually start haproxy; systemd does not.
     # so, restart here.

@@ -31,4 +31,31 @@ describe MKIt::HAProxy do
 
     assert_equal "started\n", result
   end
+
+  # a config whose service is gone points at an address that no longer exists: HAProxy cannot bind it and does not start
+  describe '.remove_orphan_configs' do
+    before do
+      MKIt::Config.stubs(:mkit).returns('haproxy' => { 'config_dir' => dir })
+      %w[0000_defaults.cfg 0010_httpbin.cfg 0011_gone.cfg 0012_other.cfg notes.txt].each { |f| File.write("#{dir}/#{f}", f) }
+    end
+
+    it 'removes the service configs that no service owns, and says which' do
+      removed = described_class.remove_orphan_configs(keep: %w[0010_httpbin.cfg])
+
+      assert_equal %w[0011_gone.cfg 0012_other.cfg], removed.sort
+      assert_equal %w[0000_defaults.cfg 0010_httpbin.cfg notes.txt], Dir.children(dir).sort
+    end
+
+    it 'never removes the defaults' do
+      described_class.remove_orphan_configs(keep: [])
+
+      assert File.exist?("#{dir}/0000_defaults.cfg")
+    end
+
+    it 'removes nothing when every config has its service' do
+      removed = described_class.remove_orphan_configs(keep: %w[0010_httpbin.cfg 0011_gone.cfg 0012_other.cfg])
+
+      assert_empty removed
+    end
+  end
 end

@@ -13,6 +13,16 @@ Everything `mkitd` reads at startup, and the few things it reads again while it 
 * with **`-e <env>`** other than `development` it uses `/etc/mkit`;
 * with neither (`development` is the default) it uses the `config/` directory of the gem.
 
+## Database
+
+`database.yml` says where the SQLite file is. The default is `/var/lib/mkit/development.sqlite`, and `mkitd` creates the
+directory if it does not exist. The file is copied to the configuration directory only the first time: an installation
+that has an older `database.yml` pointing to `/tmp` keeps it, and loses its services, pods and leases at every reboot
+(`/tmp` is cleaned). Change the path there (and move the file, if it is worth keeping) to fix it.
+
+When it starts, `mkitd` also removes from the HAProxy `config_dir` the configs of services that are not in the database
+(it logs each one): they bind an address that nobody brings up, and HAProxy would not start with them.
+
 ## Daemon options
 
 ```

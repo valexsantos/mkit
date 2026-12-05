@@ -8,7 +8,7 @@
 # the mkit client
 : "${MKIT_BIN:=mkit}"
 # the database of mkitd on that host (only read); sqlite3 and curl must be installed there
-: "${MKIT_DB:=/tmp/development.sqlite}"
+: "${MKIT_DB:=/var/lib/mkit/development.sqlite}"
 # the services the tests create are named <prefix>-<test>, and removed when the test ends
 : "${MKIT_SERVICE_PREFIX:=mkit-sys}"
 # requests in progress at the same time during the load tests
