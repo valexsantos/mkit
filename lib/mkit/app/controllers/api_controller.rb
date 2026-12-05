@@ -94,6 +94,21 @@ class ApiController < MKIt::Server
     json(list.map { |c| MKIt::ApiPresenters.container(c, used.container(c.name)) })
   end
 
+  # Any container of the runtime, a pod of mkit or not. mkit finds its containers by name (unique, and known before the
+  # container exists), and so does this. A pod whose container is stopped or removed is a crash to the supervisor, which
+  # starts it again.
+  %w[start stop].each do |action|
+    post "#{PREFIX}/containers/:name/#{action}" do
+      from_runtime { runtime.containers.public_send(action, existing_container(params[:name])) }
+      halt 204
+    end
+  end
+
+  delete "#{PREFIX}/containers/:name" do
+    from_runtime { runtime.containers.remove(existing_container(params[:name])) }
+    halt 204
+  end
+
   get "#{PREFIX}/images" do
     used = MKIt::UsedBy.new(services)
     list = from_runtime { runtime.images.list }

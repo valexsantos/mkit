@@ -28,7 +28,7 @@ module MKIt
     # stopped is kept, and so is any container of somebody else.
     def containers(dry_run:)
       candidates = @runtime.containers.list.select { |container| orphan_container?(container) }
-      sweep(candidates, dry_run, :name.to_proc) { |container| @runtime.containers.remove(container.id) }
+      sweep(candidates, dry_run, :name.to_proc) { |container| @runtime.containers.remove(container.name) }
     end
 
     def images(dry_run:)
