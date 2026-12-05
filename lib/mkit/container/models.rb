@@ -16,6 +16,10 @@ module MKIt
     # a named volume: bytes and ref_count come with the usage numbers (nil when the runtime does not say)
     VolumeInfo = Struct.new(:name, :driver, :mountpoint, :bytes, :ref_count, :created_at, keyword_init: true)
 
+    # a network: subnets are [{ 'subnet', 'gateway' }]; containers are [{ 'name', 'ip' }] and nil in a listing (the runtime
+    # only says which are attached when it is asked for that network)
+    NetworkInfo = Struct.new(:id, :name, :driver, :scope, :internal, :subnets, :created_at, :containers, keyword_init: true)
+
     # the runtime itself
     SystemInfo = Struct.new(:name, :version, :api_version, :os, :kernel, :driver, :root_dir, :cpus, :memory,
                             :containers_total, :containers_running, :images, keyword_init: true)

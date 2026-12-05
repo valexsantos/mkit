@@ -90,7 +90,7 @@ class ApiController < MKIt::Server
 
   get "#{PREFIX}/containers" do
     used = MKIt::UsedBy.new(services)
-    list = from_runtime { runtime.containers.list }
+    list = from_runtime { runtime.containers.list }.sort_by { |c| c.name.downcase }
     json(list.map { |c| MKIt::ApiPresenters.container(c, used.container(c.name)) })
   end
 
@@ -107,6 +107,33 @@ class ApiController < MKIt::Server
   delete "#{PREFIX}/containers/:name" do
     from_runtime { runtime.containers.remove(existing_container(params[:name])) }
     halt 204
+  end
+
+  get "#{PREFIX}/networks" do
+    used = MKIt::UsedBy.new(services)
+    # the ones the runtime makes first, then the others; each by name
+    list = from_runtime { runtime.networks.list }.sort_by do |n|
+      [MKIt::Container::Networks::PREDEFINED.include?(n.name) ? 0 : 1, n.name.downcase]
+    end
+    json(list.map { |n| MKIt::ApiPresenters.network(n, used.network(n.name)) })
+  end
+
+  # the containers attached are only known when the network is asked for alone
+  get "#{PREFIX}/networks/:name" do
+    network = existing_network(params[:name])
+    used = MKIt::UsedBy.new(services)
+    pods = network.containers.to_h { |c| [c['name'], used.container(c['name'])] }
+    json(MKIt::ApiPresenters.network(network, used.network(network.name), with_containers: true, container_owners: pods))
+  end
+
+  # the runtime refuses a network that has containers (409), and the ones it makes itself
+  delete "#{PREFIX}/networks/:name" do
+    from_runtime { runtime.networks.remove(existing_network(params[:name]).name) }
+    halt 204
+  end
+
+  post "#{PREFIX}/networks/prune" do
+    json(MKIt::ApiPresenters.prune(from_runtime { prune.networks(dry_run: dry_run?) }))
   end
 
   get "#{PREFIX}/images" do
@@ -151,7 +178,7 @@ class ApiController < MKIt::Server
       known = runtime.volumes.list.any? { |v| v.name == params[:name] }
       halt 404, "Couldn't find Volume '#{params[:name]}'" unless known
       owners = MKIt::UsedBy.new(services).volume(params[:name])
-      halt 409, "Volume '#{params[:name]}' is used by service '#{owners.first['service_name']}'" unless owners.empty?
+      halt 409, "Volume '#{params[:name]}' is used by #{service_names(owners)}" unless owners.empty?
       runtime.volumes.remove(params[:name])
     end
     halt 204

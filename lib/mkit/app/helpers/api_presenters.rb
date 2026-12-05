@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'time'
+require 'mkit/container/networks'
 
 module MKIt
   # What /api/v1 says about each resource, as plain hashes with string keys (the controller only turns them into
@@ -38,6 +39,19 @@ module MKIt
         'id' => summary.id, 'name' => summary.name, 'image' => summary.image, 'state' => summary.state,
         'status' => summary.status, 'created_at' => iso(summary.created_at), 'used_by' => owner
       }
+    end
+
+    # with_containers: the ones attached (the runtime says them when it is asked for the network alone)
+    # container_owners: by the name of a container, the service whose pod it is (a container that is not a pod has none)
+    def network(network, owners, with_containers: false, container_owners: {})
+      list = {
+        'id' => network.id, 'name' => network.name, 'driver' => network.driver, 'scope' => network.scope,
+        'internal' => network.internal, 'subnets' => network.subnets, 'created_at' => iso(network.created_at),
+        'predefined' => MKIt::Container::Networks::PREDEFINED.include?(network.name), 'used_by' => owners
+      }
+      return list unless with_containers
+
+      list.merge('containers' => network.containers.map { |c| c.merge('used_by' => container_owners[c['name']]) })
     end
 
     def image(image, owners)

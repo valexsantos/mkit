@@ -29,7 +29,7 @@ describe ApiController do
     def live? = live
   end
   ApiVolume = Struct.new(:name, :ctype)
-  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume)
+  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network)
   Lease = Struct.new(:ip) unless defined?(Lease)
   Ingress = Struct.new(:frontends) unless defined?(Ingress)
 
@@ -48,9 +48,9 @@ describe ApiController do
     ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil)
   end
 
-  def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [])
+  def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [], network: 'mkit')
     ApiService.new(id, name, Lease.new('10.0.0.2'), Ingress.new([Frontend.new('http', 80, false)]), pods, 'RUNNING',
-                   image, volumes)
+                   image, volumes, network)
   end
 
   def authorized
@@ -141,7 +141,8 @@ describe ApiController do
   end
 
   describe 'what the container runtime lists' do
-    let(:api) { stub('api', containers: containers, images: images, volumes: volumes, system: system) }
+    let(:api) { stub('api', containers: containers, images: images, volumes: volumes, system: system, networks: networks) }
+    let(:networks) { stub('networks') }
     let(:containers) { stub('containers') }
     let(:images) { stub('images') }
     let(:volumes) { stub('volumes') }
@@ -159,8 +160,33 @@ describe ApiController do
       authorized
       get '/api/v1/containers'
 
-      assert_equal({ 'service_id' => 1, 'service_name' => 'web', 'pod' => 'web-1' }, body[0]['used_by'])
-      assert_nil body[1]['used_by']
+      by_name = body.to_h { |c| [c['name'], c['used_by']] }
+
+      assert_equal({ 'service_id' => 1, 'service_name' => 'web', 'pod' => 'web-1' }, by_name['web-1'])
+      assert_nil by_name['other']
+    end
+
+    # the runtime does not keep an order from one call to the next, and the page asks again every few seconds
+    it 'lists the containers by name, whatever the order the runtime answers in' do
+      names = %w[web-2 Alpha ext-httpbin web-1]
+      containers.stubs(:list).returns(names.map do |n|
+        MKIt::Container::ContainerSummary.new(id: n, name: n, image: 'i', state: 'running', status: 'Up', created_at: Time.now)
+      end)
+      authorized
+      get '/api/v1/containers'
+
+      assert_equal %w[Alpha ext-httpbin web-1 web-2], body.map { |c| c['name'] }
+    end
+
+    it 'lists the networks of the runtime first, then the others, each by name, whatever the order the runtime answers in' do
+      networks.stubs(:list).returns(%w[rabbitmq none Mkit host bridge compose].map do |n|
+        MKIt::Container::NetworkInfo.new(id: n, name: n, driver: 'bridge', scope: 'local', internal: false, subnets: [],
+                                         created_at: Time.now, containers: nil)
+      end)
+      authorized
+      get '/api/v1/networks'
+
+      assert_equal %w[bridge host none compose Mkit rabbitmq], body.map { |n| n['name'] }
     end
 
     it 'lists the images with the services that use them (nginx matches nginx:latest)' do
@@ -188,6 +214,92 @@ describe ApiController do
     end
 
     # any container of the runtime, a pod of mkit or not: mkit reacts to a pod that is gone like to any other crash
+    describe 'networks' do
+      def network(name, containers: nil)
+        MKIt::Container::NetworkInfo.new(id: "id-#{name}", name: name, driver: 'bridge', scope: 'local', internal: false,
+                                         subnets: [{ 'subnet' => '172.19.0.0/16', 'gateway' => '172.19.0.1' }],
+                                         created_at: Time.now, containers: containers)
+      end
+
+      before do
+        networks.stubs(:list).returns([network('bridge'), network('mkit'), network('compose_default')])
+        networks.stubs(:detail).with('mkit').returns(network('mkit', containers: [{ 'name' => 'web-1', 'ip' => '172.19.0.2' },
+                                                                                  { 'name' => 'ext-httpbin', 'ip' => '172.19.0.3' }]))
+        networks.stubs(:detail).with('compose_default').returns(network('compose_default', containers: []))
+        networks.stubs(:detail).with('gone').returns(nil)
+        authorized
+      end
+
+      it 'lists them with the services that run in each, without the containers' do
+        get '/api/v1/networks'
+
+        assert_equal %w[bridge compose_default mkit], body.map { |n| n['name'] }
+        assert_equal [[], [], [1]], body.map { |n| n['used_by'].map { |o| o['service_id'] } }
+        assert_equal [true, false, false], body.map { |n| n['predefined'] }
+        refute(body.any? { |n| n.key?('containers') })
+      end
+
+      it 'gives one with the containers that are attached, and the service whose pod each one is' do
+        get '/api/v1/networks/mkit'
+
+        assert_equal %w[web-1 ext-httpbin], body['containers'].map { |c| c['name'] }
+        assert_equal [{ 'service_id' => 1, 'service_name' => 'web', 'pod' => 'web-1' }, nil],
+                     body['containers'].map { |c| c['used_by'] }
+      end
+
+      it 'answers 404 for a network that is not there, or a name the runtime would not accept' do
+        get '/api/v1/networks/gone'
+        assert_equal 404, last_response.status
+
+        get '/api/v1/networks/bad%20name'
+        assert_equal 404, last_response.status
+      end
+
+      it 'removes a network' do
+        networks.expects(:remove).with('compose_default')
+        delete '/api/v1/networks/compose_default'
+
+        assert_equal 204, last_response.status
+      end
+
+      it 'answers 404 when there is no network to remove' do
+        networks.expects(:remove).never
+        delete '/api/v1/networks/gone'
+
+        assert_equal 404, last_response.status
+      end
+
+      it 'answers 409 with the words of the runtime when containers are attached (it says 403)' do
+        networks.stubs(:remove).raises(MKIt::Container::Error.new('network mkit has active endpoints', status: 403))
+        delete '/api/v1/networks/mkit'
+
+        assert_equal 409, last_response.status
+        assert_match(/active endpoints/, body['error']['message'])
+      end
+
+      it 'prunes the empty networks that nothing needs, and says what would go on a dry run' do
+        networks.expects(:remove).never
+        post '/api/v1/networks/prune', dry_run: 'true'
+
+        assert_equal true, body['dry_run']
+        assert_equal ['compose_default'], body['items'].map { |i| i['name'] }
+      end
+
+      it 'removes what the prune offered' do
+        networks.expects(:remove).with('compose_default')
+        post '/api/v1/networks/prune'
+
+        assert_equal ['compose_default'], body['items'].map { |i| i['name'] }
+      end
+
+      it 'answers 503 when the runtime is down' do
+        networks.stubs(:list).raises(MKIt::Container::Error, 'cannot reach socket')
+        get '/api/v1/networks'
+
+        assert_equal 503, last_response.status
+      end
+    end
+
     describe 'controlling a container' do
       before do
         containers.stubs(:find).with('ext-httpbin').returns(stub('info'))
@@ -320,6 +432,14 @@ describe ApiController do
 
         assert_equal 409, last_response.status
         assert_match(/used by service 'db'/, body['error']['message'])
+      end
+
+      it 'names the services that use the volume, a few and then how many more' do
+        (3..7).each { |id| @services << service(id: id, name: "svc#{id}", volumes: [ApiVolume.new('pgdata', 'docker')]) }
+        delete '/api/v1/volumes/pgdata'
+
+        assert_equal 409, last_response.status
+        assert_match(/used by services 'db', 'svc3', 'svc4' and 3 more/, body['error']['message'])
       end
 
       it 'answers 404 for a volume that is not there' do

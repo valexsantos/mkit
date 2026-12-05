@@ -10,14 +10,15 @@ describe MKIt::Prune do
   Image = MKIt::Container::Image
   Vol = MKIt::Container::VolumeInfo
   PruneVolume = Struct.new(:name, :ctype)
-  PruneService = Struct.new(:id, :name, :image, :volume, :pod)
+  PruneService = Struct.new(:id, :name, :image, :volume, :pod, :pods_network)
   PrunePod = Struct.new(:name)
   Summary = MKIt::Container::ContainerSummary
 
   let(:images) { mock('images') }
   let(:volumes) { mock('volumes') }
   let(:containers) { mock('containers') }
-  let(:runtime) { stub('runtime', images: images, volumes: volumes, containers: containers) }
+  let(:networks) { mock('networks') }
+  let(:runtime) { stub('runtime', images: images, volumes: volumes, containers: containers, networks: networks) }
   let(:stopped) { PruneService.new(1, 'db', 'postgres:16', [PruneVolume.new('pgdata', 'docker')], []) }
   let(:prune) { described_class.new(runtime, MKIt::UsedBy.new([stopped])) }
 
@@ -130,6 +131,54 @@ describe MKIt::Prune do
 
     it 'does not know their size, and counts it as zero' do
       assert_equal 0, prune.containers(dry_run: true).bytes
+    end
+  end
+
+  describe '#networks' do
+    let(:using) { PruneService.new(3, 'api', 'img', [], [], 'backend') }
+    let(:prune) { described_class.new(runtime, MKIt::UsedBy.new([using])) }
+
+    def network(name, containers)
+      MKIt::Container::NetworkInfo.new(id: "id-#{name}", name: name, driver: 'bridge', scope: 'local', internal: false,
+                                       subnets: [], created_at: nil, containers: containers)
+    end
+
+    before do
+      networks.stubs(:list).returns(%w[bridge host none backend compose_default busy].map { |n| network(n, nil) })
+      networks.stubs(:detail).with('backend').returns(network('backend', []))
+      networks.stubs(:detail).with('compose_default').returns(network('compose_default', []))
+      networks.stubs(:detail).with('busy').returns(network('busy', [{ 'name' => 'x', 'ip' => nil }]))
+    end
+
+    it 'only offers the empty networks that the runtime did not make and no service of mkit uses' do
+      result = prune.networks(dry_run: true)
+
+      assert_equal ['compose_default'], result.items.map(&:name)
+      assert_empty result.failed
+    end
+
+    it 'removes nothing on a dry run' do
+      networks.expects(:remove).never
+      prune.networks(dry_run: true)
+    end
+
+    it 'removes them by name' do
+      networks.expects(:remove).with('compose_default')
+      prune.networks(dry_run: false)
+    end
+
+    it 'reports what the runtime refused and goes on' do
+      networks.stubs(:remove).raises(MKIt::Container::Error.new('has active endpoints', status: 403))
+      result = prune.networks(dry_run: false)
+
+      assert_empty result.items
+      assert_equal [['compose_default', 'has active endpoints']], result.failed.map { |f| [f.name, f.message] }
+    end
+
+    it 'leaves a network that vanished between the list and the look' do
+      networks.stubs(:detail).with('compose_default').returns(nil)
+
+      assert_empty prune.networks(dry_run: true).items
     end
   end
 

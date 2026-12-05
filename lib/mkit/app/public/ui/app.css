@@ -229,8 +229,15 @@ main.stale { opacity: 0.55; }
 [aria-expanded="true"] > .chevron::before { transform: translateY(-3.5px) rotate(45deg); } /* open: points down */
 .link:hover .chevron::before { border-color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .chevron::before { transition: none; } }
+.row-head { display: flex; align-items: flex-start; min-width: 0; }
+.row-head > .link { flex: none; }
+.network-detail { display: flex; flex-direction: column; gap: 8px; }
+.network-detail .actions { justify-content: flex-start; }
 .container-detail { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { margin-left: 8px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.chips > span { overflow-wrap: anywhere; }
 .ports { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; }
 /* services table: Address takes the free width (its ports wrap there), Service has a minimum and wraps its name, the others hug their content */
 @media (min-width: 641px) {

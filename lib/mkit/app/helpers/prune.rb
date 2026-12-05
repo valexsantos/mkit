@@ -2,6 +2,7 @@
 
 require 'mkit/container/errors'
 require 'mkit/container/spec'
+require 'mkit/container/networks'
 
 module MKIt
   # What can be removed from the runtime to free space. The runtime only knows containers: the image or the volume of
@@ -29,6 +30,13 @@ module MKIt
     def containers(dry_run:)
       candidates = @runtime.containers.list.select { |container| orphan_container?(container) }
       sweep(candidates, dry_run, :name.to_proc) { |container| @runtime.containers.remove(container.name) }
+    end
+
+    # the empty networks that the runtime did not make and no service of mkit runs in (a service makes its network again
+    # when it starts, but one it uses is not offered). A network that has a container is the runtime's to refuse.
+    def networks(dry_run:)
+      candidates = @runtime.networks.list.select { |network| unused_network?(network) }
+      sweep(candidates, dry_run, :name.to_proc) { |network| @runtime.networks.remove(network.name) }
     end
 
     def images(dry_run:)
@@ -59,6 +67,13 @@ module MKIt
       MKIt::Container::Spec::MANAGED_LABEL.all? { |key, value| labels[key] == value }
     end
 
+    # the listing does not say the containers of a network: each one is looked at
+    def unused_network?(network)
+      return false if MKIt::Container::Networks::PREDEFINED.include?(network.name) || !@used_by.network(network.name).empty?
+
+      @runtime.networks.detail(network.name)&.containers&.empty? || false
+    end
+
     # containers is nil when the runtime did not say: then it is not known to be unused
     def unused_image?(image)
       image.containers&.zero? && @used_by.image(image.tags).empty?
@@ -77,7 +92,7 @@ module MKIt
     # a refusal of the runtime is reported, the others still go
     def attempt(result, name, candidate, dry_run)
       yield unless dry_run
-      result.items << Item.new(name, candidate.bytes)
+      result.items << Item.new(name, candidate.respond_to?(:bytes) ? candidate.bytes : nil) # a network takes no space of its own
     rescue MKIt::Container::Error => e
       result.failed << Failure.new(name, e.message)
     end
