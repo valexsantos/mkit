@@ -160,8 +160,33 @@ describe ApiController do
       authorized
       get '/api/v1/containers'
 
-      assert_equal({ 'service_id' => 1, 'service_name' => 'web', 'pod' => 'web-1' }, body[0]['used_by'])
-      assert_nil body[1]['used_by']
+      by_name = body.to_h { |c| [c['name'], c['used_by']] }
+
+      assert_equal({ 'service_id' => 1, 'service_name' => 'web', 'pod' => 'web-1' }, by_name['web-1'])
+      assert_nil by_name['other']
+    end
+
+    # the runtime does not keep an order from one call to the next, and the page asks again every few seconds
+    it 'lists the containers by name, whatever the order the runtime answers in' do
+      names = %w[web-2 Alpha ext-httpbin web-1]
+      containers.stubs(:list).returns(names.map do |n|
+        MKIt::Container::ContainerSummary.new(id: n, name: n, image: 'i', state: 'running', status: 'Up', created_at: Time.now)
+      end)
+      authorized
+      get '/api/v1/containers'
+
+      assert_equal %w[Alpha ext-httpbin web-1 web-2], body.map { |c| c['name'] }
+    end
+
+    it 'lists the networks by name, whatever the order the runtime answers in' do
+      networks.stubs(:list).returns(%w[rabbitmq bridge mkit].map do |n|
+        MKIt::Container::NetworkInfo.new(id: n, name: n, driver: 'bridge', scope: 'local', internal: false, subnets: [],
+                                         created_at: Time.now, containers: nil)
+      end)
+      authorized
+      get '/api/v1/networks'
+
+      assert_equal %w[bridge mkit rabbitmq], body.map { |n| n['name'] }
     end
 
     it 'lists the images with the services that use them (nginx matches nginx:latest)' do
@@ -207,8 +232,8 @@ describe ApiController do
       it 'lists them with the services that run in each, without the containers' do
         get '/api/v1/networks'
 
-        assert_equal %w[bridge mkit compose_default], body.map { |n| n['name'] }
-        assert_equal [[], [1], []], body.map { |n| n['used_by'].map { |o| o['service_id'] } }
+        assert_equal %w[bridge compose_default mkit], body.map { |n| n['name'] }
+        assert_equal [[], [], [1]], body.map { |n| n['used_by'].map { |o| o['service_id'] } }
         assert_equal [true, false, false], body.map { |n| n['predefined'] }
         refute(body.any? { |n| n.key?('containers') })
       end
