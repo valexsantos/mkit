@@ -221,13 +221,13 @@ main.stale { opacity: 0.55; }
   width: 10px;
   height: 10px;
   margin: -5px 0 0 -5px;
-  border-right: 2.5px solid var(--ink-2);
-  border-bottom: 2.5px solid var(--ink-2);
+  border-right: 2.5px solid var(--good);
+  border-bottom: 2.5px solid var(--good);
   transform: translateX(-3.5px) rotate(-45deg); /* closed: points right */
   transition: transform 0.12s;
 }
 [aria-expanded="true"] > .chevron::before { transform: translateY(-3.5px) rotate(45deg); } /* open: points down */
-.link:hover .chevron::before { border-color: var(--ink); }
+.link:hover .chevron::before { border-color: var(--ink); } /* the hover goes back to the ink: it says it is the one under the pointer */
 @media (prefers-reduced-motion: reduce) { .chevron::before { transition: none; } }
 #create-dialog { max-width: 680px; }
 .service-detail { display: grid; gap: 10px; }
