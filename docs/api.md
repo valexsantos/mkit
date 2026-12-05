@@ -14,8 +14,14 @@ in that browser; it travels in a header, never in a URL.
 | tab | |
 |---|---|
 | Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), and the health of the daemon loops |
-| Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first |
-| Images, Volumes, Containers | what the runtime has and which service uses it. An image or a volume that nothing needs can be removed, one by one or all with **Prune unused**, the containers that a pod left behind with **Prune orphans**, and any container can be started, stopped or removed from the arrow of its row; both show what would go before they remove anything |
+| Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first. **Create service** takes the YAML of [a service](service.md) (pasted, or from a file). The arrow of a row opens **Pods** and **Config**: the definition as `mkit create` takes it (**Show details** adds the status, the ip and the pods, to read only), which can be edited and updated (a [rolling update](service.md#changing-a-service), asked first), and **Remove** (the pods go, the volumes and their data stay) |
+| Images, Volumes | what the runtime has and which service uses it. The arrow of a row opens its details and **Remove**; **Prune unused** removes what nothing needs, after showing what would go. A volume of a service is never removed |
+| Containers | every container of the runtime and the service whose pod it is. The arrow of a row opens **Start** or **Stop**, **Remove** and the id, for any container, a pod of mkit or not (to mkit that is a crash: the pod is started or created again). **Prune orphans** removes the containers that a pod left behind |
+| Networks | the networks of the runtime (`bridge`, `host` and `none` marked `system` and first) and the services that run in each. The arrow opens the containers attached, with the service of each, and **Remove** (the runtime refuses a network that has containers); **Prune unused** removes the empty ones that nothing needs |
+
+The lists are sorted (by name; images and volumes by size, then name), so they keep their order when the page asks again.
+While the definition of a service is open the page keeps still, so its text can be read and selected (**Reload** reads it
+again); it catches up when the definition is closed.
 
 The dashboard needs no build and no external resource: plain HTML, CSS and JavaScript served by `mkitd`.
 
@@ -43,6 +49,10 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `GET /api/v1/overview` | mkit, services, pods, host and container runtime in one answer |
 | `GET /api/v1/services` | the services |
 | `GET /api/v1/services/:id` | one service, by id or by name |
+| `GET /api/v1/services/:id/config` | the definition as the YAML of `mkit create`, in `config`; `?details=true` adds status, ip, version and pods |
+| `POST /api/v1/services` | create a service from the YAML in the body (`Content-Type: text/yaml`): `201` with the service, `400` when the body is not YAML or has no `service`, `409` when it exists |
+| `PUT /api/v1/services/:id` | update it from the YAML in the body, a rolling update: `202` with the service, `400` when it is of another service |
+| `DELETE /api/v1/services/:id` | remove it (a job): `202`. Its volumes, and their data, are kept |
 | `PUT /api/v1/services/:id/start` | start it: `202` with the service |
 | `PUT /api/v1/services/:id/stop` | stop it: `202` |
 | `PUT /api/v1/services/:id/restart` | stop and start it: `202` |
@@ -117,7 +127,7 @@ containers (the name of a pod, unique and known before the container exists). Th
 For the container of a pod that is the same as a crash: the supervisor starts a stopped pod again, and a removed container
 is created again, with the backoff of the restarts. To stop a service for good, stop the service.
 
-#### Containers, images, volumes
+#### Containers, images, volumes, networks
 Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none does). The owner comes from the models
 (the image of the service, its `docker://` volumes, the names of its pods). The only label is `mkit.managed=true` on the containers mkit creates, which the prune of containers goes by.
 
@@ -133,6 +143,19 @@ Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none 
   "created_at": "2026-11-30T10:00:00Z", "used_by": [{ "service_id": 3, "service_name": "db" }] }
 ```
 A size or a count that the runtime does not know is `null`.
+
+A network has `predefined` (`bridge`, `host`, `none`: the runtime makes them and does not remove them) and its `used_by`
+is the services that run in it. The list does not say its containers (the runtime only says them for one network at a
+time): `GET /networks/:name` does, with the address of each and the service whose pod it is.
+
+```json
+{ "id": "...", "name": "mkit", "driver": "bridge", "scope": "local", "internal": false,
+  "subnets": [{ "subnet": "172.19.0.0/16", "gateway": "172.19.0.1" }], "created_at": "2026-11-29T09:31:00Z",
+  "predefined": false, "used_by": [{ "service_id": 1, "service_name": "web" }],
+  "containers": [{ "name": "web-1", "ip": "172.19.0.2", "used_by": { "service_id": 1, "service_name": "web", "pod": "web-1" } }] }
+```
+(`containers` only in `GET /networks/:name`.) The lists of containers and networks are sorted by name, the networks of the
+runtime first.
 
 #### Overview
 ```json

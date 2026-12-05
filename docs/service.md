@@ -204,7 +204,8 @@ gives new values to the pods that are running.
 
 `mkit update <service.yaml>` takes the same file with a change (the `name` must be the same). The service gets a new
 version and its pods are replaced one at a time, without a cut: see [rollouts](rollouts.md). `mkit get <service>` prints
-the definition as the server has it, which is a good start for a change.
+the definition as the server has it, which is a good start for a change. The dashboard does the same: the **Config** of a
+service can be edited and updated there.
 
 `mkit migrate <service.yaml>` converts a definition written for an older version to the current schema.
 
