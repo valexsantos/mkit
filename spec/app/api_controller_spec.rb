@@ -223,7 +223,8 @@ describe ApiController do
 
       before do
         networks.stubs(:list).returns([network('bridge'), network('mkit'), network('compose_default')])
-        networks.stubs(:detail).with('mkit').returns(network('mkit', containers: [{ 'name' => 'web-1', 'ip' => '172.19.0.2' }]))
+        networks.stubs(:detail).with('mkit').returns(network('mkit', containers: [{ 'name' => 'web-1', 'ip' => '172.19.0.2' },
+                                                                                  { 'name' => 'ext-httpbin', 'ip' => '172.19.0.3' }]))
         networks.stubs(:detail).with('compose_default').returns(network('compose_default', containers: []))
         networks.stubs(:detail).with('gone').returns(nil)
         authorized
@@ -238,10 +239,12 @@ describe ApiController do
         refute(body.any? { |n| n.key?('containers') })
       end
 
-      it 'gives one with the containers that are attached' do
+      it 'gives one with the containers that are attached, and the service whose pod each one is' do
         get '/api/v1/networks/mkit'
 
-        assert_equal [{ 'name' => 'web-1', 'ip' => '172.19.0.2' }], body['containers']
+        assert_equal %w[web-1 ext-httpbin], body['containers'].map { |c| c['name'] }
+        assert_equal [{ 'service_id' => 1, 'service_name' => 'web', 'pod' => 'web-1' }, nil],
+                     body['containers'].map { |c| c['used_by'] }
       end
 
       it 'answers 404 for a network that is not there, or a name the runtime would not accept' do

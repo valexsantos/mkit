@@ -121,7 +121,9 @@ class ApiController < MKIt::Server
   # the containers attached are only known when the network is asked for alone
   get "#{PREFIX}/networks/:name" do
     network = existing_network(params[:name])
-    json(MKIt::ApiPresenters.network(network, MKIt::UsedBy.new(services).network(network.name), with_containers: true))
+    used = MKIt::UsedBy.new(services)
+    pods = network.containers.to_h { |c| [c['name'], used.container(c['name'])] }
+    json(MKIt::ApiPresenters.network(network, used.network(network.name), with_containers: true, container_owners: pods))
   end
 
   # the runtime refuses a network that has containers (409), and the ones it makes itself

@@ -42,13 +42,16 @@ module MKIt
     end
 
     # with_containers: the ones attached (the runtime says them when it is asked for the network alone)
-    def network(network, owners, with_containers: false)
+    # container_owners: by the name of a container, the service whose pod it is (a container that is not a pod has none)
+    def network(network, owners, with_containers: false, container_owners: {})
       list = {
         'id' => network.id, 'name' => network.name, 'driver' => network.driver, 'scope' => network.scope,
         'internal' => network.internal, 'subnets' => network.subnets, 'created_at' => iso(network.created_at),
         'predefined' => MKIt::Container::Networks::PREDEFINED.include?(network.name), 'used_by' => owners
       }
-      with_containers ? list.merge('containers' => network.containers) : list
+      return list unless with_containers
+
+      list.merge('containers' => network.containers.map { |c| c.merge('used_by' => container_owners[c['name']]) })
     end
 
     def image(image, owners)

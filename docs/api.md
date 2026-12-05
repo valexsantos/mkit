@@ -53,7 +53,7 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `DELETE /api/v1/images/:id` | remove an image by id (every tag): `204`, `404`, or `409` while a container uses it |
 | `DELETE /api/v1/volumes/:name` | remove a volume: `204`, `404`, or `409` while a container or a service of mkit uses it |
 | `GET /api/v1/networks` | the networks of the runtime and the services that run in each (`used_by`), without their containers |
-| `GET /api/v1/networks/:name` | one network, with the containers attached and their address: `404` when there is none |
+| `GET /api/v1/networks/:name` | one network, with the containers attached, their address and the service whose pod each one is (`used_by`, `null` for a container that is not a pod): `404` when there is none |
 | `DELETE /api/v1/networks/:name` | remove a network: `204`, `404`, or `409` while containers are attached (and for `bridge`, `host` and `none`) |
 | `POST /api/v1/networks/prune` | remove the empty networks that nothing needs (see below) |
 | `POST /api/v1/containers/:name/start` | start a container (any container of the runtime, a pod of mkit or not): `204`, or `404` |

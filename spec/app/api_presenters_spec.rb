@@ -139,7 +139,17 @@ describe MKIt::ApiPresenters do
       h = described_class.network(n, [], with_containers: true)
 
       assert_equal false, h['predefined']
-      assert_equal [{ 'name' => 'web-1', 'ip' => '172.19.0.2' }], h['containers']
+      assert_equal [{ 'name' => 'web-1', 'ip' => '172.19.0.2', 'used_by' => nil }], h['containers']
+    end
+
+    it 'network with the service that owns each container, when there is one' do
+      n = MKIt::Container::NetworkInfo.new(id: 'abc', name: 'mkit', driver: 'bridge', scope: 'local', internal: false,
+                                           subnets: [], created_at: NOW_P,
+                                           containers: [{ 'name' => 'web-1', 'ip' => '172.19.0.2' },
+                                                        { 'name' => 'ext', 'ip' => nil }])
+      h = described_class.network(n, [], with_containers: true, container_owners: { 'web-1' => owner })
+
+      assert_equal [owner, nil], h['containers'].map { |c| c['used_by'] }
     end
 
     it 'volume' do
