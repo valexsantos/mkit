@@ -237,6 +237,7 @@ main.stale { opacity: 0.55; }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--series); font-weight: 600; }
 .tab:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
 .config { display: grid; gap: 8px; }
+.config .note { margin: 0; font-size: 12px; }
 .config .actions { align-items: center; }
 .check { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
 .config-text, .config-edit { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 0; padding: 10px 12px; background: var(--page); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; }
