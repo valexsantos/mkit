@@ -184,6 +184,12 @@ main.stale { opacity: 0.55; }
 .table td { padding: 10px 12px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
 .table tbody tr:last-child td { border-bottom: 0; }
 .table .end { text-align: right; font-variant-numeric: tabular-nums; }
+.table th .sort { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.table th .sort:hover, .table th .sort.asc, .table th .sort.desc { color: var(--ink); }
+.table th .sort:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+.sort .arrow { width: 8px; }
+.sort.asc .arrow::before { content: '\25B2'; font-size: 8px; }
+.sort.desc .arrow::before { content: '\25BC'; font-size: 8px; }
 .table > tbody > tr.detail > td { background: var(--wash); padding: 8px 12px 12px 36px; }
 .table > tbody > tr.detail .table-wrap { border-radius: 8px; }
 
@@ -259,6 +265,10 @@ main.stale { opacity: 0.55; }
   .table td.service-col { min-width: 24ch; }
   .table td.service-col .link { overflow-wrap: anywhere; }
   .table td.address-col { width: 100%; }
+  /* networks: a Used by that grows takes the room of the others only down to what they need to be read */
+  .table td.subnet-col { min-width: 14ch; }
+  /* Created is the same width in every table: the longest it gets is "364d ago" */
+  .table td.created-col { width: 9ch; white-space: nowrap; }
   .table td.operations { white-space: nowrap; }
   .table td.operations .actions { flex-wrap: nowrap; justify-content: flex-start; }
 }
