@@ -27,6 +27,7 @@ have the details, one subject each.
 |---|---|
 | [Rollouts, updates and stopping](rollouts.md) | how pods are replaced without a cut, `mkit rollout`, drain and grace, and what overlaps with what |
 | [JSON API and web dashboard](api.md) | the dashboard, and the `/api/v1` endpoints |
+| [Metrics for Prometheus](metrics.md) | `GET /metrics`: what it says, how to scrape it and two alerts |
 
 ## Inside MKIt
 

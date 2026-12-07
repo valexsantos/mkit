@@ -79,6 +79,13 @@ module MKIt
 
     # the container runtime may be down: that is a 503 of the endpoint that needs it. A 409 of the runtime is a
     # conflict (something is still using what was asked to go), and says so in its own words.
+    # what the runtime says of itself, nil when it does not answer (for what must not fail because of it)
+    def runtime_info
+      MKIt::ApiPresenters.system(runtime.system.info)
+    rescue MKIt::Container::Error
+      nil
+    end
+
     def from_runtime
       yield
     rescue MKIt::Container::Error => e

@@ -15,6 +15,7 @@ require 'mkit/app/helpers/used_by'
 require 'mkit/app/helpers/prune'
 require 'mkit/app/helpers/overview'
 require 'mkit/app/helpers/database_status'
+require 'mkit/app/helpers/metrics'
 
 # The JSON API (see docs/api.md). It sits behind the same X-API-KEY filter as the rest of the server; only its own
 # paths (/api/v1/...) answer errors as JSON, the text endpoints of the other controllers keep their format.
@@ -57,6 +58,17 @@ class ApiController < MKIt::Server
       readiness: readiness, now: -> { now }
     )
     json(overview.to_h)
+  end
+
+  # what Prometheus scrapes (see docs/metrics.md): it reads only what is cheap, the daemon keeps no history of it
+  get '/metrics' do
+    content_type MKIt::Metrics::CONTENT_TYPE
+    srvs = services
+    MKIt::Metrics.new(
+      services: srvs.map { |srv| MKIt::ApiPresenters.service(srv, now: now) }, host: MKIt::Host.new.snapshot,
+      health: MKIt::Health.of(MKIt::System).to_h, database: MKIt::DatabaseStatus.current.to_h,
+      runtime: runtime_info, uptime: (now - settings.started_at).to_i
+    ).to_s
   end
 
   get "#{PREFIX}/services" do

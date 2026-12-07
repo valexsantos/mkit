@@ -582,6 +582,67 @@ describe ApiController do
     end
   end
 
+  describe 'metrics' do
+    let(:info) do
+      MKIt::Container::SystemInfo.new(name: 'h', version: '29', api_version: '1.57', os: 'L', kernel: '5', driver: 'overlay2',
+                                      root_dir: '/d', cpus: 1, memory: 1, containers_total: 2, containers_running: 1, images: 1)
+    end
+
+    before do
+      MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 1, 'load' => nil, 'memory' => nil }))
+      MKIt::Health.stubs(:of).returns(stub(to_h: { 'healthy' => true, 'loops' => [] }))
+      MKIt::DatabaseStatus.stubs(:current).returns(stub(to_h: { 'bytes' => 10, 'jobs' => {} }))
+      runtime = stub('runtime', system: system)
+      MKIt::Container::Registry.stubs(:api).returns(runtime)
+    end
+
+    let(:system) { stub('system') }
+
+    it 'answers in the text of Prometheus' do
+      system.stubs(:info).returns(info)
+      authorized
+      get '/metrics'
+
+      assert_equal 200, last_response.status
+      assert_match(%r{\Atext/plain; version=0\.0\.4}, last_response.content_type)
+      assert_includes last_response.body, %(mkit_services{status="RUNNING"} 1\n)
+      assert_includes last_response.body, "mkit_runtime_up 1\n"
+    end
+
+    it 'takes the client id as a bearer token, the way Prometheus sends it' do
+      system.stubs(:info).returns(info)
+      header 'Authorization', "Bearer #{KEY}"
+      get '/metrics'
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'does not take a bearer token anywhere else' do
+      header 'Authorization', "Bearer #{KEY}"
+      get '/api/v1/services'
+
+      assert_equal 401, last_response.status
+    end
+
+    it 'answers 401 without a key, or with one that is not a client' do
+      get '/metrics'
+      assert_equal 401, last_response.status
+
+      header 'Authorization', 'Bearer someone-else'
+      get '/metrics'
+      assert_equal 401, last_response.status
+    end
+
+    it 'still answers, with the runtime down, when it does not answer' do
+      system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
+      authorized
+      get '/metrics'
+
+      assert_equal 200, last_response.status
+      assert_includes last_response.body, "mkit_runtime_up 0\n"
+    end
+  end
+
   describe 'host and health' do
     it 'has the host' do
       MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 2, 'load' => [0.1, 0.2, 0.3], 'memory' => nil }))
