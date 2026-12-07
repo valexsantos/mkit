@@ -11,7 +11,7 @@ scrape_configs:
   - job_name: mkit
     scheme: https
     tls_config:
-      ca_file: /etc/prometheus/mkit-ca.pem            # the certificate of the server (mkit.pem)
+      ca_file: /etc/prometheus/mkit-ca.pem            # mkit.crt of the server, a copy of it; never mkit.pem, it has the private key
     authorization:
       credentials_file: /etc/prometheus/mkit-token    # a client id of mkit_config.yml, in a file of its own (600)
     static_configs:

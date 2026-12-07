@@ -16,7 +16,7 @@ out of `clients` alone), in a file that only Prometheus reads, and always over H
 scrape_configs:
   - job_name: mkit
     scheme: https
-    tls_config: { insecure_skip_verify: true }   # or the ca of the server
+    tls_config: { ca_file: /etc/prometheus/mkit-ca.pem }   # a copy of mkit.crt: never mkit.pem, it has the private key
     authorization: { credentials: <a client id of mkit_config.yml> }
     static_configs:
       - targets: ['mkit.example.com:4567']
