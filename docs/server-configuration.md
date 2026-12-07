@@ -81,6 +81,7 @@ mkit:
 | `container.runtime` / `container.socket` | the [container runtime](architecture.md#container-runtime) and its API socket |
 | `database.env` | the environment of `database.yml` to use |
 | `clients` | the ids of the clients allowed to use the API. **Read again on every request**: adding one needs no restart |
+| `tls.names` | names or addresses to add to the certificate of the server (see [the certificate](#the-certificate)), read when it is made |
 
 ### HAProxy
 
@@ -209,6 +210,24 @@ message says which variable and which name. A value is text, a number or `true`/
 valid one (letters, digits and `_`, not starting with a digit). There is no escape for a literal `${`.
 
 The `environment` of a **service** is not expanded: there a `$` is just a `$`.
+
+### The certificate
+
+The first time it runs, `mkitd` makes a self-signed certificate (`mkit.crt`, with `mkit.key`, and `mkit.pem` for HAProxy) that is
+valid for 20 years. Its `subjectAltName` has the address of `my_network.ip`, `localhost`, `127.0.0.1`, the host name and the
+names in `tls.names`, so that a client that verifies it can connect by any of them:
+
+```yaml
+mkit:
+  tls:
+    names: [mkit.example.com, 203.0.113.7]   # where the server is reached from outside
+```
+
+A client that verifies the certificate (Prometheus, `curl --cacert`) trusts that same file (`ca_file: mkit.crt`) and refuses it
+if the address it connects to is not among the names, or if it has expired. At startup `mkitd` warns when the certificate has
+expired, expires in 30 days, or has no `subjectAltName` (a certificate made by an older MKIt). It never replaces one: to make a
+new one, remove `mkit.crt`, `mkit.key` and `mkit.pem` from the configuration directory and restart (whoever trusts the old one
+has to trust the new one).
 
 ## See also
 
