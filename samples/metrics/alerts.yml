@@ -1,0 +1,35 @@
+groups:
+  - name: mkit
+    rules:
+      - alert: MKItDown
+        expr: up{job="mkit"} == 0
+        for: 2m
+        annotations: { summary: "MKIt does not answer Prometheus (is the client id right? is mkitd running?)" }
+
+      - alert: MKItLoopStuck
+        expr: mkit_loop_healthy == 0
+        for: 2m
+        annotations: { summary: "The loop {{ $labels.loop }} of the daemon is stuck" }
+
+      - alert: MKItRuntimeDown
+        expr: mkit_runtime_up == 0
+        for: 1m
+        annotations: { summary: "The container runtime does not answer MKIt" }
+
+      - alert: MKItServiceNotReady
+        expr: mkit_service_pods_ready < mkit_service_pods
+        for: 5m
+        annotations: { summary: "{{ $labels.service }} has had pods that are not ready for 5 minutes" }
+
+      - alert: MKItPodRestarting
+        expr: increase(mkit_pod_restarts_total[10m]) > 3
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} restarted more than 3 times in 10 minutes" }
+
+      - alert: MKItJobStuck
+        expr: mkit_oldest_processing_job_seconds > 600
+        annotations: { summary: "A job has been processing for more than 10 minutes: its service waits for it" }
+
+      - alert: MKItHostMemoryLow
+        expr: mkit_host_memory_available_bytes / mkit_host_memory_total_bytes < 0.1
+        for: 10m
+        annotations: { summary: "The host of MKIt has less than 10% of its memory available" }

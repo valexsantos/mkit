@@ -22,6 +22,9 @@ scrape_configs:
       - targets: ['mkit.example.com:4567']
 ```
 
+[samples/metrics](../samples/metrics) has the configuration of Prometheus, its alerts, an OpenTelemetry collector for the pods and a
+Grafana dashboard.
+
 What it says is left out, not said as zero, when it could not be read (a locked database, a host without `/proc`).
 
 | metric | labels | |

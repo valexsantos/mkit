@@ -1,0 +1,24 @@
+# Prometheus: scrapes MKIt and the OpenTelemetry collector (see otel-collector.yml). The targets do not change when pods come
+# and go: the pods send their metrics to the collector, and Prometheus only reads the collector.
+global:
+  scrape_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  # the daemon: services, pods, loops, jobs, host and runtime (docs/metrics.md)
+  - job_name: mkit
+    scheme: https
+    tls_config:
+      ca_file: /etc/prometheus/mkit-ca.pem            # the certificate of the server (mkit.pem)
+    authorization:
+      credentials_file: /etc/prometheus/mkit-token    # a client id of mkit_config.yml, in a file of its own (600)
+    static_configs:
+      - targets: ['mkit.example.com:4567']
+
+  # what the pods send to the collector (OTEL_EXPORTER_OTLP_ENDPOINT in mkit.pod.environment)
+  - job_name: otel-collector
+    honor_labels: true                                # keeps the job and instance the collector made from the pod's service.name
+    static_configs:
+      - targets: ['otel-collector.example.com:8889']
