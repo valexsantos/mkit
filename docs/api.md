@@ -19,7 +19,10 @@ in that browser; it travels in a header, never in a URL.
 | Containers | every container of the runtime and the service whose pod it is. The arrow of a row opens **Start** or **Stop**, **Remove** and the id, for any container, a pod of mkit or not (to mkit that is a crash: the pod is started or created again). **Prune orphans** removes the containers that a pod left behind |
 | Networks | the networks of the runtime (`bridge`, `host` and `none` marked `system` and first) and the services that run in each. The arrow opens the containers attached, with the service of each, and **Remove** (the runtime refuses a network that has containers); **Prune unused** removes the empty ones that nothing needs |
 
-The lists are sorted (by name; images and volumes by size, then name), so they keep their order when the page asks again.
+Every list can be sorted by a column: click its header (ascending, descending, back to the order of the list). Without a click, what
+mkit manages comes first in Containers, Images and Volumes (by service, then what no service owns); Networks have the system ones
+first. Inside those the order is by name (images and volumes by size, then name), so the lists keep their order when the page asks
+again.
 While the definition of a service is open the page keeps still, so its text can be read and selected (**Reload** reads it
 again); it catches up when the definition is closed.
 
