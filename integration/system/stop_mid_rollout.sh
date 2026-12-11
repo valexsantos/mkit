@@ -25,9 +25,9 @@ expect "pods running" 0 "$(sql "select count(*) from pods where service_id = $si
 expect "replacement of the rollout" COMPENSATED "$(sql "select status from workflow_runs where service_id = $sid and name = 'replace_pod' order by id desc limit 1")"
 if [ -n "$new_pod" ]; then
   expect "pod that was being brought up, discarded" 0 "$(sql "select count(*) from pods where name = '$new_pod'")"
-  expect "its container, gone" "" "$(host "docker ps -q --filter name=$new_pod")"
+  expect "its container, gone" "" "$(engine_ids "$new_pod")"
 fi
-expect "pods of the service in docker" "" "$(host "docker ps -q $(sql "select '--filter name=' || name from pods where service_id = $sid" | tr '\n' ' ')")"
+expect "pods of the service in the engine" "" "$(engine_ids $(sql "select name from pods where service_id = $sid"))"
 expect "jobs that failed" "$failed_before" "$(failed_jobs)"
 
 step "the start takes the rollout up again"
