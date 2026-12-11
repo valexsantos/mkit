@@ -169,8 +169,8 @@ Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFo
 1. Create `lib/mkit/container/<runtime>/` with subclasses of `Container::Containers`, `Networks`, `Volumes`
    `Images`, `System` and `Events`, and a module that builds a `Container::Api` (see `docker/api.rb`). A runtime exposing a
    Docker compatible API does what `podman/` does: `Docker::Api.build` takes the `mapper:`, the `containers:` class and
-   the `default_socket:` of the runtime, `Podman::Mapper` overrides only the payloads that differ (events, image names)
-   and `Podman::Containers#image_ref` the way an image is written in a request.
+   the `default_socket:` of the runtime, and `Podman::Mapper` overrides only the payloads that differ (events, image
+   names, the name of the default network).
 2. Map your runtime payloads to `Container::Info` and `Container::Event`, and the pod `Container::Spec` to the
    create request.
 3. Register a builder in `Container::Registry::BUILDERS`.

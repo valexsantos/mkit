@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'mkit/container/podman/mapper'
+require 'mkit/container/docker/stream_demux'
 
 # The payloads are the ones a real Podman answered (spec/fixtures/podman, see its README).
 describe MKIt::Container::Podman::Mapper do
@@ -56,7 +57,12 @@ describe MKIt::Container::Podman::Mapper do
       i = info('in_default_network')
 
       assert_match(/\A\d+\.\d+\.\d+\.\d+\z/, i.ip_on('bridge'))
-      assert_nil i.ip_on('podman')
+    end
+
+    it 'also gives it under `podman`, for a service that names the network that way' do
+      i = info('in_default_network')
+
+      assert_equal i.ip_on('bridge'), i.ip_on('podman')
     end
 
     it 'leaves the other networks as they are named' do
@@ -97,6 +103,42 @@ describe MKIt::Container::Podman::Mapper do
 
     it 'drops what Podman adds to the action of an exec' do
       assert_equal %i[create init start exec exec_died], events('exec').map(&:action)
+    end
+  end
+
+  it 'answers everything Docker::Mapper does: the Docker classes ask the mapper they are given' do
+    asked = %i[info event container_summary network image volume_info system_info disk_usage]
+
+    assert_empty asked.reject { |name| described_class.respond_to?(name) }
+  end
+
+  describe '.system_info and .disk_usage' do
+    it 'maps what Podman says about itself' do
+      info = described_class.system_info(PodmanFixtures.listing('system_info'), PodmanFixtures.listing('version'))
+
+      assert_equal '4.9.3', info.version
+      assert_equal '1.41', info.api_version
+      assert_equal 'overlay', info.driver
+    end
+
+    it 'works the usage out from the objects: Podman reports no totals' do
+      usage = described_class.disk_usage(PodmanFixtures.listing('system_df'))
+
+      assert_equal 1, usage.images.total
+      assert_equal 1, usage.containers.total
+      assert_equal 1, usage.containers.active
+    end
+  end
+
+  describe 'the logs' do
+    it 'are the multiplexed frames of Docker' do
+      text = +''
+      decoder = MKIt::Container::Docker::StreamDemux.new
+      decoder.feed(PodmanFixtures.logs('multiplexed')) { |t| text << t }
+      decoder.flush { |t| text << t }
+
+      assert_includes text, 'to-stdout'
+      assert_includes text, 'to-stderr'
     end
   end
 

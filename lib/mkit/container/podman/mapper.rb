@@ -16,22 +16,20 @@ module MKIt
         DEFAULT_NETWORK = 'podman' # inside the container; the list of networks (and a service) call it `bridge`
 
         # the address of a container in the default network is under `podman`, and the service asks for `bridge`
+        # (or, knowing Podman, for `podman`): it is given under both
         def self.info(inspect)
           settings = inspect['NetworkSettings'] || {}
           networks = settings['Networks'] || {}
           return Docker::Mapper.info(inspect) unless networks.key?(DEFAULT_NETWORK)
 
-          renamed = networks.transform_keys { |name| name == DEFAULT_NETWORK ? 'bridge' : name }
-          Docker::Mapper.info(inspect.merge('NetworkSettings' => settings.merge('Networks' => renamed)))
+          both = networks.merge('bridge' => networks[DEFAULT_NETWORK])
+          Docker::Mapper.info(inspect.merge('NetworkSettings' => settings.merge('Networks' => both)))
         end
 
         # A removed container is `remove` in Podman (and has `init` and `cleanup` events); for Docker it is `destroy`.
         def self.event(payload)
-          event = Docker::Mapper.event(payload)
-          return event unless event.action == :remove
-
-          Event.new(kind: event.kind, action: :destroy, container_id: event.container_id,
-                    container_name: event.container_name, exit_code: event.exit_code)
+          removed = payload['Type'] == 'container' && payload['Action'] == 'remove'
+          Docker::Mapper.event(removed ? payload.merge('Action' => 'destroy') : payload)
         end
 
         # Podman keeps the images with the registry in the name

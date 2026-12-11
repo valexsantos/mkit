@@ -12,23 +12,6 @@ describe MKIt::Container::Docker::Containers do
     [type, 0, 0, 0, payload.bytesize].pack('CCCCN') + payload
   end
 
-  describe 'image_ref' do
-    it 'is what the image is created and pulled with' do
-      prefixed = Class.new(MKIt::Container::Docker::Containers) do
-        protected
-
-        def image_ref(image) = "reg/#{image}"
-      end.new(client)
-      spec = stub(name: 'p1', image: 'img')
-      MKIt::Container::Docker::Payload.expects(:new).with(spec, image: 'reg/img').twice.returns(stub(to_h: { 'Image' => 'reg/img' }))
-      client.expects(:post).with('/containers/create', { 'Image' => 'reg/img' }, { name: 'p1' }).twice.returns(nil).then.returns('Id' => 'abc')
-      client.expects(:post_raw).with('/images/create', nil, { fromImage: 'reg/img', tag: 'latest' }, read_timeout: 600).returns('')
-      client.expects(:post).with('/containers/abc/start')
-
-      assert_equal 'abc', prefixed.run(spec)
-    end
-  end
-
   describe '#run' do
     let(:spec) { stub(name: 'p1', image: 'repo:5000/img', to_h: {}) }
 

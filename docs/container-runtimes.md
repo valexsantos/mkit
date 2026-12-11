@@ -41,10 +41,10 @@ What changes, and how MKIt hides it from the rest of the code:
 
 | Podman | MKIt |
 |---|---|
-| a container in the default network has its address under `podman`; the list of networks (and a service: `network: bridge`) call that network `bridge` | the address is given on `bridge` |
+| a container in the default network has its address under `podman`; the list of networks (and a service: `network: bridge`) call that network `bridge` | the address is given under both names. A `default_network` other than `podman` in `containers.conf` is not supported |
 | a removed container sends `remove` (Docker: `destroy`), plus `init` and `cleanup` | `remove` is read as `destroy` |
 | no network `connect` event | not needed: the container already has its address when its `start` event arrives (checked by `integration/container/events_spec.rb`) |
-| images are named in full (`docker.io/library/alpine:3.20`) and a name that is not in the short-name list of Podman is refused | a name with no registry is a name of `docker.io` (as in Docker), and the images are listed as the service writes them (`alpine:3.20`) |
+| images are named in full (`docker.io/library/alpine:3.20`) | they are listed as a service writes them (`alpine:3.20`). A short name in a service is left to Podman, which looks for it among its local images (also the ones that exist only here, `localhost/app:1`) and pulls it from `docker.io` |
 | the log driver is journald: no log file (`LogPath` is empty) | no file to truncate; `mkit logs` reads the logs through the API |
 | a container killed for its memory limit ends with exit code 137, without `OOMKilled` and without an `oom` event | it shows as a pod that died with 137 |
 | `/system/df` gives neither the driver nor the mountpoint of the volumes | driver `local`, no mountpoint |

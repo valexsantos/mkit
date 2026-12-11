@@ -7,14 +7,12 @@ module MKIt
       class Payload
         MIB = 1024 * 1024
 
-        # image: the reference to create the container from (the runtime may spell it differently from the spec)
-        def initialize(spec, image: spec.image)
+        def initialize(spec)
           @spec = spec
-          @image = image
         end
 
         def to_h
-          payload = { 'Image' => @image, 'Env' => @spec.env, 'Labels' => @spec.labels, 'HostConfig' => host_config }
+          payload = { 'Image' => @spec.image, 'Env' => @spec.env, 'Labels' => @spec.labels, 'HostConfig' => host_config }
           cmd = @spec.command
           payload['Cmd'] = cmd unless cmd.empty?
           payload
