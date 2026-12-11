@@ -9,7 +9,7 @@ request.
 
 It is **simple**: one daemon, one SQLite database and one YAML file per service. Every service
 gets its own IP and DNS name, so any container runs on its default port without remapping anything by hand, and probes
-and a supervisor keep the pods alive. Docker is the runtime today; the runtime layer is made to take others.
+and a supervisor keep the pods alive. Docker and rootful Podman are the runtimes; the runtime layer is made to take others.
 
 You may read the [documentation](docs/README.md), or check its [architecture](docs/architecture.md) to see how it works inside.
 
@@ -17,7 +17,7 @@ You may read the [documentation](docs/README.md), or check its [architecture](do
 
 * Ruby
 * HAProxy
-* Docker
+* Docker or rootful Podman
 * Linux (iproute2 package)
 
 **Note:** in order to have **ssl support**, you must install `openssl-dev` package (e.g. `libssl-dev` on Ubuntu) prior to install MKIt gem, due to `eventmachine` gem native extensions.
@@ -75,7 +75,7 @@ mkit:
       restart: systemctl restart haproxy
       status:  systemctl status  haproxy
   container:
-    runtime: docker # container runtime - default: docker
+    runtime: docker # container runtime: docker (default) or podman
     socket: /var/run/docker.sock # runtime API unix socket (default: the runtime's default socket)
   database:
     env: development
@@ -115,7 +115,7 @@ mkit:
 ### [Container runtime](docs/architecture.md#container-runtime)
 
 MKIt talks to the container runtime through an abstraction (`mkit.container.runtime` and `socket` in `mkit_config.yml`).
-Docker is the only one implemented today, and the layer is made to take others.
+Docker and rootful Podman are implemented (see [Container runtimes](docs/container-runtimes.md)), and the layer is made to take others.
 
 ### Running
 
