@@ -11,7 +11,7 @@ module MKIt
   class Overview
     # services: the models; system: Container::System; host: MKIt::Host; health: MKIt::Health;
     # database: MKIt::DatabaseStatus; cache: MKIt::TtlCache for the usage report;
-    # runtime: the name of the configured one (it is in `mkit`, not in the runtime's own part, because that part is empty when the runtime does not answer)
+    # runtime: the name of the configured one (it is in `mkit`: the runtime's own part is empty when it does not answer)
     # rubocop:disable Metrics/ParameterLists -- each one is a different source of the picture, injected to be tested
     def initialize(services:, system:, host:, health:, database:, cache:, started_at:, runtime:, now: -> { Time.now })
       @services = services.to_a
