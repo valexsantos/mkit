@@ -16,6 +16,17 @@ describe MKIt::Container::Registry do
     assert_instance_of MKIt::Container::Docker::Events, api.events
   end
 
+  it 'builds the podman runtime, on the socket of Podman unless told otherwise' do
+    described_class.configure(runtime: 'podman')
+    api = described_class.api
+    assert_instance_of MKIt::Container::Podman::Containers, api.containers
+    assert_instance_of MKIt::Container::Docker::Networks, api.networks
+    assert_equal '/run/podman/podman.sock', socket_of(api)
+
+    described_class.configure(runtime: 'podman', socket: '/tmp/p.sock')
+    assert_equal '/tmp/p.sock', socket_of(described_class.api)
+  end
+
   it 'memoizes the api' do
     assert_same described_class.api, described_class.api
   end

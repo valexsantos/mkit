@@ -1,12 +1,16 @@
 # frozen_string_literal: true
 
 require 'mkit/container/docker/api'
+require 'mkit/container/podman/api'
 
 module MKIt
   module Container
     # Holds the Api of the configured runtime.
     module Registry
-      BUILDERS = { 'docker' => ->(socket) { Docker::Api.build(socket: socket) } }.freeze
+      BUILDERS = {
+        'docker' => ->(socket) { Docker::Api.build(socket: socket) },
+        'podman' => ->(socket) { Podman::Api.build(socket: socket) }
+      }.freeze
 
       class << self
         def api
