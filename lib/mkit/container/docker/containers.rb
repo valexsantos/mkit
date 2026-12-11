@@ -16,9 +16,10 @@ module MKIt
       class Containers < Container::Containers
         PULL_TIMEOUT = 600
 
-        def initialize(client)
+        def initialize(client, mapper: Mapper)
           super()
           @client = client
+          @mapper = mapper
         end
 
         # Equivalent of `docker run -d`.
@@ -47,12 +48,12 @@ module MKIt
 
         def find(id)
           inspect = inspect_raw(id)
-          inspect.nil? ? nil : Mapper.info(inspect)
+          inspect.nil? ? nil : @mapper.info(inspect)
         end
 
         # every container, running or not
         def list
-          Array(@client.get('/containers/json', all: 1)).map { |payload| Mapper.container_summary(payload) }
+          Array(@client.get('/containers/json', all: 1)).map { |payload| @mapper.container_summary(payload) }
         end
 
         def exec(id, cmd)
@@ -88,6 +89,13 @@ module MKIt
           @client.hijack("/exec/#{exec_id}/start", 'Detach' => detached, 'Tty' => !detached)
         end
 
+        protected
+
+        # How the runtime is told the image: Docker takes it as written; another runtime may need it qualified.
+        def image_ref(image)
+          image
+        end
+
         private
 
         # tty streams are raw bytes, the others are multiplexed frames
@@ -120,7 +128,7 @@ module MKIt
         def create(spec)
           created = post_create(spec)
           if created.nil? # 404: image not present locally, like `docker run` we pull it
-            pull_image(spec.image)
+            pull_image(image_ref(spec.image))
             created = post_create(spec)
             raise NotFound, "image #{spec.image} not found" if created.nil?
           end
@@ -128,7 +136,7 @@ module MKIt
         end
 
         def post_create(spec)
-          @client.post('/containers/create', Payload.new(spec).to_h, name: spec.name)
+          @client.post('/containers/create', Payload.new(spec, image: image_ref(spec.image)).to_h, name: spec.name)
         end
 
         # the daemon answers 404 when the container does not exist

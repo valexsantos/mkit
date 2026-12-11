@@ -8,13 +8,14 @@ module MKIt
     module Docker
       # Image listing through the Docker Engine API.
       class Images < Container::Images
-        def initialize(client)
+        def initialize(client, mapper: Mapper)
           super()
           @client = client
+          @mapper = mapper
         end
 
         def list
-          Array(@client.get('/images/json')).map { |payload| Mapper.image(payload) }
+          Array(@client.get('/images/json')).map { |payload| @mapper.image(payload) }
         end
 
         def remove(ref)

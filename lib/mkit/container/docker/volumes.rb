@@ -8,9 +8,10 @@ module MKIt
     module Docker
       # Volume operations through the Docker Engine API.
       class Volumes < Container::Volumes
-        def initialize(client)
+        def initialize(client, mapper: Mapper)
           super()
           @client = client
+          @mapper = mapper
         end
 
         def create(name)
@@ -24,7 +25,7 @@ module MKIt
         # with the sizes and the number of containers that use each one: only the usage report has them
         def list
           report = @client.get('/system/df', type: 'volume')
-          Array(report && report['Volumes']).map { |payload| Mapper.volume_info(payload) }
+          Array(report && report['Volumes']).map { |payload| @mapper.volume_info(payload) }
         end
 
         def remove(name)
