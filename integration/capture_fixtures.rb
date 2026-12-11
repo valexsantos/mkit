@@ -1,12 +1,15 @@
 # frozen_string_literal: true
 
-# Records what a real Docker daemon answers (container inspect, events, log frames) as the fixtures the unit specs
-# read (spec/fixtures/docker/api-<version>/). Run it with `make capture-fixtures`, never from the normal runs: the
-# output is only worth committing when the Docker version changes (the diff shows what Docker changed).
+# Records what a real daemon answers (container inspect, events, log frames) as the fixtures the unit specs read
+# (spec/fixtures/<runtime>/api-<version>/). MKIT_RUNTIME (docker, the default, or podman) and MKIT_SOCKET select the
+# daemon. Run it with `make capture-fixtures` (Docker) or by hand on the host of Podman, never from the normal runs:
+# the output is only worth committing when the daemon version changes (the diff shows what it changed).
 require 'support'
+require 'mkit/container/http/unix_client'
 require 'json'
 require 'base64'
 require 'fileutils'
+require 'timeout'
 
 module Capture
   Resource = Struct.new(:cpu_limits, :memory_limits, :memory_swap_limits)
@@ -55,7 +58,7 @@ module Capture
     attr_reader :inspects, :events, :logs, :listings
 
     def initialize
-      @client = MKIt::Container::Http::UnixClient.new(socket: ENV['MKIT_DOCKER_SOCKET'])
+      @client = MKIt::Container::Http::UnixClient.new(socket: Integration.socket || abort('set MKIT_SOCKET'))
       @inspects = {}
       @events = {}
       @logs = {}
@@ -79,7 +82,7 @@ module Capture
       @client.get('/version')['ApiVersion']
     end
 
-    def docker_version
+    def runtime_version
       @client.get('/version')['Version']
     end
 
@@ -104,6 +107,7 @@ module Capture
       oom(stream)
       start_failed(stream)
       tty(stream)
+      address_at_start_event(stream)
       exec_events(stream)
       image_pull(stream)
       multiplexed_logs
@@ -125,7 +129,7 @@ module Capture
       @listings['images'] = @client.get('/images/json')
       @listings['volumes'] = @client.get('/volumes')
       @listings['volumes_usage'] = @client.get('/system/df', type: 'volume')
-      @listings['system_info'] = @client.get('/info').merge('Name' => 'docker-host', 'ID' => 'AAAA:BBBB:CCCC')
+      @listings['system_info'] = @client.get('/info').merge('Name' => "#{Integration.runtime}-host", 'ID' => 'AAAA:BBBB:CCCC')
       @listings['system_df'] = @client.get('/system/df')
       @listings['version'] = @client.get('/version')
     end
@@ -138,6 +142,23 @@ module Capture
                    name: real)
       @client.post("/containers/#{real}/start")
       @inspects['tty_running'] = inspect_of(real)
+    end
+
+    # what the daemon says about the container at the moment its start event is read (is the address there yet?)
+    def address_at_start_event(stream)
+      net = unique(:networks)
+      named('mkit-net', net)
+      networks.create(net)
+      real = unique(:containers)
+      named('web-7', real)
+      id = start_container(name: real, network: net)
+      Timeout.timeout(15) do
+        loop do
+          event = stream.pop
+          break if event['Type'] == 'container' && event['Action'] == 'start' && event.dig('Actor', 'ID') == id
+        end
+      end
+      @inspects['at_start_event'] = inspect_of(id)
     end
 
     def exec_events(stream)
@@ -263,13 +284,13 @@ module Capture
     scenarios.names.each { |real, fake| normalizer.name(real, fake) }
     [scenarios.inspects, scenarios.events, scenarios.listings].each { |group| group.each_value { |v| normalizer.learn(v) } }
 
-    dir = File.expand_path("../spec/fixtures/docker/api-#{scenarios.api_version}", __dir__)
+    dir = File.expand_path("../spec/fixtures/#{Integration.runtime}/api-#{scenarios.api_version}", __dir__)
     scenarios.inspects.each { |name, v| write(dir, "inspect_#{name}.json", normalizer.call(v)) }
     scenarios.events.each { |name, v| write(dir, "events_#{name}.json", normalizer.call(sequence_times(v))) }
     scenarios.listings.each { |name, v| write(dir, "list_#{name}.json", normalizer.call(v)) }
     scenarios.logs.each { |name, v| write(dir, "logs_#{name}.json", v) }
-    write(dir, 'VERSION.json', 'docker' => scenarios.docker_version, 'api' => scenarios.api_version)
-    puts "fixtures of Docker #{scenarios.docker_version} (API #{scenarios.api_version}) written to #{dir}"
+    write(dir, 'VERSION.json', Integration.runtime => scenarios.runtime_version, 'api' => scenarios.api_version)
+    puts "fixtures of #{Integration.runtime} #{scenarios.runtime_version} (API #{scenarios.api_version}) written to #{dir}"
   end
 end
 
