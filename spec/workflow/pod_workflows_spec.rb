@@ -13,6 +13,7 @@ class Service; end unless defined?(Service)
 
 describe 'pod workflows' do
   let(:containers) { mock('containers') }
+  let(:networks) { stub('networks', exists?: true) }
   let(:context) { { 'pod_name' => 'p1' } }
 
   def run_all(flow)
@@ -20,12 +21,12 @@ describe 'pod workflows' do
   end
 
   describe MKIt::Workflow::CreatePodWorkflow do
-    let(:flow) { described_class.new(containers: containers) }
+    let(:flow) { described_class.new(containers: containers, networks: networks) }
 
     before { containers.stubs(:find).with('p1').returns(nil) }
 
     def spec_for_p1
-      MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
+      MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx', pods_network: 'mkit'))
     end
 
     it 'is named create_pod' do
@@ -33,14 +34,40 @@ describe 'pod workflows' do
     end
 
     it 'runs the pod container spec' do
-      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx', pods_network: 'mkit'))
       Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec, want: true, creation_error: nil))
       containers.expects(:run).with(spec)
       run_all(flow)
     end
 
+    it 'creates the network of the service first when it is not there (the runtime may be a new one)' do
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx', pods_network: 'mkit'))
+      Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec, want: true, creation_error: nil))
+      networks.stubs(:exists?).with('mkit').returns(false)
+      order = sequence('create')
+      networks.expects(:create).with('mkit').in_sequence(order)
+      containers.expects(:run).with(spec).in_sequence(order)
+      run_all(flow)
+    end
+
+    it 'leaves the network alone when it is there' do
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx', pods_network: 'mkit'))
+      Pod.stubs(:find_by_name).with('p1').returns(stub(container_spec: spec, want: true, creation_error: nil))
+      networks.expects(:create).never
+      containers.stubs(:run)
+      run_all(flow)
+    end
+
+    it 'does not touch the network of a container that already exists: it is only started' do
+      containers.stubs(:find).with('p1').returns(stub)
+      Pod.stubs(:find_by_name).with('p1').returns(stub(want: true, creation_error: nil))
+      networks.expects(:exists?).never
+      containers.expects(:start).with('p1')
+      run_all(flow)
+    end
+
     it 'wants the pod running once its container runs' do
-      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx'))
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx', pods_network: 'mkit'))
       pod = stub(container_spec: spec, creation_error: nil)
       Pod.stubs(:find_by_name).with('p1').returns(pod)
       containers.stubs(:run)
@@ -49,7 +76,7 @@ describe 'pod workflows' do
     end
 
     it 'logs why the container could not be started and lets the step fail' do
-      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx:9'))
+      spec = MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx:9', pods_network: 'mkit'))
       pod = stub(container_spec: spec, creation_error: nil)
       pod.expects(:want).never
       Pod.stubs(:find_by_name).with('p1').returns(pod)
@@ -85,7 +112,7 @@ describe 'pod workflows' do
     end
 
     describe 'run again, or racing with another creation' do
-      let(:spec) { MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx')) }
+      let(:spec) { MKIt::Container::Spec.new(name: 'p1', service: stub(image: 'nginx', pods_network: 'mkit')) }
 
       it 'starts the container that already exists instead of creating another' do
         pod = stub(container_spec: spec, want: true, creation_error: nil)
@@ -141,7 +168,7 @@ describe 'pod workflows' do
   end
 
   describe MKIt::Workflow::ReplacePodWorkflow do
-    let(:flow) { described_class.new(containers: containers) }
+    let(:flow) { described_class.new(containers: containers, networks: networks) }
     let(:context) { { 'pod_name' => 'new', 'old_pod_id' => 7, 'service_id' => 3 } }
     let(:new_pod) { stub(id: 9, ready?: false) }
 
@@ -175,7 +202,7 @@ describe 'pod workflows' do
     end
 
     it 'waits as long as mkit.workflow.ready_timeout says' do
-      flow = described_class.new(containers: containers, settings: MKIt::Workflow.settings({ 'ready_timeout' => 45 }))
+      flow = described_class.new(containers: containers, networks: networks, settings: MKIt::Workflow.settings({ 'ready_timeout' => 45 }))
       assert_equal 45, flow.run_step(flow.steps.find { |s| s.name == :wait_ready }, context).timeout
     end
 
