@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 require 'rubygems'
-require 'bundler'
+# before json: a plain require activates the newest json installed, and then the one of the Gemfile is refused
+require 'bundler/setup'
 require 'json'
 require 'yaml'
 require 'optparse'
