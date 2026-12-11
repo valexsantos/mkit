@@ -2,6 +2,8 @@
 # frozen_string_literal: true
 
 require 'rubygems'
+# first: sinatra loads json, and a plain require activates the newest one installed, not the one of the Gemfile
+require 'bundler/setup'
 
 PARAMS_CONFIG = {}
 
