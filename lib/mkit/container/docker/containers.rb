@@ -72,8 +72,10 @@ module MKIt
           tty?(id) ? Container::Utf8Buffer.decode(body) : StreamDemux.decode(body)
         end
 
+        # nil when the log driver has no file (the runtime answers an empty path)
         def log_path(id)
-          inspect_raw(id)&.dig('LogPath')
+          path = inspect_raw(id)&.dig('LogPath')
+          path unless path.to_s.empty?
         end
 
         def follow_logs(id, **query)

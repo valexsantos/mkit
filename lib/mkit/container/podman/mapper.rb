@@ -2,6 +2,7 @@
 
 require 'forwardable'
 require 'mkit/container/docker/mapper'
+require 'mkit/container/podman/image_name'
 
 module MKIt
   module Container
@@ -10,8 +11,34 @@ module MKIt
       module Mapper
         extend SingleForwardable
 
-        def_delegators Docker::Mapper, :info, :container_summary, :network, :image, :volume_info, :system_info,
-                       :disk_usage, :event
+        def_delegators Docker::Mapper, :info, :network, :system_info, :disk_usage
+
+        # A removed container is `remove` in Podman (and has `init` and `cleanup` events); for Docker it is `destroy`.
+        def self.event(payload)
+          event = Docker::Mapper.event(payload)
+          return event unless event.action == :remove
+
+          Event.new(kind: event.kind, action: :destroy, container_id: event.container_id,
+                    container_name: event.container_name, exit_code: event.exit_code)
+        end
+
+        # Podman keeps the images with the registry in the name
+        def self.image(payload)
+          tags = Array(payload['RepoTags']).map { |tag| ImageName.plain(tag) }
+          Docker::Mapper.image(payload.merge('RepoTags' => tags))
+        end
+
+        def self.container_summary(payload)
+          Docker::Mapper.container_summary(payload.merge('Image' => ImageName.plain(payload['Image'])))
+        end
+
+        # the usage report, the only one with the sizes, has neither the driver nor the mountpoint of the volumes
+        def self.volume_info(payload)
+          driver = payload['Driver'].to_s
+          mountpoint = payload['Mountpoint'].to_s
+          Docker::Mapper.volume_info(payload.merge('Driver' => driver.empty? ? 'local' : driver,
+                                                   'Mountpoint' => mountpoint.empty? ? nil : mountpoint))
+        end
       end
     end
   end
