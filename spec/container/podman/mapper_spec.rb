@@ -52,6 +52,17 @@ describe MKIt::Container::Podman::Mapper do
       assert_match(/not-a-command/, i.error)
     end
 
+    it 'gives the address on the network `bridge`: inside the container Podman calls its default network `podman`' do
+      i = info('in_default_network')
+
+      assert_match(/\A\d+\.\d+\.\d+\.\d+\z/, i.ip_on('bridge'))
+      assert_nil i.ip_on('podman')
+    end
+
+    it 'leaves the other networks as they are named' do
+      assert_includes info('running_in_network').addresses.keys, 'mkit-net'
+    end
+
     it 'maps a container with a tty' do
       assert info('tty_running').tty?
     end

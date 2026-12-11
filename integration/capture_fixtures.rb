@@ -103,6 +103,7 @@ module Capture
     def scenarios(stream)
       list_everything
       network_lifecycle(stream)
+      default_network
       exited(stream)
       oom(stream)
       start_failed(stream)
@@ -220,6 +221,16 @@ module Capture
       @inspects['stopped_in_network'] = inspect_of(id)
       containers.remove(id)
       @events['lifecycle_in_network'] = events_of(stream, id)
+    end
+
+    # the network every container is in when the service asks for `bridge` (Podman names it differently inside the
+    # container and in the list of networks)
+    def default_network
+      real = unique(:containers)
+      named('web-8', real)
+      id = start_container(name: real, network: 'bridge')
+      @inspects['in_default_network'] = inspect_of(id)
+      @listings['networks'] = @client.get('/networks')
     end
 
     def exited(stream)

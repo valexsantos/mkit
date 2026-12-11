@@ -61,8 +61,8 @@ mkit:
       status:  systemctl status  haproxy
       bin: /usr/sbin/haproxy
   container:
-    runtime: docker                  # see architecture.md#container-runtime
-    socket: /var/run/docker.sock
+    runtime: docker                  # or podman, see container-runtimes.md
+    socket: /var/run/docker.sock     # podman: /run/podman/podman.sock
   database:
     env: development
   watchdog:                          # see below
@@ -78,7 +78,7 @@ mkit:
 | `my_network.ip` | address of the host interface; the services get addresses in this network (`10.210.198.0/24` by default) |
 | `haproxy.config_dir` | where MKIt writes the HAProxy configuration of each service |
 | `haproxy.ctrl.*` | the commands that control HAProxy |
-| `container.runtime` / `container.socket` | the [container runtime](architecture.md#container-runtime) and its API socket |
+| `container.runtime` / `container.socket` | the [container runtime](container-runtimes.md) (`docker` or `podman`) and its API socket |
 | `database.env` | the environment of `database.yml` to use |
 | `clients` | the ids of the clients allowed to use the API. **Read again on every request**: adding one needs no restart |
 

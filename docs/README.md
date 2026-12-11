@@ -30,6 +30,7 @@ have the details, one subject each.
 
 | | |
 |---|---|
+| [Container runtimes](container-runtimes.md) | Docker and rootful Podman: the configuration, what Podman needs, and how it differs |
 | [Architecture](architecture.md) | how it works: startup, jobs, workflows, the container runtime and how to add one, the state of a pod, HAProxy. For those who change the code |
 | [System tests](../integration/system/README.md) | the tests that run against a real `mkitd` |
 | [Samples](../samples) | services (`apps/`), a systemd unit and a daemontools run |

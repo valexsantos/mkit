@@ -11,7 +11,19 @@ module MKIt
       module Mapper
         extend SingleForwardable
 
-        def_delegators Docker::Mapper, :info, :network, :system_info, :disk_usage
+        def_delegators Docker::Mapper, :network, :system_info, :disk_usage
+
+        DEFAULT_NETWORK = 'podman' # inside the container; the list of networks (and a service) call it `bridge`
+
+        # the address of a container in the default network is under `podman`, and the service asks for `bridge`
+        def self.info(inspect)
+          settings = inspect['NetworkSettings'] || {}
+          networks = settings['Networks'] || {}
+          return Docker::Mapper.info(inspect) unless networks.key?(DEFAULT_NETWORK)
+
+          renamed = networks.transform_keys { |name| name == DEFAULT_NETWORK ? 'bridge' : name }
+          Docker::Mapper.info(inspect.merge('NetworkSettings' => settings.merge('Networks' => renamed)))
+        end
 
         # A removed container is `remove` in Podman (and has `init` and `cleanup` events); for Docker it is `destroy`.
         def self.event(payload)

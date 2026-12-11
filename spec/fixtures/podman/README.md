@@ -4,6 +4,8 @@ The same scenarios and files as `spec/fixtures/docker/` (see its README), answer
 its Docker compatible API (`/run/podman/podman.sock`), read by the `Container::Podman` specs through `PodmanFixtures`
 (`spec/support/docker_fixtures.rb`). `api-<version>/VERSION.json` tells the Podman and API version.
 
+Extra files: `inspect_in_default_network.json` (a container started in `bridge`, which it reports as `podman`) and `list_networks.json`.
+
 Extra file: `inspect_at_start_event.json` is the inspect taken when the `start` event of the container was read (the
 address of the container must already be there: there is no network `connect` event to wait for).
 
