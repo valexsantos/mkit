@@ -2,7 +2,7 @@
 
 require 'support'
 
-describe 'Container::Docker listings and system (real daemon)' do
+describe 'Container listings and system (real daemon)' do
   it 'lists a container that was just created, with its image and state' do
     name = unique(:containers)
     start_container(name: name)
