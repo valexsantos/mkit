@@ -1,0 +1,56 @@
+{
+  "LayersSize": 0,
+  "Images": [
+    {
+      "Containers": 1,
+      "Created": 1767225600,
+      "Id": "0000000000000000000000000000000000000000000000000000000000000002",
+      "Labels": {},
+      "ParentId": "",
+      "RepoDigests": null,
+      "RepoTags": [
+        "3.20"
+      ],
+      "SharedSize": 0,
+      "Size": 8104044,
+      "VirtualSize": 0
+    }
+  ],
+  "Containers": [
+    {
+      "Id": "0000000000000000000000000000000000000000000000000000000000000011",
+      "Names": [
+        "web-0"
+      ],
+      "Image": "0000000000000000000000000000000000000000000000000000000000000002",
+      "ImageID": "0000000000000000000000000000000000000000000000000000000000000002",
+      "Command": "sh -c trap \"exit 3\" TERM; while true; do sleep 1; done",
+      "Created": 1767225600,
+      "Ports": null,
+      "SizeRw": 11250,
+      "SizeRootFs": 8115294,
+      "Labels": {},
+      "State": "running",
+      "Status": "running",
+      "HostConfig": {},
+      "NetworkSettings": null,
+      "Mounts": null
+    }
+  ],
+  "Volumes": [
+    {
+      "Driver": "",
+      "Labels": {},
+      "Mountpoint": "",
+      "Name": "data-1",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 1,
+        "Size": 0
+      }
+    }
+  ],
+  "BuildCache": [],
+  "BuilderSize": 0
+}

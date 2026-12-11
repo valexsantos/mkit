@@ -1,0 +1,26 @@
+[
+  {
+    "Id": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+    "ParentId": "",
+    "RepoTags": [
+      "docker.io/library/alpine:3.20"
+    ],
+    "RepoDigests": [
+      "docker.io/library/alpine@sha256:0000000000000000000000000000000000000000000000000000000000000012",
+      "docker.io/library/alpine@sha256:0000000000000000000000000000000000000000000000000000000000000013"
+    ],
+    "Created": 1767225600,
+    "Size": 8104044,
+    "SharedSize": 0,
+    "VirtualSize": 8104044,
+    "Labels": null,
+    "Containers": 1,
+    "Names": [
+      "docker.io/library/alpine:3.20"
+    ],
+    "Digest": "sha256:0000000000000000000000000000000000000000000000000000000000000013",
+    "History": [
+      "docker.io/library/alpine:3.20"
+    ]
+  }
+]

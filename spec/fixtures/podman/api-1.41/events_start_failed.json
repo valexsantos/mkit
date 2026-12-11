@@ -1,0 +1,22 @@
+[
+  {
+    "status": "create",
+    "id": "0000000000000000000000000000000000000000000000000000000000000009",
+    "from": "docker.io/library/alpine:3.20",
+    "Type": "container",
+    "Action": "create",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000009",
+      "Attributes": {
+        "containerExitCode": "0",
+        "image": "docker.io/library/alpine:3.20",
+        "mkit.managed": "true",
+        "name": "web-4",
+        "podId": ""
+      }
+    },
+    "scope": "local",
+    "time": 1767225600,
+    "timeNano": 1767225600000000000
+  }
+]
