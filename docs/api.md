@@ -49,7 +49,7 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 
 | endpoint | answer |
 |---|---|
-| `GET /api/v1/overview` | mkit, services, pods, host and container runtime in one answer |
+| `GET /api/v1/overview` | mkit (its version and the container runtime it drives, `docker` or `podman`), services, pods, host and the container runtime in one answer |
 | `GET /api/v1/services` | the services |
 | `GET /api/v1/services/:id` | one service, by id or by name |
 | `GET /api/v1/services/:id/config` | the definition as the YAML of `mkit create`, in `config`; `?details=true` adds status, ip, version and pods |

@@ -50,7 +50,8 @@ class ApiController < MKIt::Server
     overview = MKIt::Overview.new(
       services: services, system: runtime.system, host: MKIt::Host.new, health: MKIt::Health.of(MKIt::System),
       database: MKIt::DatabaseStatus.current,
-      cache: settings.usage_cache, started_at: settings.started_at, now: -> { now }
+      cache: settings.usage_cache, started_at: settings.started_at, runtime: MKIt::Container::Registry.runtime,
+      now: -> { now }
     )
     json(overview.to_h)
   end

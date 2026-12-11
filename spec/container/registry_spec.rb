@@ -27,6 +27,15 @@ describe MKIt::Container::Registry do
     assert_equal '/tmp/p.sock', socket_of(described_class.api)
   end
 
+  it 'says which runtime it was configured with, docker when none' do
+    described_class.configure
+    assert_equal 'docker', described_class.runtime
+    described_class.configure(runtime: 'podman')
+    assert_equal 'podman', described_class.runtime
+    described_class.configure_from('container' => {})
+    assert_equal 'docker', described_class.runtime
+  end
+
   it 'memoizes the api' do
     assert_same described_class.api, described_class.api
   end

@@ -7,6 +7,8 @@ module MKIt
   module Container
     # Holds the Api of the configured runtime.
     module Registry
+      DEFAULT_RUNTIME = 'docker'
+
       BUILDERS = {
         'docker' => ->(socket) { Docker::Api.build(socket: socket) },
         'podman' => ->(socket) { Podman::Api.build(socket: socket) }
@@ -15,6 +17,11 @@ module MKIt
       class << self
         def api
           @api ||= build(nil, nil)
+        end
+
+        # the name of the configured runtime (docker when none is configured)
+        def runtime
+          @runtime || DEFAULT_RUNTIME
         end
 
         # Selects the runtime (and its socket) used by .api.
@@ -31,9 +38,11 @@ module MKIt
         private
 
         def build(runtime, socket)
-          name = (runtime || 'docker').to_s
+          name = (runtime || DEFAULT_RUNTIME).to_s
           builder = BUILDERS[name] or raise Error, "unsupported container runtime '#{name}'"
-          builder.call(socket)
+          api = builder.call(socket)
+          @runtime = name
+          api
         end
       end
     end

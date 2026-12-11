@@ -536,6 +536,7 @@ describe ApiController do
         assert_equal 200, last_response.status
         assert_equal %w[database docker host mkit pods services], body.keys.sort
         assert_equal false, body['database']['volatile']
+        assert_equal MKIt::Container::Registry.runtime, body['mkit']['runtime']
         assert_equal [1, true], [body['services']['total'], body['docker']['available']]
         assert_equal({ 'RUNNING' => 1 }, body['pods']['by_phase'])
       end

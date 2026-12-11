@@ -38,7 +38,14 @@ describe MKIt::Overview do
 
   def overview(**over)
     described_class.new(**{ services: services, system: system, host: host, health: health, cache: cache, database: database,
-                            started_at: STARTED, now: -> { NOW_OV } }.merge(over)).to_h
+                            started_at: STARTED, runtime: 'docker', now: -> { NOW_OV } }.merge(over)).to_h
+  end
+
+  it 'says which runtime mkit drives, also when the runtime does not answer' do
+    assert_equal 'docker', overview['mkit']['runtime']
+    down = stub('system')
+    down.stubs(:info).raises(MKIt::Container::Error, 'no socket')
+    assert_equal 'podman', overview(system: down, runtime: 'podman')['mkit']['runtime']
   end
 
   it 'says which mkit it is, since when and how long it has been up, with the health of its loops' do
