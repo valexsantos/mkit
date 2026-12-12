@@ -26,6 +26,7 @@ module MKIt
       @clock = clock
       @kept = {}
       @lock = Mutex.new
+      @start = 0
     end
 
     # [{ service:, pod:, cpu_seconds:, memory_bytes:, memory_limit_bytes: }], in the order of the pods
@@ -46,11 +47,17 @@ module MKIt
 
     def ask_together(asked)
       queue = Queue.new
-      asked.each_index { |index| queue << index }
+      in_turn(asked.size).each { |index| queue << index }
       readings = {}
       workers = Array.new([@threads, asked.size].min) { Thread.new { work(queue, asked, readings) } }
       wait_for(workers)
-      @lock.synchronize { readings.dup }
+      @lock.synchronize { readings.dup.tap { @start += readings.size } }
+    end
+
+    # Where the pods are asked from changes: a read that runs out of time drops the ones at the end, and the next one
+    # starts after the ones this one read, so the same pods are not the ones that never show.
+    def in_turn(count)
+      (0...count).to_a.rotate(@lock.synchronize { @start } % [count, 1].max)
     end
 
     def work(queue, asked, readings)

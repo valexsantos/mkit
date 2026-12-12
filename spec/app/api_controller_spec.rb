@@ -637,6 +637,15 @@ describe ApiController do
         refute_includes last_response.body, 'mkit_pod_memory_limit_bytes'
       end
 
+      it 'has no limit for a service whose limit is 0m (the runtime reads 0 as no limit)' do
+        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'c1')]).tap { |s| s.resource = ApiResource.new('0m') }])
+        containers.stubs(:stats).returns(MKIt::Container::Stats.new(cpu_seconds: 1.0, memory_bytes: 10))
+        get '/metrics'
+
+        assert_includes last_response.body, 'mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 10'
+        refute_includes last_response.body, 'mkit_pod_memory_limit_bytes'
+      end
+
       it 'does not ask for a pod that does not run or has no container yet' do
         stopped = running_pod('web-2', 'c2').tap { |p| p.live = false }
         Service.stubs(:all).returns([service(pods: [stopped, running_pod('web-3', nil)])])

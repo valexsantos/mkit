@@ -64,7 +64,7 @@ module MKIt
     # the limit is written "512m", "512Mi" or "1Gi" (see Quantity)
     def memory_limit_bytes(srv)
       mib = MKIt::Quantity.mebibytes(srv.resource&.memory_limits)
-      mib && mib * 1024 * 1024
+      mib * 1024 * 1024 if mib&.positive? # 0 is no limit for the runtime
     end
 
     # the YAML of a service in the body of the request (what `mkit create` reads from a file)

@@ -8,7 +8,7 @@ require 'mkit/app/helpers/pod_stats'
 # The CPU and memory of the pods that are running, for GET /metrics: read together, kept for a few seconds, and what
 # could not be read is left out (never said as zero).
 describe MKIt::PodStats do
-  # answers by container id: a Stats, nil, an Exception to raise, or a number of seconds to hang
+  # answers by container id: a Stats, nil, an Exception to raise, a number of seconds to hang, or [seconds, Stats]
   class FakeStatsContainers
     attr_reader :calls
 
@@ -23,6 +23,7 @@ describe MKIt::PodStats do
       answer = @answers.fetch(id)
       return sleep(answer) if answer.is_a?(Numeric)
       raise answer if answer.is_a?(Exception)
+      return answer.last.tap { sleep(answer.first) } if answer.is_a?(Array) # [seconds it takes, the reading]
 
       answer
     end
@@ -82,6 +83,19 @@ describe MKIt::PodStats do
 
     assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2.0
     assert_equal %w[web-a], result.map { |r| r[:pod] }
+  end
+
+  it 'does not drop the same pods on every scrape when it runs out of time: the next read goes on where this one stopped' do
+    pods = (1..10).map { |i| pod("c#{i}") }
+    subject = described_class.new(containers: FakeStatsContainers.new((1..10).to_h { |i| ["c#{i}", [0.3, used]] }), ttl: 0,
+                                  timeout: 0.7, threads: 2)
+    seen = []
+    first = subject.read(pods).map { |r| r[:pod] }
+    seen |= first
+    3.times { seen |= subject.read(pods).map { |r| r[:pod] } }
+
+    assert_operator first.size, :<, 10 # it did run out of time
+    assert_equal pods.map { |p| p[:pod] }.sort, seen.sort
   end
 
   it 'asks the runtime once for the same container within the ttl' do
