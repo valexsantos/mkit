@@ -109,6 +109,47 @@ describe MKIt::EasySSL do
     end
   end
 
+  describe 'how long the certificate is valid' do
+    let(:day) { 24 * 60 * 60 }
+
+    def days_left
+      cert = OpenSSL::X509::Certificate.new(File.read(path(MKIt::Utils::MKIT_CRT)))
+      ((cert.not_after - Time.now) / day).round
+    end
+
+    it 'is 10 years (3650 days) unless the configuration says otherwise' do
+      described_class.create_self_certificate(dir)
+
+      assert_equal 3650, days_left
+    end
+
+    it 'is the number of days it is asked for' do
+      described_class.create_self_certificate(dir, validity_days: 90)
+
+      assert_equal 90, days_left
+    end
+
+    it 'is read from tls.validity_days of the configuration' do
+      assert_equal 365, described_class.validity_days('tls' => { 'validity_days' => 365 })
+    end
+
+    it 'is 3650 days when the configuration does not say, or has no tls' do
+      assert_equal 3650, described_class.validity_days('tls' => { 'names' => ['a'] })
+      assert_equal 3650, described_class.validity_days({})
+      assert_equal 3650, described_class.validity_days(nil)
+    end
+
+    [0, -5, 1.5, '3650', true].each do |value|
+      it "refuses #{value.inspect}: it must be a whole number of days, 1 or more" do
+        error = assert_raises(MKIt::InvalidConfigurationException) do
+          described_class.validity_days('tls' => { 'validity_days' => value })
+        end
+
+        assert_match(/tls\.validity_days must be an integer >= 1, not #{Regexp.escape(value.inspect)}/, error.message)
+      end
+    end
+  end
+
   describe '.problems' do
     NOW_SSL = Time.utc(2026, 12, 7, 12)
 

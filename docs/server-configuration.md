@@ -82,6 +82,7 @@ mkit:
 | `database.env` | the environment of `database.yml` to use |
 | `clients` | the ids of the clients allowed to use the API. **Read again on every request**: adding one needs no restart |
 | `tls.names` | names or addresses to add to the certificate of the server (see [the certificate](#the-certificate)), read when it is made |
+| `tls.validity_days` | how many days the certificate of the server is valid, a whole number of 1 or more; `3650` (10 years) without it. Read when it is made |
 
 ### HAProxy
 
@@ -214,18 +215,19 @@ The `environment` of a **service** is not expanded: there a `$` is just a `$`.
 ### The certificate
 
 The first time it runs, `mkitd` makes a self-signed certificate (`mkit.crt`, with `mkit.key`, and `mkit.pem` for HAProxy) that is
-valid for 20 years. Its `subjectAltName` has the address of `my_network.ip`, `localhost`, `127.0.0.1`, the host name and the
+valid for 10 years (`tls.validity_days`, 3650 by default). Its `subjectAltName` has the address of `my_network.ip`, `localhost`, `127.0.0.1`, the host name and the
 names in `tls.names`, so that a client that verifies it can connect by any of them:
 
 ```yaml
 mkit:
   tls:
     names: [mkit.example.com, 203.0.113.7]   # where the server is reached from outside
+    validity_days: 3650                      # 10 years
 ```
 
 A client that verifies the certificate (Prometheus, `curl --cacert`) trusts that same file (`ca_file: mkit.crt`) and refuses it
 if the address it connects to is not among the names, or if it has expired. At startup `mkitd` warns when the certificate has
-expired, expires in 30 days, or has no `subjectAltName` (a certificate made by an older MKIt). It never replaces one: to make a
+expired, expires in 30 days, or has no `subjectAltName` (a certificate made by an older MKIt). It never replaces one, and `tls.validity_days` only counts when it is made: to make a
 new one, remove `mkit.crt`, `mkit.key` and `mkit.pem` from the configuration directory and restart (whoever trusts the old one
 has to trust the new one).
 

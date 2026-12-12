@@ -4,13 +4,14 @@ require 'openssl'
 require 'ipaddr'
 require 'securerandom'
 require 'socket'
+require 'mkit/exceptions'
 
 module MKIt
   # The certificate of the server (the API, the dashboard and, as mkit.pem, HAProxy's default one): a self-signed one,
   # made the first time the daemon runs. A client that verifies it (Prometheus, curl --cacert) needs the names it
   # connects to in its subjectAltName, and a certificate that has not expired.
   class EasySSL
-    YEARS = 20
+    DEFAULT_VALIDITY_DAYS = 3650 # 10 years
     WARN_DAYS = 30
     DAY = 24 * 60 * 60
 
@@ -22,13 +23,25 @@ module MKIt
         .map { |name| name.to_s.strip }.reject(&:empty?).uniq
     end
 
+    # How many days a new certificate is valid: `tls.validity_days` of the configuration, 10 years without it.
+    # It only counts when the certificate is made: one that is already there keeps its own.
+    def self.validity_days(mkit_config)
+      days = (mkit_config || {}).dig('tls', 'validity_days')
+      return DEFAULT_VALIDITY_DAYS if days.nil?
+      return days if days.is_a?(Integer) && days >= 1
+
+      raise InvalidConfigurationException,
+            "MKIt :: Invalid Configuration :: tls.validity_days must be an integer >= 1, not #{days.inspect}"
+    end
+
     # Makes the certificate, the key and the pem of HAProxy, unless the certificate is already there (it is never
-    # replaced: others may trust it). names: what goes into its subjectAltName (see .names).
-    def self.create_self_certificate(cert_dir, names: [])
+    # replaced: others may trust it). names: what goes into its subjectAltName (see .names), validity_days: how long
+    # it is valid (see .validity_days).
+    def self.create_self_certificate(cert_dir, names: [], validity_days: DEFAULT_VALIDITY_DAYS)
       return if File.exist?("#{cert_dir}/#{MKIt::Utils::MKIT_CRT}")
 
       key = OpenSSL::PKey::RSA.new 4096
-      cert = certificate_for(key, names)
+      cert = certificate_for(key, names, validity_days)
       # my cert and key files: the key, and the pem that has it too, are for their owner only
       write "#{cert_dir}/#{MKIt::Utils::MKIT_CRT}", cert.to_pem, 0o644
       write "#{cert_dir}/#{MKIt::Utils::MKIT_KEY}", key.to_pem, 0o600
@@ -62,13 +75,13 @@ module MKIt
       File.open(path, 'w', mode) { |io| io.write content }
     end
 
-    def self.certificate_for(key, names)
+    def self.certificate_for(key, names, validity_days)
       name = OpenSSL::X509::Name.parse '/CN=MKIt/DC=server'
       cert = OpenSSL::X509::Certificate.new
       cert.version = 2
       cert.serial = SecureRandom.random_number(2**63) + 1
       cert.not_before = Time.now - DAY
-      cert.not_after = Time.now + (YEARS * 365 * DAY)
+      cert.not_after = Time.now + (validity_days * DAY)
       cert.public_key = key.public_key
       cert.subject = name
       cert.issuer = name
