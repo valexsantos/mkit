@@ -14,14 +14,14 @@ other_restarts=$(pod_field "$other" restart_count)
 say "  killing $pod; the other pod is $other"
 
 step "the first kill: it is started again at once"
-host "docker kill $pod" >/dev/null
+engine_kill "$pod"
 wait_for 30 pod_running "$pod" || bad "$pod was not started again"
 expect "crashes counted" 1 "$(pod_field "$pod" crash_count)"
 
 step "killed again right away: it waits for the backoff, and mkit says so"
 shows_restarting() { m status "$name" 2>/dev/null | grep -q RESTARTING; }
 t_kill=$(date +%s)
-host "docker kill $pod" >/dev/null
+engine_kill "$pod"
 wait_for 10 shows_restarting || bad "mkit status did not show the pod as RESTARTING"
 wait_for 60 pod_running "$pod" || bad "$pod was not started again"
 elapsed=$(($(date +%s) - t_kill))

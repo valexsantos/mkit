@@ -2,7 +2,7 @@
 
 require 'support'
 
-describe 'Container::Docker::Containers (real daemon)' do
+describe 'Container::Containers (real daemon)' do
   describe 'run / find' do
     it 'creates (pulling the image) and starts the container' do
       id = start_container
@@ -105,8 +105,14 @@ describe 'Container::Docker::Containers (real daemon)' do
       refute_includes containers.logs(id, tail: 1), 'one'
     end
 
-    it 'has the log file of the json-file driver' do
-      assert_match(%r{/containers/.+-json\.log\z}, containers.log_path(start_container))
+    it 'has the log file of the json-file driver, and none for a driver that has no file (Podman: journald)' do
+      path = containers.log_path(start_container)
+
+      if Integration.runtime == 'podman'
+        assert_nil path
+      else
+        assert_match(%r{/containers/.+-json\.log\z}, path)
+      end
     end
 
     it 'streams the output until the container ends' do

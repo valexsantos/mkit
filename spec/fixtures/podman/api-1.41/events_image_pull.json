@@ -1,0 +1,20 @@
+[
+  {
+    "status": "pull",
+    "id": "0000000000000000000000000000000000000000000000000000000000000010",
+    "Type": "image",
+    "Action": "pull",
+    "Actor": {
+      "ID": "0000000000000000000000000000000000000000000000000000000000000010",
+      "Attributes": {
+        "containerExitCode": "0",
+        "image": "",
+        "name": "docker.io/library/busybox:1.36",
+        "podId": ""
+      }
+    },
+    "scope": "local",
+    "time": 1767225600,
+    "timeNano": 1767225600000000000
+  }
+]

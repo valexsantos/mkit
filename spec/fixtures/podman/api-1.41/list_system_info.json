@@ -1,0 +1,163 @@
+{
+  "ID": "AAAA:BBBB:CCCC",
+  "Containers": 1,
+  "ContainersRunning": 1,
+  "ContainersPaused": 0,
+  "ContainersStopped": 0,
+  "Images": 1,
+  "Driver": "overlay",
+  "DriverStatus": [
+    [
+      "Supports d_type",
+      "true"
+    ],
+    [
+      "Native Overlay Diff",
+      "true"
+    ],
+    [
+      "Using metacopy",
+      "false"
+    ],
+    [
+      "Supports shifting",
+      "true"
+    ],
+    [
+      "Supports volatile",
+      "true"
+    ],
+    [
+      "Backing Filesystem",
+      "extfs"
+    ]
+  ],
+  "Plugins": {
+    "Volume": [
+      "local"
+    ],
+    "Network": [
+      "bridge",
+      "macvlan",
+      "ipvlan"
+    ],
+    "Authorization": null,
+    "Log": [
+      "k8s-file",
+      "none",
+      "passthrough",
+      "journald"
+    ]
+  },
+  "MemoryLimit": true,
+  "SwapLimit": false,
+  "KernelMemory": false,
+  "KernelMemoryTCP": false,
+  "CpuCfsPeriod": false,
+  "CpuCfsQuota": false,
+  "CPUShares": false,
+  "CPUSet": false,
+  "PidsLimit": true,
+  "IPv4Forwarding": true,
+  "BridgeNfIptables": true,
+  "BridgeNfIp6tables": true,
+  "Debug": false,
+  "NFd": 113,
+  "OomKillDisable": false,
+  "NGoroutines": 14,
+  "SystemTime": "2026-01-01T00:00:00.000000000Z",
+  "LoggingDriver": "",
+  "CgroupDriver": "systemd",
+  "NEventsListener": 0,
+  "KernelVersion": "6.8.0-155-generic",
+  "OperatingSystem": "ubuntu",
+  "OSVersion": "24.04",
+  "OSType": "linux",
+  "Architecture": "amd64",
+  "IndexServerAddress": "",
+  "RegistryConfig": {
+    "AllowNondistributableArtifactsCIDRs": [],
+    "AllowNondistributableArtifactsHostnames": [],
+    "InsecureRegistryCIDRs": [],
+    "IndexConfigs": {},
+    "Mirrors": []
+  },
+  "NCPU": 1,
+  "MemTotal": 2060115968,
+  "GenericResources": null,
+  "DockerRootDir": "/var/lib/containers/storage",
+  "HttpProxy": "",
+  "HttpsProxy": "",
+  "NoProxy": "",
+  "Name": "podman-host",
+  "Labels": null,
+  "ExperimentalBuild": true,
+  "ServerVersion": "4.9.3",
+  "Runtimes": {
+    "crun": {
+      "path": "/usr/bin/crun"
+    },
+    "crun-wasm": {
+      "path": "/usr/bin/crun-wasm"
+    },
+    "kata": {
+      "path": "/usr/bin/kata-runtime"
+    },
+    "krun": {
+      "path": "/usr/bin/krun"
+    },
+    "ocijail": {
+      "path": "/usr/local/bin/ocijail"
+    },
+    "runc": {
+      "path": "/usr/bin/runc"
+    },
+    "runj": {
+      "path": "/usr/local/bin/runj"
+    },
+    "runsc": {
+      "path": "/usr/bin/runsc"
+    },
+    "youki": {
+      "path": "/usr/local/bin/youki"
+    }
+  },
+  "DefaultRuntime": "crun",
+  "Swarm": {
+    "NodeID": "",
+    "NodeAddr": "",
+    "LocalNodeState": "inactive",
+    "ControlAvailable": false,
+    "Error": "",
+    "RemoteManagers": null
+  },
+  "LiveRestoreEnabled": false,
+  "Isolation": "",
+  "InitBinary": "",
+  "ContainerdCommit": {
+    "ID": "",
+    "Expected": ""
+  },
+  "RuncCommit": {
+    "ID": "",
+    "Expected": ""
+  },
+  "InitCommit": {
+    "ID": "",
+    "Expected": ""
+  },
+  "SecurityOptions": [
+    "name=apparmor",
+    "name=seccomp,profile=default"
+  ],
+  "ProductLicense": "Apache-2.0",
+  "Warnings": [],
+  "BuildahVersion": "1.33.7",
+  "CPURealtimePeriod": false,
+  "CPURealtimeRuntime": false,
+  "CgroupVersion": "2",
+  "Rootless": false,
+  "SwapFree": 3021463552,
+  "SwapTotal": 3072323584,
+  "Uptime": "1h 33m 35.00s (Approximately 0.04 days)"
+}

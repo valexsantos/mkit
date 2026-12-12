@@ -2,7 +2,7 @@
 
 require 'support'
 
-describe 'Container::Docker::Events (real daemon)' do
+describe 'Container::Events (real daemon)' do
   # collects the events of the stream in a thread, until the test ends
   def listen
     events = Queue.new
@@ -15,7 +15,7 @@ describe 'Container::Docker::Events (real daemon)' do
   # the stream only brings what happens after it is open: provoke events until the first one arrives
   def wait_for_stream(events)
     eventually(message: 'the event stream did not start') do
-      networks.create(unique(:networks))
+      start_container(command: 'true')
       sleep 0.3
       !events.empty?
     end
@@ -40,17 +40,18 @@ describe 'Container::Docker::Events (real daemon)' do
         actions.include?(:destroy)
       end
 
-      assert_equal %i[create start die destroy], actions.reject { |a| %i[kill stop].include?(a) }
+      assert_equal %i[create start die destroy], actions.reject { |a| %i[kill stop init cleanup].include?(a) }
     end
   end
 
   it 'carries the exit code of the die event' do
     listen do |events|
       wait_for_stream(events)
-      start_container(command: 'sh -c "exit 7"')
+      name = unique(:containers)
+      start_container(name: name, command: 'sh -c "exit 7"')
       die = nil
       eventually(message: 'no die event') do
-        die = drain(events).find { |e| e.kind == :container && e.action == :die }
+        die = drain(events).find { |e| e.kind == :container && e.action == :die && e.container_name == name }
       end
 
       assert_equal 7, die.exit_code
@@ -58,6 +59,8 @@ describe 'Container::Docker::Events (real daemon)' do
   end
 
   it 'reports the network events with the container involved' do
+    skip 'Podman sends no network events' if Integration.runtime == 'podman'
+
     listen do |events|
       wait_for_stream(events)
       net = unique(:networks)
@@ -109,6 +112,8 @@ describe 'Container::Docker::Events (real daemon)' do
     end
 
     it 'connects the network before the container starts' do
+      skip 'Podman sends no network events: the address is there at the start (see above)' if Integration.runtime == 'podman'
+
       listen do |events|
         wait_for_stream(events)
         net = unique(:networks)

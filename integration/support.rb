@@ -7,11 +7,12 @@ require 'minitest/autorun'
 require 'securerandom'
 require 'timeout'
 require 'mkit/ctypes'
-require 'mkit/container/docker/api'
+require 'mkit/container/registry'
 require 'mkit/container/spec'
 
-# Integration tests run against a real Docker daemon (see docker-compose.integration.yml), never the host's:
-# MKIT_DOCKER_SOCKET selects the socket. Everything a test creates is named mkit-it-* and removed afterwards.
+# Integration tests run against a real daemon, never the host's (Docker: docker-compose.integration.yml; Podman: the
+# test VM). MKIT_RUNTIME selects the runtime (docker, the default, or podman) and MKIT_SOCKET its socket
+# (MKIT_DOCKER_SOCKET is the older name). Everything a test creates is named mkit-it-* and removed afterwards.
 module Integration
   IMAGE = 'alpine:3.20'
   # exits with 3 when stopped (sleep alone, as pid 1, ignores SIGTERM and docker kills it after 10s)
@@ -23,8 +24,16 @@ module Integration
   FakeEnv = Struct.new(:ctype, :key, :value)
   FakeVolume = Struct.new(:name, :path)
 
+  def self.runtime
+    ENV['MKIT_RUNTIME'] || 'docker'
+  end
+
+  def self.socket
+    ENV['MKIT_SOCKET'] || ENV['MKIT_DOCKER_SOCKET']
+  end
+
   def self.api
-    @api ||= MKIt::Container::Docker::Api.build(socket: ENV['MKIT_DOCKER_SOCKET'])
+    @api ||= MKIt::Container::Registry.configure(runtime: runtime, socket: socket)
   end
 
   # Helpers for the tests: unique names, spec builder and cleanup of what was created.

@@ -16,11 +16,11 @@ wait_for 60 nothing_live || bad "the pods did not stop"
 sleep 20 # long enough for the supervisor to have started them if it wanted to
 for pod in $pods; do expect "container of $pod after waiting" exited "$(container_state "$pod")"; done
 
-step "a docker stop made from outside is undone"
+step "a stop made from outside the engine is undone"
 m start "$name" >/dev/null || die "start failed"
 wait_ready "$name" 120 || die "the service did not come back"
 pod=$(echo "$pods" | sed -n 1p)
-host "docker stop $pod" >/dev/null
+engine_stop "$pod"
 wait_for 60 pod_running "$pod" || bad "$pod was not started again"
 wait_ready "$name" 120 || bad "the service is not ready again"
 

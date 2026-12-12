@@ -16,9 +16,10 @@ module MKIt
       class Containers < Container::Containers
         PULL_TIMEOUT = 600
 
-        def initialize(client)
+        def initialize(client, mapper: Mapper)
           super()
           @client = client
+          @mapper = mapper
         end
 
         # Equivalent of `docker run -d`.
@@ -47,12 +48,12 @@ module MKIt
 
         def find(id)
           inspect = inspect_raw(id)
-          inspect.nil? ? nil : Mapper.info(inspect)
+          inspect.nil? ? nil : @mapper.info(inspect)
         end
 
         # every container, running or not
         def list
-          Array(@client.get('/containers/json', all: 1)).map { |payload| Mapper.container_summary(payload) }
+          Array(@client.get('/containers/json', all: 1)).map { |payload| @mapper.container_summary(payload) }
         end
 
         def exec(id, cmd)
@@ -71,8 +72,10 @@ module MKIt
           tty?(id) ? Container::Utf8Buffer.decode(body) : StreamDemux.decode(body)
         end
 
+        # nil when the log driver has no file (the runtime answers an empty path)
         def log_path(id)
-          inspect_raw(id)&.dig('LogPath')
+          path = inspect_raw(id)&.dig('LogPath')
+          path unless path.to_s.empty?
         end
 
         def follow_logs(id, **query)

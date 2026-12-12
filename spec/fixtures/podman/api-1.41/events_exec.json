@@ -1,0 +1,102 @@
+[
+  {
+    "status": "create",
+    "id": "000000000000000000000000000000000000000000000000000000000000000f",
+    "from": "docker.io/library/alpine:3.20",
+    "Type": "container",
+    "Action": "create",
+    "Actor": {
+      "ID": "000000000000000000000000000000000000000000000000000000000000000f",
+      "Attributes": {
+        "containerExitCode": "0",
+        "image": "docker.io/library/alpine:3.20",
+        "mkit.managed": "true",
+        "name": "web-6",
+        "podId": ""
+      }
+    },
+    "scope": "local",
+    "time": 1767225600,
+    "timeNano": 1767225600000000000
+  },
+  {
+    "status": "init",
+    "id": "000000000000000000000000000000000000000000000000000000000000000f",
+    "from": "docker.io/library/alpine:3.20",
+    "Type": "container",
+    "Action": "init",
+    "Actor": {
+      "ID": "000000000000000000000000000000000000000000000000000000000000000f",
+      "Attributes": {
+        "containerExitCode": "0",
+        "image": "docker.io/library/alpine:3.20",
+        "mkit.managed": "true",
+        "name": "web-6",
+        "podId": ""
+      }
+    },
+    "scope": "local",
+    "time": 1767225601,
+    "timeNano": 1767225601000000000
+  },
+  {
+    "status": "start",
+    "id": "000000000000000000000000000000000000000000000000000000000000000f",
+    "from": "docker.io/library/alpine:3.20",
+    "Type": "container",
+    "Action": "start",
+    "Actor": {
+      "ID": "000000000000000000000000000000000000000000000000000000000000000f",
+      "Attributes": {
+        "containerExitCode": "0",
+        "image": "docker.io/library/alpine:3.20",
+        "mkit.managed": "true",
+        "name": "web-6",
+        "podId": ""
+      }
+    },
+    "scope": "local",
+    "time": 1767225602,
+    "timeNano": 1767225602000000000
+  },
+  {
+    "status": "exec",
+    "id": "000000000000000000000000000000000000000000000000000000000000000f",
+    "from": "docker.io/library/alpine:3.20",
+    "Type": "container",
+    "Action": "exec",
+    "Actor": {
+      "ID": "000000000000000000000000000000000000000000000000000000000000000f",
+      "Attributes": {
+        "containerExitCode": "0",
+        "image": "docker.io/library/alpine:3.20",
+        "mkit.managed": "true",
+        "name": "web-6",
+        "podId": ""
+      }
+    },
+    "scope": "local",
+    "time": 1767225603,
+    "timeNano": 1767225603000000000
+  },
+  {
+    "status": "exec_died",
+    "id": "000000000000000000000000000000000000000000000000000000000000000f",
+    "from": "docker.io/library/alpine:3.20",
+    "Type": "container",
+    "Action": "exec_died",
+    "Actor": {
+      "ID": "000000000000000000000000000000000000000000000000000000000000000f",
+      "Attributes": {
+        "containerExitCode": "0",
+        "image": "docker.io/library/alpine:3.20",
+        "mkit.managed": "true",
+        "name": "web-6",
+        "podId": ""
+      }
+    },
+    "scope": "local",
+    "time": 1767225604,
+    "timeNano": 1767225604000000000
+  }
+]

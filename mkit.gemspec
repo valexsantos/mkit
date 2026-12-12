@@ -39,6 +39,8 @@ Gem::Specification.new do |s|
   s.add_runtime_dependency 'standalone_migrations', '~> 7.1', '< 7.2.0'
   s.add_runtime_dependency 'thin', '~> 1.8', '= 1.8.2'
   s.add_runtime_dependency 'faye-websocket', '= 0.11.3'
+  # activesupport 7.1 parses with JSON.parse(..., quirks_mode: true), which json 3 refuses
+  s.add_runtime_dependency 'json', '>= 2.6', '< 3'
   s.add_runtime_dependency 'json_schemer', '~> 2.5', '>= 2.5.0'
   s.add_development_dependency 'minitest', '~> 5.20'
   s.add_development_dependency 'mocha', '~> 3.0'

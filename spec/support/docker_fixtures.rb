@@ -3,15 +3,18 @@
 require 'json'
 require 'base64'
 
-# Payloads recorded from a real Docker daemon (make capture-fixtures), see spec/fixtures/docker/api-*/VERSION.json.
-module DockerFixtures
-  DIR = File.expand_path('../fixtures/docker', __dir__)
+# Payloads recorded from a real daemon (make capture-fixtures), see spec/fixtures/<runtime>/api-*/VERSION.json.
+class RuntimeFixtures
+  ROOT = File.expand_path('../fixtures', __dir__)
 
-  module_function
+  def initialize(runtime)
+    @runtime = runtime
+  end
 
   # newest recorded API version
   def api_dir
-    Dir[File.join(DIR, 'api-*')].max_by { |d| Gem::Version.new(File.basename(d).delete_prefix('api-')) }
+    dirs = Dir[File.join(ROOT, @runtime, 'api-*')]
+    dirs.max_by { |d| Gem::Version.new(File.basename(d).delete_prefix('api-')) }
   end
 
   def inspect_of(name)
@@ -36,3 +39,6 @@ module DockerFixtures
     JSON.parse(File.read(File.join(api_dir, file)))
   end
 end
+
+DockerFixtures = RuntimeFixtures.new('docker')
+PodmanFixtures = RuntimeFixtures.new('podman')

@@ -105,8 +105,9 @@ Every service gets a dedicated IP on a host interface. The HAProxy configuration
 
 ## Container runtime
 
-MKIt talks to the container runtime through an abstraction in `lib/mkit/container`. Docker is the only runtime
-implemented today; the layout is meant to make others (e.g. Podman) easy to add.
+MKIt talks to the container runtime through an abstraction in `lib/mkit/container`. Docker and (rootful) Podman are
+implemented; the layout is meant to make others easy to add. What each one needs and how they differ is in
+[Container runtimes](container-runtimes.md).
 
 ### Configuration
 
@@ -114,8 +115,8 @@ implemented today; the layout is meant to make others (e.g. Podman) easy to add.
 # /etc/mkit/mkit_config.yml
 mkit:
   container:
-    runtime: docker                  # default
-    socket: /var/run/docker.sock     # default
+    runtime: docker                  # default; or podman
+    socket: /var/run/docker.sock     # default of docker (podman: /run/podman/podman.sock)
 ```
 
 ### Design
@@ -167,7 +168,9 @@ Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFo
 
 1. Create `lib/mkit/container/<runtime>/` with subclasses of `Container::Containers`, `Networks`, `Volumes`
    `Images`, `System` and `Events`, and a module that builds a `Container::Api` (see `docker/api.rb`). A runtime exposing a
-   Docker compatible API (Podman) can subclass the `Docker::*` classes and override only what differs.
+   Docker compatible API does what `podman/` does: `Docker::Api.build` takes the `mapper:`, the `containers:` class and
+   the `default_socket:` of the runtime, and `Podman::Mapper` overrides only the payloads that differ (events, image
+   names, the name of the default network).
 2. Map your runtime payloads to `Container::Info` and `Container::Event`, and the pod `Container::Spec` to the
    create request.
 3. Register a builder in `Container::Registry::BUILDERS`.

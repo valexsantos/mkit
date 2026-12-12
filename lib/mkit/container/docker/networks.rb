@@ -9,9 +9,10 @@ module MKIt
     module Docker
       # Network operations through the Docker Engine API.
       class Networks < Container::Networks
-        def initialize(client)
+        def initialize(client, mapper: Mapper)
           super()
           @client = client
+          @mapper = mapper
         end
 
         # a 409 is the network that is already there (the one that got there first wins)
@@ -28,12 +29,12 @@ module MKIt
         end
 
         def list
-          Array(@client.get('/networks')).map { |payload| Mapper.network(payload) }
+          Array(@client.get('/networks')).map { |payload| @mapper.network(payload) }
         end
 
         def detail(name)
           payload = @client.get("/networks/#{name}")
-          payload && Mapper.network(payload)
+          payload && @mapper.network(payload)
         end
 
         def attach(network, container)

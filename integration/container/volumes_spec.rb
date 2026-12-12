@@ -2,7 +2,7 @@
 
 require 'support'
 
-describe 'Container::Docker::Volumes (real daemon)' do
+describe 'Container::Volumes (real daemon)' do
   it 'creates, finds and removes a volume' do
     name = unique(:volumes)
     volumes.create(name)

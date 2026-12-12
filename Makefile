@@ -52,6 +52,9 @@ capture-fixtures:
 	docker compose -f docker-compose.integration.yml run --rm -e MKIT_TARGET=capture-fixtures-run tests; \
 	status=$$?; docker compose -f docker-compose.integration.yml down; exit $$status
 
+# Podman is recorded on the host that has it (rootful, its socket as a member of the socket group):
+#   MKIT_RUNTIME=podman MKIT_SOCKET=/run/podman/podman.sock bundle exec ruby -Ilib -Iintegration integration/capture_fixtures.rb
+
 # inside the tests container; the files it writes get the owner of the checkout, not root
 capture-fixtures-run:
 	bundle exec ruby -Ilib -Iintegration integration/capture_fixtures.rb

@@ -1,0 +1,56 @@
+[
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000011",
+    "Names": [
+      "/web-0"
+    ],
+    "Image": "docker.io/library/alpine:3.20",
+    "ImageID": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+    "Command": "sh -c trap \"exit 3\" TERM; while true; do sleep 1; done",
+    "Created": 1767225600,
+    "Ports": [],
+    "Labels": {
+      "mkit.managed": "true"
+    },
+    "State": "running",
+    "Status": "Up Less than a second",
+    "NetworkSettings": {
+      "Networks": {
+        "podman": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": [
+            "000000000000"
+          ],
+          "NetworkID": "podman",
+          "EndpointID": "",
+          "Gateway": "10.0.0.3",
+          "IPAddress": "10.0.0.7",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "MacAddress": "02:42:ac:11:00:02",
+          "DriverOpts": null
+        }
+      }
+    },
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "data-1",
+        "Source": "/var/lib/containers/storage/volumes/data-1/_data",
+        "Destination": "/data",
+        "Driver": "local",
+        "Mode": "",
+        "RW": true,
+        "Propagation": "rprivate"
+      }
+    ],
+    "Name": "",
+    "Config": null,
+    "NetworkingConfig": null,
+    "Platform": null,
+    "AdjustCPUShares": false
+  }
+]

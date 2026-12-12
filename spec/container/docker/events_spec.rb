@@ -15,4 +15,15 @@ describe MKIt::Container::Docker::Events do
     assert_equal %i[container network container container network container container container], got.map(&:kind)
     assert_equal 1, got.map(&:container_id).uniq.size
   end
+
+  it 'maps with the mapper it is given' do
+    mapper = mock('mapper')
+    mapper.expects(:event).with({ 'a' => 1 }).returns(:mapped)
+    client = mock('client')
+    client.expects(:stream).with('/events').yields('a' => 1)
+    got = []
+    described_class.new(client, mapper: mapper).each { |e| got << e }
+
+    assert_equal [:mapped], got
+  end
 end

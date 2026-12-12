@@ -144,6 +144,7 @@ main.stale { opacity: 0.55; }
 [data-tone="serious"] { --tone: var(--serious); }
 [data-tone="critical"] { --tone: var(--critical); }
 [data-tone="neutral"] { --tone: var(--muted); }
+[data-tone="info"] { --tone: var(--series); } /* what is not a state: the runtime */
 
 .badge {
   display: inline-flex;

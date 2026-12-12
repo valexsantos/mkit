@@ -17,3 +17,11 @@
 : "${RUNS:=3}"
 # the configuration file of mkitd on that host (only read): pod_environment.sh needs two variables in mkit.pod.environment
 : "${MKIT_CONFIG:=/etc/mkit/mkit_config.yml}"
+# the container engine of that host (docker or podman) and the socket of its API: the tests read and act on the
+# containers through it (the command line of a rootful Podman needs root)
+: "${MKIT_ENGINE:=docker}"
+case "$MKIT_ENGINE" in
+  docker) : "${MKIT_ENGINE_SOCKET:=/var/run/docker.sock}" ;;
+  podman) : "${MKIT_ENGINE_SOCKET:=/run/podman/podman.sock}" ;;
+  *) echo "MKIT_ENGINE must be docker or podman, not '$MKIT_ENGINE'" >&2; exit 2 ;;
+esac

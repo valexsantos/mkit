@@ -1,0 +1,119 @@
+[
+  {
+    "Name": "mkit-net",
+    "Id": "000000000000000000000000000000000000000000000000000000000000002e",
+    "Created": "2026-01-01T00:00:00.000000000Z",
+    "Scope": "local",
+    "Driver": "bridge",
+    "EnableIPv6": false,
+    "IPAM": {
+      "Driver": "default",
+      "Options": {
+        "driver": "host-local"
+      },
+      "Config": [
+        {
+          "Subnet": "10.0.0.18/24",
+          "Gateway": "10.0.0.1"
+        }
+      ]
+    },
+    "Internal": false,
+    "Attachable": false,
+    "Ingress": false,
+    "ConfigFrom": {
+      "Network": ""
+    },
+    "ConfigOnly": false,
+    "Containers": {},
+    "Options": {},
+    "Labels": {}
+  },
+  {
+    "Name": "bridge",
+    "Id": "000000000000000000000000000000000000000000000000000000000000002f",
+    "Created": "2026-01-01T00:00:00.000000000Z",
+    "Scope": "local",
+    "Driver": "bridge",
+    "EnableIPv6": false,
+    "IPAM": {
+      "Driver": "default",
+      "Options": {
+        "driver": "host-local"
+      },
+      "Config": [
+        {
+          "Subnet": "10.0.0.19/16",
+          "Gateway": "10.0.0.3"
+        }
+      ]
+    },
+    "Internal": false,
+    "Attachable": false,
+    "Ingress": false,
+    "ConfigFrom": {
+      "Network": ""
+    },
+    "ConfigOnly": false,
+    "Containers": {
+      "0000000000000000000000000000000000000000000000000000000000000015": {
+        "Name": "1eaff2ba4145",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.9/16",
+        "IPv6Address": ""
+      },
+      "0000000000000000000000000000000000000000000000000000000000000016": {
+        "Name": "de9b57f514b0",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.10/16",
+        "IPv6Address": ""
+      },
+      "0000000000000000000000000000000000000000000000000000000000000017": {
+        "Name": "4702e7023a98",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.11/16",
+        "IPv6Address": ""
+      },
+      "0000000000000000000000000000000000000000000000000000000000000005": {
+        "Name": "web-8",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.4/16",
+        "IPv6Address": ""
+      },
+      "000000000000000000000000000000000000000000000000000000000000001b": {
+        "Name": "81abc26edef6",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.14/16",
+        "IPv6Address": ""
+      },
+      "000000000000000000000000000000000000000000000000000000000000001d": {
+        "Name": "web-0",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.15/16",
+        "IPv6Address": ""
+      },
+      "000000000000000000000000000000000000000000000000000000000000001e": {
+        "Name": "e8451a142c09",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.16/16",
+        "IPv6Address": ""
+      },
+      "0000000000000000000000000000000000000000000000000000000000000020": {
+        "Name": "072eaf63b062",
+        "EndpointID": "",
+        "MacAddress": "02:42:ac:11:00:02",
+        "IPv4Address": "10.0.0.17/16",
+        "IPv6Address": ""
+      }
+    },
+    "Options": {},
+    "Labels": {}
+  }
+]

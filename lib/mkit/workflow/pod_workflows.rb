@@ -8,9 +8,10 @@ module MKIt
   module Workflow
     # Creates and starts the container of a pod (shared by the workflows that bring a pod up)
     module RunsPodContainer
-      def initialize(containers: Container::Registry.api.containers)
+      def initialize(containers: Container::Registry.api.containers, networks: Container::Registry.api.networks)
         super()
         @containers = containers
+        @networks = networks
       end
 
       private
@@ -38,7 +39,17 @@ module MKIt
       def create(pod_name, pod)
         spec = pod.container_spec
         MKItLogger.info("deploying pod #{pod_name} (#{spec.image})")
+        ensure_network(spec.network)
         run(pod_name, spec)
+      end
+
+      # The runtime may not have it: a new runtime, or a network removed from outside. The service made it once, not
+      # every pod that is created later.
+      def ensure_network(name)
+        return if name.to_s.empty? || @networks.exists?(name)
+
+        MKItLogger.info("network #{name} is not in the runtime, creating it")
+        @networks.create(name)
       end
 
       # logs why the container could not be created or started, then lets the step fail
@@ -83,8 +94,9 @@ module MKIt
       workflow_name 'replace_pod'
 
       # settings: mkit.workflow.ready_timeout is how long the new pod has to become ready
-      def initialize(containers: Container::Registry.api.containers, settings: Workflow.settings)
-        super(containers: containers)
+      def initialize(containers: Container::Registry.api.containers, networks: Container::Registry.api.networks,
+                     settings: Workflow.settings)
+        super(containers: containers, networks: networks)
         @ready_timeout = settings.dig('ready_timeout')
       end
 

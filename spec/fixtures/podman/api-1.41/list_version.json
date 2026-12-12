@@ -1,0 +1,45 @@
+{
+  "Platform": {
+    "Name": "linux/amd64/ubuntu-24.04"
+  },
+  "Components": [
+    {
+      "Name": "Podman Engine",
+      "Version": "4.9.3",
+      "Details": {
+        "APIVersion": "4.9.3",
+        "Arch": "amd64",
+        "BuildTime": "2026-01-01T00:00:00.000000000Z",
+        "Experimental": "false",
+        "GitCommit": "",
+        "GoVersion": "go1.22.2",
+        "KernelVersion": "6.8.0-155-generic",
+        "MinAPIVersion": "4.0.0",
+        "Os": "linux"
+      }
+    },
+    {
+      "Name": "Conmon",
+      "Version": "conmon version 2.1.10, commit: unknown",
+      "Details": {
+        "Package": "conmon_2.1.10+ds1-1build2_amd64"
+      }
+    },
+    {
+      "Name": "OCI Runtime (crun)",
+      "Version": "crun version 1.14.1\ncommit: de537a7965bfbe9992e2cfae0baeb56a08128171\nrundir: /run/crun\nspec: 1.0.0\n+SYSTEMD +SELINUX +APPARMOR +CAP +SECCOMP +EBPF +WASM:wasmedge +YAJL",
+      "Details": {
+        "Package": "crun_1.14.1-1_amd64"
+      }
+    }
+  ],
+  "Version": "4.9.3",
+  "ApiVersion": "1.41",
+  "MinAPIVersion": "1.24",
+  "GitCommit": "",
+  "GoVersion": "go1.22.2",
+  "Os": "linux",
+  "Arch": "amd64",
+  "KernelVersion": "6.8.0-155-generic",
+  "BuildTime": "2026-01-01T00:00:00.000000000Z"
+}

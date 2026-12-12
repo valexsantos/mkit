@@ -120,13 +120,29 @@ answering() { [ "$(host "curl -s -o /dev/null -w '%{http_code}' --max-time 3 htt
 # the pods of a service, a field of a pod, and the state of its container (running, exited, missing...)
 pod_names() { sql "select name from pods where service_id = $1 order by id"; }
 pod_field() { sql "select $2 from pods where name = '$1'"; }
+# the containers, through the API of the engine of the host (see config.sh): an API call, failing when the answer is not a success
+engine_call() { host "curl -sf --unix-socket '$MKIT_ENGINE_SOCKET' -X $1 'http://d/$2'"; }
+engine_stop() { engine_call POST "containers/$1/stop" >/dev/null; }
+engine_kill() { engine_call POST "containers/$1/kill" >/dev/null; }
+engine_rm() { engine_call DELETE "containers/$1?force=true" >/dev/null; }
+# the (short) ids of the running containers whose name matches one of the names; -a: the stopped ones too. None without names.
+engine_ids() {
+  local all=0
+  [ "${1:-}" = -a ] && { all=1; shift; }
+  [ "$#" = 0 ] && return 0
+  local query
+  query=$(ruby -rjson -rcgi -e 'puts "all=#{ARGV[0]}&filters=" + CGI.escape(JSON.generate("name" => ARGV[1..]))' "$all" "$@")
+  engine_call GET "containers/json?$query" | ruby -rjson -e 'puts JSON.parse(STDIN.read).map { |c| c["Id"][0, 12] }'
+}
 container_state() {
-  local state
-  state=$(host "docker inspect -f '{{.State.Status}}' $1 2>/dev/null") || state=missing
-  echo "$state"
+  local json
+  json=$(engine_call GET "containers/$1/json") || { echo missing; return; }
+  printf '%s' "$json" | ruby -rjson -e 'puts JSON.parse(STDIN.read).dig("State", "Status")'
 }
 # the value of a variable in the environment of the container of a pod (empty when it does not have it)
-container_env() { host "docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $1 2>/dev/null" | sed -n "s/^$2=//p"; }
+container_env() {
+  engine_call GET "containers/$1/json" | ruby -rjson -e 'puts Array(JSON.parse(STDIN.read).dig("Config", "Env"))' | sed -n "s/^$2=//p"
+}
 pod_running() { [ "$(container_state "$1")" = running ]; }
 failed_jobs() { sql "select count(*) from mkit_jobs where status = 'FAILED'"; }
 

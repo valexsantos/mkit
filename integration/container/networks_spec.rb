@@ -2,7 +2,7 @@
 
 require 'support'
 
-describe 'Container::Docker::Networks (real daemon)' do
+describe 'Container::Networks (real daemon)' do
   it 'creates, finds and removes a network' do
     name = unique(:networks)
     networks.create(name)

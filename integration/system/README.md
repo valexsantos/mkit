@@ -7,7 +7,7 @@ They are not part of `make test`; `make system-test` runs them.
 ## What they need
 
 * The `mkit` client on this machine, pointed at the server (`mkit profile show`).
-* ssh access (no password prompt) to the host that runs `mkitd`, where `docker`, `curl` and `sqlite3` are installed.
+* ssh access (no password prompt) to the host that runs `mkitd`, where `curl`, `ruby` and `sqlite3` are installed and the user can read the API socket of the container engine (the tests act on the containers through it, the same way for Docker and Podman).
   The tests put load on the services from that host and read the database of `mkitd`, read only.
 * Nothing else on the server: each test creates its own services (`mkit-sys-*`) and removes them when it ends, even
   when it fails. The services that are already there are not touched.
@@ -18,7 +18,7 @@ MKIT_SSH=user@host integration/system/stop_mid_rollout.sh
 RUNS=1 MKIT_SSH=user@host integration/system/rollout_under_load.sh
 ```
 
-Settings (environment variables, see `config.sh`): `MKIT_SSH` (required), `MKIT_BIN`, `MKIT_DB`, `MKIT_SERVICE_PREFIX`,
+Settings (environment variables, see `config.sh`): `MKIT_SSH` (required), `MKIT_ENGINE` (`docker`, the default, or `podman`: the runtime of that `mkitd`) and `MKIT_ENGINE_SOCKET` (its API socket), `MKIT_BIN`, `MKIT_DB`, `MKIT_SERVICE_PREFIX`,
 `LOAD_WORKERS`, `RUNS`. Each test prints what it checks and ends with `PASSED` (exit 0) or `FAILED` (exit 1).
 
 ## The tests

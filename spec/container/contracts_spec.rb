@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'mkit/container/docker/api'
+require 'mkit/container/podman/api'
 
 # Every runtime implementation must provide the whole contract.
 CONTRACTS = {
@@ -14,12 +15,23 @@ CONTRACTS = {
 }.freeze
 
 IMPLEMENTATIONS = {
-  MKIt::Container::Containers => MKIt::Container::Docker::Containers,
-  MKIt::Container::Networks => MKIt::Container::Docker::Networks,
-  MKIt::Container::Volumes => MKIt::Container::Docker::Volumes,
-  MKIt::Container::Events => MKIt::Container::Docker::Events,
-  MKIt::Container::Images => MKIt::Container::Docker::Images,
-  MKIt::Container::System => MKIt::Container::Docker::System
+  'docker' => {
+    MKIt::Container::Containers => MKIt::Container::Docker::Containers,
+    MKIt::Container::Networks => MKIt::Container::Docker::Networks,
+    MKIt::Container::Volumes => MKIt::Container::Docker::Volumes,
+    MKIt::Container::Events => MKIt::Container::Docker::Events,
+    MKIt::Container::Images => MKIt::Container::Docker::Images,
+    MKIt::Container::System => MKIt::Container::Docker::System
+  },
+  # speaks the Docker API: what it does not override, it inherits
+  'podman' => {
+    MKIt::Container::Containers => MKIt::Container::Podman::Containers,
+    MKIt::Container::Networks => MKIt::Container::Docker::Networks,
+    MKIt::Container::Volumes => MKIt::Container::Docker::Volumes,
+    MKIt::Container::Events => MKIt::Container::Docker::Events,
+    MKIt::Container::Images => MKIt::Container::Docker::Images,
+    MKIt::Container::System => MKIt::Container::Docker::System
+  }
 }.freeze
 
 describe 'container contracts' do
@@ -33,10 +45,15 @@ describe 'container contracts' do
         end
       end
 
-      it 'is fully implemented by the docker runtime' do
-        impl = IMPLEMENTATIONS.fetch(contract)
-        methods.each do |m|
-          assert_equal impl, impl.instance_method(m).owner, "#{impl} must implement ##{m}" unless m == :exists?
+      IMPLEMENTATIONS.each do |runtime, impls|
+        it "is fully implemented by the #{runtime} runtime" do
+          impl = impls.fetch(contract)
+          methods.each do |m|
+            next if m == :exists?
+
+            owner = impl.instance_method(m).owner
+            assert owner < contract, "#{impl} must implement ##{m} (it is #{owner})"
+          end
         end
       end
     end
