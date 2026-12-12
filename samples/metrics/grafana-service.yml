@@ -1,8 +1,8 @@
 ---
-# Grafana as a service of MKIt: `mkit create samples/metrics/grafana-service.yml`. Then, in Grafana:
-#   - Connections > Data sources > Prometheus, URL http://prometheus:9090 (the name of the Prometheus service: MKIt's DNS
-#     answers it to the pods);
-#   - Dashboards > Import > grafana-dashboard.json of this directory.
+# Grafana as a service of MKIt, with the defaults and ready to use: its data source (the Prometheus service) and the
+# dashboard of MKIt are provisioned from the directory of the samples. Create it after the Prometheus service:
+#   sudo cp -r samples/metrics /etc/mkit/metrics      # once, the same copy prometheus-service.yml reads
+#   mkit create samples/metrics/grafana-service.yml
 # The admin user is admin/admin and Grafana asks for a new password at the first login.
 service:
   name: grafana
@@ -51,7 +51,9 @@ service:
       port: 3000
       path: /api/health
   volumes:
-    - docker://grafana-data:/var/lib/grafana   # the dashboards, users and data sources
+    - /etc/mkit/metrics/grafana-provisioning:/etc/grafana/provisioning   # the data source and where the dashboard is
+    - /etc/mkit/metrics:/etc/mkit-metrics                                # grafana-dashboard.json
+    - docker://grafana-data:/var/lib/grafana                             # users and what is made by hand
   environment:
     GF_USERS_ALLOW_SIGN_UP: 'false'
     GF_ANALYTICS_REPORTING_ENABLED: 'false'

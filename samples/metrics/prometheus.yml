@@ -1,5 +1,6 @@
-# Prometheus: scrapes MKIt and the OpenTelemetry collector (see otel-collector.yml). The targets do not change when pods come
-# and go: the pods send their metrics to the collector, and Prometheus only reads the collector.
+# Prometheus for MKIt with the defaults: it scrapes the daemon at the address of MKIt's network (`my_network.ip`,
+# 10.210.198.1 by default), which the pods reach. mkitd has to listen there: `mkitd -b 0.0.0.0`.
+# prometheus-service.yml runs it as a service with this directory mounted at /etc/prometheus.
 global:
   scrape_interval: 15s
 
@@ -7,16 +8,18 @@ rule_files:
   - alerts.yml
 
 scrape_configs:
-  # the daemon: services, pods, loops, jobs, host and runtime (docs/metrics.md)
+  # the daemon: services, pods, CPU and memory of each pod, loops, jobs, host and runtime (docs/metrics.md). It asks for no key
   - job_name: mkit
     scheme: https
-    tls_config:
-      ca_file: /etc/prometheus/mkit-ca.pem            # mkit.crt of the server, a copy of it; never mkit.pem, it has the private key
+    # The certificate of the daemon is its own. To verify it: copy mkit.crt (never mkit.pem, it has the private key) here
+    # and use `tls_config: { ca_file: /etc/prometheus/mkit.crt }`, with the address of `my_network.ip` in `tls.names`.
+    tls_config: { insecure_skip_verify: true }
     static_configs:
-      - targets: ['mkit.example.com:4567']
+      - targets: ['10.210.198.1:4567']
 
-  # what the pods send to the collector (OTEL_EXPORTER_OTLP_ENDPOINT in mkit.pod.environment)
-  - job_name: otel-collector
-    honor_labels: true                                # keeps the job and instance the collector made from the pod's service.name
-    static_configs:
-      - targets: ['otel-collector.example.com:8889']
+  # what the pods send to an OpenTelemetry collector (otel-collector.yml; OTEL_EXPORTER_OTLP_ENDPOINT in
+  # mkit.pod.environment). Uncomment it when the collector runs: without one the target is down.
+  # - job_name: otel-collector
+  #   honor_labels: true                              # keeps the job and instance the collector made from the pod's service.name
+  #   static_configs:
+  #     - targets: ['otel-collector:8889']

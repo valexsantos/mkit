@@ -2,13 +2,25 @@
 
 Samples to watch MKIt with Prometheus and Grafana. See [docs/metrics.md](../../docs/metrics.md) for what `GET /metrics` says.
 
+Prometheus and Grafana as services of MKIt, with the defaults (the address of the network is `10.210.198.1`, and `mkitd -b 0.0.0.0` so
+that the pods reach the daemon). They are written for those, with nothing to edit:
+
+```
+sudo cp -r samples/metrics /etc/mkit/metrics        # both services read this directory
+mkit create samples/metrics/prometheus-service.yml
+mkit create samples/metrics/grafana-service.yml     # Grafana is at the address of its service, user admin/admin (it asks for a new password)
+```
+
+Prometheus scrapes the daemon and keeps the alerts; Grafana already has Prometheus as its data source and the MKIt dashboard.
+
 | file | |
 |---|---|
-| [prometheus.yml](prometheus.yml) | scrapes the daemon (`/metrics`, which asks for no key) and the collector |
+| [prometheus-service.yml](prometheus-service.yml) | Prometheus as a service of MKIt: it reads `prometheus.yml` and `alerts.yml` from the directory above and keeps its data in a volume |
+| [prometheus.yml](prometheus.yml) | scrapes the daemon (`/metrics`, which asks for no key) at the address of MKIt's network. The collector job is commented: uncomment it when there is one |
 | [alerts.yml](alerts.yml) | the rules Prometheus loads: daemon down, loop stuck, runtime down, pods not ready or restarting, pod memory near its limit, pod CPU high, job stuck |
-| [otel-collector.yml](otel-collector.yml) | the pods push OTLP to it and Prometheus reads it: the targets of Prometheus do not change when pods come and go |
-| [grafana-service.yml](grafana-service.yml) | Grafana as a service of MKIt (`mkit create`), with a volume for its data, probes on `/api/health` and the address of the Prometheus service to use as its data source |
-| [grafana-dashboard.json](grafana-dashboard.json) | the daemon: services, pods, restarts, CPU and memory of each pod (with a filter by service), jobs, database, host and runtime (Dashboards > Import) |
+| [grafana-service.yml](grafana-service.yml) | Grafana as a service of MKIt, with the provisioning below, probes on `/api/health` and a volume for its data |
+| [grafana-provisioning](grafana-provisioning) | the data source (the Prometheus service) and the place the dashboard is read from |
+| [grafana-dashboard.json](grafana-dashboard.json) | the daemon: services, pods, restarts, CPU and memory of each pod (with a filter by service), jobs, database, host and runtime |
+| [otel-collector.yml](otel-collector.yml) | for pods that send OpenTelemetry: they push OTLP to a collector and Prometheus reads it. Not needed for the rest |
 
-Give the pods the
-address of the collector with `mkit.pod.environment` (the comment of `otel-collector.yml` has it).
+To use other addresses (another `my_network.ip`, a daemon that listens elsewhere, a certificate to verify), the comments of `prometheus.yml` say what to change.
