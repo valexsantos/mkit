@@ -1,0 +1,4 @@
+#!/bin/sh
+exec 2>&1
+# `down` is in this directory: mkitd starts HAProxy (svc -u) when the services' addresses are up
+exec haproxy -W -db -f /etc/haproxy/haproxy.d -p /run/haproxy.pid

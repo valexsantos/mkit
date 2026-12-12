@@ -1,0 +1,21 @@
+---
+mkit:
+  # name: mkit   # up to 8 lowercase letters or digits; another one lets a second MKIt share the machine
+  my_network:
+    ip: 10.210.198.1
+  haproxy:
+    config_dir: /etc/haproxy/haproxy.d
+    ctrl:
+      start:   svc -u /service/haproxy
+      stop:    svc -d /service/haproxy
+      reload:  kill -USR2 $(cat /run/haproxy.pid)
+      restart: svc -t /service/haproxy
+      status:  svstat /service/haproxy
+      bin: /usr/sbin/haproxy
+  container:
+    runtime: podman
+    socket: /run/podman/podman.sock
+  database:
+    env: development
+  clients: # add client's id to allow access to this server e.g. id: mkit init generated id
+    - id: 
