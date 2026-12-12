@@ -20,6 +20,11 @@ module MKIt
       @config['mkit']
     end
 
+    # a plain value of the `mkit` section (nil when the file does not have it, or no file was loaded)
+    def setting(key)
+      @config && mkit&.dig(key)
+    end
+
     # one section of `mkit` ({} when there is none, or no file was loaded)
     def section(name)
       (@config && mkit&.dig(name)) || {}

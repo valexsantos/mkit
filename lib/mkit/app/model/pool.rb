@@ -1,5 +1,6 @@
 require 'mkit/app/model/lease'
 require 'mkit/status'
+require 'mkit/utils'
 require 'mkit/exceptions'
 
 require 'monitor'
@@ -52,7 +53,7 @@ class Pool < ActiveRecord::Base
       new_lease = Lease.new(
         pool: self,
         service: service,
-        interface_name: "vmkit#{idx}",
+        interface_name: "v#{MKIt::Utils.me}#{idx}",
         interface_type: 'tun',
         status: status,
         ip: lease_ip

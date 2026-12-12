@@ -1,5 +1,6 @@
 require 'erb'
 require 'mkit/config/config'
+require 'mkit/exceptions'
 module MKIt
   module Utils
     module_function
@@ -8,8 +9,20 @@ module MKIt
     MKIT_KEY = 'mkit.key'
     MKIT_PEM = 'mkit.pem'
 
+    DEFAULT_NAME = 'mkit'
+    # an interface name has 15 characters at most; "v<name><n>" (n up to 3 digits) and "<name>0" must fit it
+    NAME_FORMAT = /\A[a-z][a-z0-9]{0,7}\z/
+
+    # What names this MKIt on the machine: `mkit.name` of the configuration, "mkit" without it. It is the name of the
+    # pool, of the interface (`<name>0`), of the interfaces of the services (`v<name><n>`) and the network of the pods
+    # that do not ask for another one.
     def me
-      'mkit'
+      name = MKIt::Config.setting('name')
+      return DEFAULT_NAME if name.nil?
+      return name if name.is_a?(String) && name.match?(NAME_FORMAT)
+
+      raise MKIt::InvalidConfigurationException,
+            "MKIt :: Invalid Configuration :: mkit.name must be 1 to 8 lowercase letters or digits, starting with a letter, not #{name.inspect}"
     end
 
     def log
