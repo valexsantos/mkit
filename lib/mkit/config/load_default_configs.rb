@@ -10,6 +10,7 @@ module MKIt
     def self.load_my_configuration(config_dir: MKIt::Utils.config_dir)
       MKIt::Utils.log.info "loading configurations from '#{config_dir}'..."
       MKIt::Config.load_yml!("#{config_dir}/mkit_config.yml")
+      MKIt::Config.warnings.each { |warning| MKIt::Utils.log.warn warning }
     end
 
     def self.load_default_configs

@@ -72,4 +72,32 @@ describe MKIt::PodEnvironment do
       end
     end
   end
+
+  describe 'what the environment of the daemon gives' do
+    def load_with(env)
+      file = Tempfile.new('mkit_config')
+      File.write(file.path, { 'mkit' => { 'pod' => { 'environment' => { 'FROM_FILE' => 'f', 'BOTH' => 'file' } } } }.to_yaml)
+      MKIt::Config.load_yml!(file.path, env: env)
+      file
+    end
+
+    it 'gives the pods the MKIT_POD_ENVIRONMENT_* variables, next to the file, the service winning' do
+      file = load_with('MKIT_POD_ENVIRONMENT_OTEL_X' => '1', 'MKIT_POD_ENVIRONMENT_BOTH' => 'env')
+      result = described_class.for(service: service, pod_name: 'p1')
+
+      assert_equal({ 'FROM_FILE' => 'f', 'OTEL_X' => '1', 'BOTH' => 'env' }, result)
+    ensure
+      file&.close!
+    end
+
+    it 'never gives the pods the other variables of the daemon, the client ids included' do
+      file = load_with('MKIT_CLIENTS' => 'secret', 'MKIT_NAME' => 'blue', 'PATH' => '/bin', 'HOME' => '/root')
+      result = described_class.for(service: service, pod_name: 'p1')
+
+      assert_equal %w[BOTH FROM_FILE], result.keys.sort
+      refute_includes result.values.join, 'secret'
+    ensure
+      file&.close!
+    end
+  end
 end

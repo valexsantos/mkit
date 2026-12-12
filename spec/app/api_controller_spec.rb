@@ -87,6 +87,29 @@ describe ApiController do
       assert_equal 401, last_response.status
     end
 
+    it 'accepts a client given by the environment and refuses the ones of the file it replaces' do
+      MKIt::Config.load_yml!(self.class.config_file.path, env: { 'MKIT_CLIENTS' => 'from-env' })
+      header 'X-API-KEY', 'from-env'
+      get '/api/v1/services'
+      assert_equal 200, last_response.status
+
+      header 'X-API-KEY', KEY
+      get '/api/v1/services'
+      assert_equal 401, last_response.status
+    ensure
+      MKIt::Config.load_yml!(self.class.config_file.path, env: {})
+    end
+
+    it 'answers 401 with no key even when the file has a client with an empty id' do
+      file = Tempfile.new(['mkit', '.yml'])
+      file.write({ 'mkit' => { 'clients' => [{ 'id' => nil }] } }.to_yaml)
+      file.flush
+      MKIt::Config.stubs(:config_file).returns(file.path)
+      get '/api/v1/overview'
+
+      assert_equal 401, last_response.status
+    end
+
     it 'keeps the text of the 401 for the paths that are not the api' do
       get '/services'
 
