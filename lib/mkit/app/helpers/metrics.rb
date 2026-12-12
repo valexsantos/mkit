@@ -10,10 +10,11 @@ module MKIt
     CONTENT_TYPE = 'text/plain; version=0.0.4; charset=utf-8'
 
     # services: [ApiPresenters.service]; host, health, database: the hashes of the overview; runtime:
-    # ApiPresenters.system, nil when the runtime does not answer; uptime in seconds
+    # ApiPresenters.system, nil when the runtime does not answer; uptime in seconds; pod_stats: what MKIt::PodStats#read gave
     # rubocop:disable Metrics/ParameterLists -- each one is a different source of the picture, injected to be tested
-    def initialize(services:, host:, health:, database:, runtime:, uptime:)
+    def initialize(services:, host:, health:, database:, runtime:, uptime:, pod_stats: [])
       @services = services
+      @pod_stats = pod_stats
       @host = host
       @health = health
       @database = database
@@ -28,6 +29,7 @@ module MKIt
       mkit
       services
       pods
+      pod_usage
       loops
       jobs
       host
@@ -63,6 +65,17 @@ module MKIt
       gauge('pods', 'Pods by phase.', counted(all.map { |_, pod| pod['phase'] }, :phase))
       family('mkit_pod_restarts_total', 'counter', 'Times the daemon restarted a pod.',
              all.map { |service, pod| [{ service: service, pod: pod['name'] }, pod['restarts']] })
+    end
+
+    # what the container of each pod uses; the samples that are nil (no limit, nothing read) are not said
+    def pod_usage
+      by_pod = ->(key) { @pod_stats.map { |reading| [{ service: reading[:service], pod: reading[:pod] }, reading[key]] } }
+      family('mkit_pod_cpu_usage_seconds_total', 'counter', 'CPU time the container of a pod has used, in seconds.',
+             by_pod.call(:cpu_seconds))
+      gauge('pod_memory_usage_bytes', 'Memory the container of a pod holds, without the cache the kernel can take back.',
+            by_pod.call(:memory_bytes))
+      gauge('pod_memory_limit_bytes', 'Memory limit of the service of a pod (a pod of a service without one has none).',
+            by_pod.call(:memory_limit_bytes))
     end
 
     def loops

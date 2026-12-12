@@ -22,6 +22,37 @@ describe MKIt::Metrics do
     MKIt::Metrics.new(**{ services: services, host: host, health: health, database: database, runtime: runtime, uptime: 90 }.merge(over)).to_s
   end
 
+  describe 'what each pod uses' do
+    let(:readings) do
+      [{ service: 'web', pod: 'web-1', cpu_seconds: 12.5, memory_bytes: 4096, memory_limit_bytes: 134_217_728 },
+       { service: 'db', pod: 'db-1', cpu_seconds: 0.25, memory_bytes: 8192, memory_limit_bytes: nil }]
+    end
+
+    it 'says the CPU as a counter and the memory as gauges, by service and pod' do
+      text = metrics(pod_stats: readings)
+
+      assert_includes text, "# TYPE mkit_pod_cpu_usage_seconds_total counter\n"
+      assert_includes text, %(mkit_pod_cpu_usage_seconds_total{service="web",pod="web-1"} 12.5\n)
+      assert_includes text, "# TYPE mkit_pod_memory_usage_bytes gauge\n"
+      assert_includes text, %(mkit_pod_memory_usage_bytes{service="db",pod="db-1"} 8192\n)
+      assert_includes text, "# TYPE mkit_pod_memory_limit_bytes gauge\n"
+    end
+
+    it 'says the limit only of the pods whose service has one' do
+      text = metrics(pod_stats: readings)
+
+      assert_includes text, %(mkit_pod_memory_limit_bytes{service="web",pod="web-1"} 134217728\n)
+      refute_includes text, 'mkit_pod_memory_limit_bytes{service="db"'
+    end
+
+    it 'says nothing of it when no pod was read (the runtime is down, or nothing runs)' do
+      text = metrics
+
+      refute_includes text, 'mkit_pod_cpu_usage'
+      refute_includes text, 'mkit_pod_memory'
+    end
+  end
+
   it 'says the version and the uptime' do
     text = metrics
 

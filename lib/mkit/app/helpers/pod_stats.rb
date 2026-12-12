@@ -1,8 +1,17 @@
 # frozen_string_literal: true
 
 require 'mkit/container/errors'
+require 'mkit/container/registry'
 
 module MKIt
+  # The containers of the runtime the daemon was configured with, asked when they are needed (the class that reads the
+  # pods is made when the controller loads, before the runtime is configured).
+  class RuntimeContainers
+    def stats(id)
+      MKIt::Container::Registry.api.containers.stats(id)
+    end
+  end
+
   # The CPU and memory of the pods that are running, for GET /metrics. It asks the runtime for each container (together,
   # `threads` at a time), keeps what it was told for `ttl` seconds, and gives up on what is not answered within
   # `timeout` seconds in all: a pod that could not be read is left out, never said as zero. MKIt::TtlCache is not used

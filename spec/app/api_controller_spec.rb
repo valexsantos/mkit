@@ -25,14 +25,16 @@ describe ApiController do
   KEY = 'test-key'
   Frontend = Struct.new(:mode, :port, :ssl) { def ssl? = ssl } unless defined?(Frontend)
   ApiPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
-                      :creation_error, :crash_count) do
+                      :creation_error, :crash_count, :pod_id) do
     def restart_loop? = false
     def kill! = nil
     def ready? = ready
     def live? = live
   end
   ApiVolume = Struct.new(:name, :ctype)
-  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas)
+  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas,
+                          :resource)
+  ApiResource = Struct.new(:memory_limits)
   Lease = Struct.new(:ip) unless defined?(Lease)
   Ingress = Struct.new(:frontends) unless defined?(Ingress)
 
@@ -597,6 +599,76 @@ describe ApiController do
     end
 
     let(:system) { stub('system') }
+
+    describe 'the pods' do
+      let(:containers) { mock('containers') }
+      let(:runtime) { stub('runtime', system: system, containers: containers) }
+
+      def running_pod(name, container)
+        ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil, container)
+      end
+
+      before do
+        MKIt::Container::Registry.stubs(:api).returns(runtime)
+        # a reader of its own: the one of the class keeps what it read for a few seconds, across the specs
+        ApiController.set :pod_stats, MKIt::PodStats.new(containers: MKIt::RuntimeContainers.new, ttl: 0)
+        system.stubs(:info).returns(info)
+      end
+
+      it 'says the CPU and memory of the pods that run, with the limit of the service' do
+        pods = [running_pod('web-1', 'c1')]
+        MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 1, 'load' => nil, 'memory' => nil }))
+        Service.stubs(:all).returns([service(pods: pods).tap { |s| s.resource = ApiResource.new('128m') }])
+        containers.expects(:stats).with('c1').returns(MKIt::Container::Stats.new(cpu_seconds: 3.5, memory_bytes: 2048))
+        get '/metrics'
+
+        assert_equal 200, last_response.status
+        assert_includes last_response.body, %(mkit_pod_cpu_usage_seconds_total{service="web",pod="web-1"} 3.5\n)
+        assert_includes last_response.body, %(mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 2048\n)
+        assert_includes last_response.body, %(mkit_pod_memory_limit_bytes{service="web",pod="web-1"} 134217728\n)
+      end
+
+      it 'has no limit for a service that has none, and still says the usage' do
+        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'c1')])])
+        containers.stubs(:stats).returns(MKIt::Container::Stats.new(cpu_seconds: 1.0, memory_bytes: 10))
+        get '/metrics'
+
+        assert_includes last_response.body, 'mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 10'
+        refute_includes last_response.body, 'mkit_pod_memory_limit_bytes'
+      end
+
+      it 'does not ask for a pod that does not run or has no container yet' do
+        stopped = running_pod('web-2', 'c2').tap { |p| p.live = false }
+        Service.stubs(:all).returns([service(pods: [stopped, running_pod('web-3', nil)])])
+        containers.expects(:stats).never
+        get '/metrics'
+
+        assert_equal 200, last_response.status
+        refute_includes last_response.body, 'mkit_pod_cpu_usage'
+      end
+
+      it 'leaves out a pod whose container is gone and says the others' do
+        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'gone'), running_pod('web-2', 'c2')])])
+        containers.stubs(:stats).with('gone').returns(nil)
+        containers.stubs(:stats).with('c2').returns(MKIt::Container::Stats.new(cpu_seconds: 1.0, memory_bytes: 10))
+        get '/metrics'
+
+        assert_equal 200, last_response.status
+        refute_includes last_response.body, 'pod="web-1"} 10'
+        assert_includes last_response.body, 'mkit_pod_memory_usage_bytes{service="web",pod="web-2"} 10'
+      end
+
+      it 'answers without the pods when the runtime does not answer' do
+        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'c1')])])
+        system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
+        containers.expects(:stats).never
+        get '/metrics'
+
+        assert_equal 200, last_response.status
+        assert_includes last_response.body, "mkit_runtime_up 0\n"
+        refute_includes last_response.body, 'mkit_pod_cpu_usage'
+      end
+    end
 
     it 'answers in the text of Prometheus' do
       system.stubs(:info).returns(info)
