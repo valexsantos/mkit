@@ -25,6 +25,17 @@ groups:
         expr: increase(mkit_pod_restarts_total[10m]) > 3
         annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} restarted more than 3 times in 10 minutes" }
 
+      - alert: MKItPodMemoryNearLimit
+        expr: mkit_pod_memory_usage_bytes / mkit_pod_memory_limit_bytes > 0.9
+        for: 5m
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} uses more than 90% of the memory limit of its service" }
+
+      # one full CPU is 1: a service with a CPU limit of 500m is at its limit at 0.5, tune the number to the service
+      - alert: MKItPodCpuHigh
+        expr: rate(mkit_pod_cpu_usage_seconds_total[5m]) > 0.9
+        for: 10m
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} has used almost a full CPU for 10 minutes" }
+
       - alert: MKItJobStuck
         expr: mkit_oldest_processing_job_seconds > 600
         annotations: { summary: "A job has been processing for more than 10 minutes: its service waits for it" }

@@ -31,6 +31,9 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_service_pods`, `mkit_service_pods_ready` | `service` | pods of a service, and the ones that are ready |
 | `mkit_pods` | `phase` | pods by [phase](probes.md#phases) |
 | `mkit_pod_restarts_total` | `service`, `pod` | restarts of a pod (a counter) |
+| `mkit_pod_cpu_usage_seconds_total` | `service`, `pod` | the CPU the container of a pod has used, in seconds (a counter: `rate()` of it is the cores in use) |
+| `mkit_pod_memory_usage_bytes` | `service`, `pod` | the memory the container holds, without the cache the kernel can take back |
+| `mkit_pod_memory_limit_bytes` | `service`, `pod` | the memory limit of the service of the pod; a service without one has none, and the pod has no sample |
 | `mkit_loop_healthy` | `loop` | 1 when a loop of the daemon is ticking, 0 when it is stuck |
 | `mkit_loop_last_tick_timestamp_seconds` | `loop` | when it last ticked |
 | `mkit_jobs` | `status` | jobs by status |
