@@ -1,0 +1,57 @@
+---
+# Grafana as a service of MKIt: `mkit create samples/metrics/grafana-service.yml`. Then, in Grafana:
+#   - Connections > Data sources > Prometheus, URL http://prometheus:9090 (the name of the Prometheus service: MKIt's DNS
+#     answers it to the pods);
+#   - Dashboards > Import > grafana-dashboard.json of this directory.
+# The admin user is admin/admin and Grafana asks for a new password at the first login.
+service:
+  name: grafana
+  image: grafana/grafana:11.4.0
+  ingress:
+    frontend:
+      - name: http-in
+        options:
+          - option forwardfor
+        bind:
+          port: 80
+          mode: http
+        default_backend: server
+    backend:
+      - name: server
+        balance: round_robin
+        bind:
+          port: 3000
+          mode: http
+          options:
+            - check
+  resources:
+    min_replicas: 1
+    max_replicas: 1
+    limits:
+      cpu: 500m
+      memory: 512m
+      memory_swap: 512m
+  probes:
+    startup:                # Grafana takes a few seconds to open its database: liveness and readiness wait for it
+      type: http
+      port: 3000
+      path: /api/health
+      interval: 5
+      timeout: 2
+      failure_threshold: 12
+    liveness:
+      type: http
+      port: 3000
+      path: /api/health
+      interval: 10
+      timeout: 2
+      failure_threshold: 3
+    readiness:
+      type: http
+      port: 3000
+      path: /api/health
+  volumes:
+    - docker://grafana-data:/var/lib/grafana   # the dashboards, users and data sources
+  environment:
+    GF_USERS_ALLOW_SIGN_UP: 'false'
+    GF_ANALYTICS_REPORTING_ENABLED: 'false'
