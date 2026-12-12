@@ -600,7 +600,6 @@ describe ApiController do
 
     it 'answers in the text of Prometheus' do
       system.stubs(:info).returns(info)
-      authorized
       get '/metrics'
 
       assert_equal 200, last_response.status
@@ -609,33 +608,27 @@ describe ApiController do
       assert_includes last_response.body, "mkit_runtime_up 1\n"
     end
 
-    it 'takes the client id as a bearer token, the way Prometheus sends it' do
+    it 'is open: it asks for no key, and a key does not change it' do
       system.stubs(:info).returns(info)
-      header 'Authorization', "Bearer #{KEY}"
       get '/metrics'
+      assert_equal 200, last_response.status
 
+      authorized
+      get '/metrics'
       assert_equal 200, last_response.status
     end
 
-    it 'does not take a bearer token anywhere else' do
+    it 'is the only path that is open: the API still asks for a key, and a bearer token does not open it' do
+      get '/api/v1/services'
+      assert_equal 401, last_response.status
+
       header 'Authorization', "Bearer #{KEY}"
       get '/api/v1/services'
-
-      assert_equal 401, last_response.status
-    end
-
-    it 'answers 401 without a key, or with one that is not a client' do
-      get '/metrics'
-      assert_equal 401, last_response.status
-
-      header 'Authorization', 'Bearer someone-else'
-      get '/metrics'
       assert_equal 401, last_response.status
     end
 
     it 'still answers, with the runtime down, when it does not answer' do
       system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
-      authorized
       get '/metrics'
 
       assert_equal 200, last_response.status

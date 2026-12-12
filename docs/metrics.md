@@ -6,18 +6,14 @@
 only what is cheap (the services, the loops, the database, the host and the runtime's own counters), and MKIt keeps no history of
 it: that is for Prometheus.
 
-It takes the same client id as the rest of the server, as `X-API-Key` or, the way Prometheus sends it, as a bearer token (only on
-this path):
-
-**A client id opens the whole API**, not only `/metrics`: the one Prometheus keeps should be a client id of its own (so it can be taken
-out of `clients` alone), in a file that only Prometheus reads, and always over HTTPS.
+It is **open**: it asks for no key, the rest of the API still does. It says the names of the services and how many pods they have, so
+it is for a network where only Prometheus and you reach the port. The `scrape_config`:
 
 ```yaml
 scrape_configs:
   - job_name: mkit
     scheme: https
     tls_config: { ca_file: /etc/prometheus/mkit-ca.pem }   # a copy of mkit.crt: never mkit.pem, it has the private key
-    authorization: { credentials: <a client id of mkit_config.yml> }
     static_configs:
       - targets: ['mkit.example.com:4567']
 ```

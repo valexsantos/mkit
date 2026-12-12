@@ -4,7 +4,7 @@ groups:
       - alert: MKItDown
         expr: up{job="mkit"} == 0
         for: 2m
-        annotations: { summary: "MKIt does not answer Prometheus (is the client id right? is mkitd running?)" }
+        annotations: { summary: "MKIt does not answer Prometheus (is mkitd running?)" }
 
       - alert: MKItLoopStuck
         expr: mkit_loop_healthy == 0

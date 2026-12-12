@@ -14,16 +14,13 @@ module MKIt
     helpers MKIt::WebSocketHelper
 
     before do
-      api_key = request.env['HTTP_X_API_KEY'] || metrics_bearer_token
+      # GET /metrics is open: Prometheus reads it as it is, it has no key to send (docs/metrics.md)
+      next if request.path_info == '/metrics'
+
+      api_key = request.env['HTTP_X_API_KEY']
       unless api_key && !api_key.empty? && MKIt::Config.client_ids.include?(api_key)
         error 401, 'Unauthorized - please add your client-id to authorized clients list'
       end
-    end
-
-    # Prometheus sends its credentials as "Authorization: Bearer <token>" (scrape_config authorization): on /metrics, and only
-    # there, the token is the client id
-    def metrics_bearer_token
-      request.path_info == '/metrics' ? request.env['HTTP_AUTHORIZATION'].to_s[/\ABearer (\S+)\z/, 1] : nil
     end
 
     error MKIt::BaseException do |e|
