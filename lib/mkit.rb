@@ -96,7 +96,9 @@ module MKIt
     MKIt::Initializers.load_my_configuration
     MKIt::Container::Registry.configure_from(MKIt::Config.mkit)
     # cert
-    MKIt::EasySSL.create_self_certificate(@config_dir)
+    MKIt::EasySSL.create_self_certificate(@config_dir, names: MKIt::EasySSL.names(MKIt::Config.mkit),
+                                                       validity_days: MKIt::EasySSL.validity_days(MKIt::Config.mkit))
+    MKIt::EasySSL.warn_about(@config_dir, MKItLogger)
     MKIt::Config::Permissions.warn_about(@config_dir, MKItLogger) if managed_config
     #
     # run config based tasks
