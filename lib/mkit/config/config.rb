@@ -41,7 +41,7 @@ module MKIt
     def fresh_section(name)
       return section(name) unless config_file && File.exist?(config_file)
 
-      overlay((YAML.load_file(config_file) || {}).dig('mkit') || {})[name] || {}
+      overlay(((YAML.load_file(config_file) || {})['mkit'] || {}))[name] || {}
     end
 
     # the ids of the clients that may use this server, as of now: no id for an entry without one

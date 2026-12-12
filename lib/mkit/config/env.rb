@@ -75,7 +75,7 @@ module MKIt
         case readings.size
         when 1 then store(*readings.first, value)
         when 0 then @warnings << "#{name} is ignored: it is not a key of mkit_config.yml"
-        else @warnings << "#{name} is ignored: it is ambiguous (#{readings.map { |path, _| path.join('.') }.join(' or ')})"
+        else @warnings << "#{name} is ignored: it is ambiguous (#{names_of(readings)})"
         end
       end
 
@@ -87,12 +87,24 @@ module MKIt
         end
       end
 
+      def names_of(readings)
+        readings.map { |path, _| path.join('.') }.join(' or ')
+      end
+
+      # a section, a free map and workflow.steps hold keys; the others are the value
+      def holder?(node)
+        node.is_a?(Hash) || %i[free steps].include?(node)
+      end
+
       def descend(node, rest, path)
+        holder = holder?(node)
+        return holder ? [] : [[path, node]] if rest.empty?
+        return [] unless holder
+
         case node
-        when Hash then rest.empty? ? [] : readings(rest, node, path)
-        when :free then rest.empty? ? [] : [[path + [rest.join('_')], :text]]
-        when :steps then step_readings(rest.map(&:downcase), path)
-        else rest.empty? ? [[path, node]] : []
+        when Hash then readings(rest, node, path)
+        when :free then [[path + [rest.join('_')], :text]]
+        else step_readings(rest.map(&:downcase), path)
         end
       end
 
@@ -102,7 +114,9 @@ module MKIt
           steps.filter_map do |step|
             wanted = workflow.split('_') + step.to_s.split('_')
             setting = rest.drop(wanted.size)
-            [path + [workflow, step.to_s, setting.first], :leaf] if rest.first(wanted.size) == wanted && STEP_SETTINGS.include?(setting)
+            next unless rest.first(wanted.size) == wanted && STEP_SETTINGS.include?(setting)
+
+            [path + [workflow, step.to_s, setting.first], :leaf]
           end
         end
       end
@@ -136,7 +150,9 @@ module MKIt
       end
 
       def deep_merge(base, other)
-        base.merge(other) { |_key, left, right| left.is_a?(Hash) && right.is_a?(Hash) ? deep_merge(left, right) : right }
+        base.merge(other) do |_key, left, right|
+          left.is_a?(Hash) && right.is_a?(Hash) ? deep_merge(left, right) : right
+        end
       end
     end
   end
