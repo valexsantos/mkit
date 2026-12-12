@@ -17,5 +17,4 @@ mkit:
     socket: /run/podman/podman.sock
   database:
     env: development
-  clients: # add client's id to allow access to this server e.g. id: mkit init generated id
-    - id: 
+  clients: [] # the ids of the clients that may use the API (what `mkit init` makes), e.g. `- id: <id>`. Never an empty id: it lets in a request without a key
