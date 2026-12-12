@@ -230,6 +230,7 @@ module Capture
       named('web-8', real)
       id = start_container(name: real, network: 'bridge')
       @inspects['in_default_network'] = inspect_of(id)
+      @listings['container_stats'] = @client.get("/containers/#{id}/stats", stream: false, 'one-shot': true)
       @listings['networks'] = @client.get('/networks')
     end
 

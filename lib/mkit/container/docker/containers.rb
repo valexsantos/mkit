@@ -57,6 +57,12 @@ module MKIt
           Array(@client.get('/containers/json', all: 1)).map { |payload| @mapper.container_summary(payload) }
         end
 
+        # One reading (`one-shot`): without it the daemon samples for a second to give the CPU of a stream.
+        def stats(id)
+          payload = @client.get("/containers/#{id}/stats", { stream: false, 'one-shot': true })
+          payload.nil? ? nil : @mapper.stats(payload)
+        end
+
         def exec(id, cmd)
           exec_id = create_exec(id, exec_config(Shellwords.split(cmd)))
           output = @client.post_raw("/exec/#{exec_id}/start", { 'Detach' => false, 'Tty' => true })

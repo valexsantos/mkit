@@ -11,7 +11,7 @@ module MKIt
       module Mapper
         extend SingleForwardable
 
-        def_delegators Docker::Mapper, :network, :system_info, :disk_usage
+        def_delegators Docker::Mapper, :network, :system_info, :disk_usage, :stats
 
         DEFAULT_NETWORK = 'podman' # inside the container; the list of networks (and a service) call it `bridge`
 
