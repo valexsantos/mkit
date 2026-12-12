@@ -94,11 +94,7 @@ class Service < ActiveRecord::Base
     self.configure_probes(config)
 
     # docker network
-    if config['network'].nil? || config['network'].empty?
-      self.pods_network="mkit"
-    else
-      self.pods_network=config['network']
-    end
+    self.pods_network = network_from(config)
     self.create_pods_network
 
     # haproxy config
@@ -208,6 +204,11 @@ class Service < ActiveRecord::Base
     new_pod = self.build_pod
     MkitJob.publish(topic: :replace_pod_saga, service_id: self.id,
                     data: { pod_name: new_pod.name, old_pod_id: old_pod.id })
+  end
+
+  # the network the configuration asks for; the one of this MKIt (`mkit.name`) when it does not
+  def network_from(config)
+    config['network'].nil? || config['network'].empty? ? MKIt::Utils.me : config['network']
   end
 
   def create_pods_network

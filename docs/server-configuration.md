@@ -49,6 +49,7 @@ startup and names the key.
 
 ```yaml
 mkit:
+  name: mkit                         # optional, up to 8 lowercase letters or digits
   my_network:
     ip: 10.210.198.1
   haproxy:
@@ -75,6 +76,7 @@ mkit:
 
 | key | |
 |---|---|
+| `name` | names this MKIt on the machine (`mkit` by default): the interface is `<name>0`, the interfaces of the services are `v<name><n>`, and it is the network of the pods that do not name one. 1 to 8 lowercase letters or digits, starting with a letter; anything else stops the daemon at startup. Choose it **before the first start**: a database that already has services keeps the name it was made with |
 | `my_network.ip` | address of the host interface; the services get addresses in this network (`10.210.198.0/24` by default) |
 | `haproxy.config_dir` | where MKIt writes the HAProxy configuration of each service |
 | `haproxy.ctrl.*` | the commands that control HAProxy |
