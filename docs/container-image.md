@@ -136,6 +136,18 @@ That makes the whole of `/Users` visible to what runs in the VM. The tools that 
 Podman machine (`podman-mac-helper` points it there): give them `DOCKER_HOST` as above. Once everything runs from the VM,
 `podman machine stop` and `podman machine rm` remove the old one, with its images and volumes.
 
+## Logs
+
+`mkitd` and HAProxy log to the output of the container: `podman logs -f mkitd` (or `docker logs`). There is no syslog in the
+image, so HAProxy is told to log to its standard output: on the first start `/etc/haproxy/haproxy.d/0000_defaults.cfg` is made
+from [`docker/haproxy/0000_defaults.cfg`](../docker/haproxy/0000_defaults.cfg), the default of MKIt with `log stdout format raw
+local2` in place of the syslog address. That gives one line per connection (`option tcplog`) among the lines of `mkitd`.
+
+A volume that already has a `0000_defaults.cfg` (from a native install, or from an earlier image) keeps it: change its `log`
+line, or remove the file and start the container again.
+
+The logs of the pods are not here: `mkit logs <service>` reads them from the runtime.
+
 ## Moving from a native install
 
 The HAProxy file of a service has the path of `mkit.pem` as it was when the file was written. A service written by a native
