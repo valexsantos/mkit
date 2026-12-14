@@ -68,6 +68,50 @@ you only edit it for what has no variable. To use an existing configuration, kee
 The three volumes hold the configuration and the certificate (`/etc/mkit`), the database (`/var/lib/mkit`) and the
 HAProxy configurations of the services (`/etc/haproxy/haproxy.d`).
 
+## On a Mac: a VM with Lima
+
+MKIt needs Linux and a rootful runtime, which a Mac does not have. A small VM does, and [Lima](https://lima-vm.io) makes one. It
+works like a Podman machine, but the VM gets an address the Mac can reach and mounts the directories you choose.
+
+```
+brew install lima
+limactl start --name=mkit --vm-type=vz --network=vzNAT --cpus=2 --memory=4 --disk=20 \
+  --mount-only ~/workspace:w template:podman-rootful
+```
+
+This makes a VM with rootful Podman (its socket is `/run/podman/podman.sock`), `~/workspace` mounted writable at the same path
+as on the Mac, and `vzNAT`, which gives the VM an address that the Mac reaches (`limactl shell mkit ip -4 -br addr show lima0`).
+`limactl stop mkit` stops it, `limactl delete mkit` removes it.
+
+The client runs on the Mac. Make its id first (see [client configuration](client.md#configuration)), and give it to the server:
+
+```
+mkit init      # prints the id of your client
+```
+
+Run the image from a checkout of the repository, which the VM sees at the same path. `limactl shell` does not pass your
+environment to the VM, so give the variable inside it, and the full path of your checkout (`sudo` runs as root):
+
+```
+limactl shell mkit sudo dnf install -y podman-compose
+limactl shell mkit sudo env MKIT_CLIENTS=<the id of your client> sh -c \
+  'cd /Users/you/workspace/mkit && podman compose -f docker/compose.yml up -d --build'
+```
+
+Then set the address of the VM (`lima0` above) as the server of a profile in `~/.mkit/mkitc_config.yml`
+(`server.uri: https://<address>:4567`) and use `mkit` as usual.
+
+Without the image, `limactl shell mkit` opens a shell in the VM, where you install the gem as on any Linux (see
+[Install](../README.md#install)); Podman and its socket are already there.
+
+To use the `podman` of the Mac against that VM (`podman --connection lima-mkit ps`):
+
+```
+podman system connection add lima-mkit unix://$HOME/.lima/mkit/sock/podman.sock
+```
+
+The services get their addresses on the VM (`10.210.198.0/24` by default), not on the Mac.
+
 ## Moving from a native install
 
 The HAProxy file of a service has the path of `mkit.pem` as it was when the file was written. A service written by a native
