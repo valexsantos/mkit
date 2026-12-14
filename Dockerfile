@@ -15,10 +15,11 @@ RUN bundle config set --local without 'development test' \
  && bundle install \
  && mkdir -p /etc/mkit /var/lib/mkit /etc/haproxy/haproxy.d /service \
  && cp -r docker/service/* /service/ \
- && chmod +x /service/*/run \
+ && chmod +x /service/*/run /opt/mkit/docker/entrypoint \
  && touch /service/haproxy/down
 
 VOLUME ["/etc/mkit", "/var/lib/mkit", "/etc/haproxy/haproxy.d"]
 EXPOSE 4567
-# svscan keeps /service/mkitd and /service/haproxy running, and restarts them when they die
-ENTRYPOINT ["svscan", "/service"]
+# svscan keeps /service/mkitd and /service/haproxy running, and restarts them when they die; the entrypoint also stops
+# them when the container is told to stop (svscan ignores SIGTERM)
+ENTRYPOINT ["/opt/mkit/docker/entrypoint"]

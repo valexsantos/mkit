@@ -27,3 +27,23 @@ describe 'docker/service/mkitd/run' do
     assert_match(%r{install -m 600 /opt/mkit/docker/mkit_config.yml /etc/mkit/mkit_config.yml}, script)
   end
 end
+
+# svscan does nothing with SIGTERM: without this, `podman stop` waits its timeout and kills the container
+describe 'docker/entrypoint' do
+  let(:path) { File.expand_path('../docker/entrypoint', __dir__) }
+  let(:dockerfile) { File.read(File.expand_path('../Dockerfile', __dir__)) }
+
+  it 'is the entrypoint of the image and is executable' do
+    assert_match(%r{^ENTRYPOINT \["/opt/mkit/docker/entrypoint"\]$}, dockerfile)
+    assert_match(/chmod \+x .*docker\/entrypoint/, dockerfile)
+  end
+
+  it 'stops the services when it is told to stop, and waits for them' do
+    script = File.read(path)
+
+    assert_match(/trap stop TERM INT/, script)
+    assert_match(%r{svc -dx /service/\*}, script)
+    assert_match(/svstat \/service\/\*/, script)
+    assert_operator script.index('kill "$scan"'), :<, script.index('svc -dx'), 'svscan would start again what is stopped'
+  end
+end
