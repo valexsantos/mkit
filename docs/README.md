@@ -10,6 +10,7 @@ have the details, one subject each.
 | | |
 |---|---|
 | [Server configuration](server-configuration.md) | the daemon options and `mkit_config.yml`: HAProxy, network, runtime, authorization, the watchdog, workflows, jobs and the variables of every pod |
+| [Running in a container](container-image.md) | the `Dockerfile`: what the container needs (host network, `NET_ADMIN`, the rootful socket), its configuration and how to move from a native install |
 | [Client](client.md) | `mkit init`, the profiles of the servers a client talks to, every `mkit` command and how to read `mkit ps` |
 
 ## Describe a service

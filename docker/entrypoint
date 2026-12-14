@@ -1,0 +1,15 @@
+#!/bin/sh
+# PID 1 of the container. svscan ignores SIGTERM, so this stops the services itself and waits for them to be down:
+# `podman stop` returns when MKIt is down, not after the timeout.
+set -eu
+
+stop() {
+  kill "$scan" # first: svscan starts again what it finds stopped
+  svc -dx /service/*
+  while svstat /service/* 2>&1 | grep -q ': up'; do sleep 0.2; done
+}
+
+svscan /service &
+scan=$!
+trap stop TERM INT
+wait "$scan"
