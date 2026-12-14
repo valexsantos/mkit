@@ -13,8 +13,7 @@ module MKIt
 
     before do
       api_key = request.env['HTTP_X_API_KEY']
-      cfg = YAML.load_file(MKIt::Config.config_file)
-      if cfg.nil? || cfg['mkit'].nil? || cfg['mkit']['clients'].nil? || !cfg['mkit']['clients'].map{|h| h['id']}.include?(api_key)
+      unless api_key && !api_key.empty? && MKIt::Config.client_ids.include?(api_key)
         error 401, 'Unauthorized - please add your client-id to authorized clients list'
       end
     end

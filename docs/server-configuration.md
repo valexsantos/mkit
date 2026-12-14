@@ -233,6 +233,36 @@ expired, expires in 30 days, or has no `subjectAltName` (a certificate made by a
 new one, remove `mkit.crt`, `mkit.key` and `mkit.pem` from the configuration directory and restart (whoever trusts the old one
 has to trust the new one).
 
+## Environment variables
+
+Every key of `mkit_config.yml` can also be set by an environment variable of the daemon, which is how a container is
+configured with `-e`, with no file to mount. The name is `MKIT_` and the path of the key under `mkit:`, in upper case,
+joined by `_`:
+
+| Variable | Key |
+|----------|-----|
+| `MKIT_NAME=blue` | `name` |
+| `MKIT_MY_NETWORK_IP=10.211.198.1` | `my_network.ip` |
+| `MKIT_HAPROXY_CTRL_RELOAD="systemctl reload haproxy"` | `haproxy.ctrl.reload` |
+| `MKIT_POD_TERMINATION_GRACE_SECONDS=30` | `pod.termination_grace_seconds` |
+| `MKIT_WORKFLOW_STEPS_CREATE_POD_RUN_CONTAINER_RETRIES=2` | `workflow.steps.create_pod.run_container.retries` |
+| `MKIT_POD_ENVIRONMENT_OTEL_EXPORTER_OTLP_ENDPOINT=http://otel:4317` | `pod.environment.OTEL_EXPORTER_OTLP_ENDPOINT` |
+| `MKIT_CLIENTS=id1,id2` | `clients` (a list of ids, which replaces the list of the file) |
+
+- **Precedence:** environment, then the file, then the defaults. A key the environment does not set keeps what the file says.
+- **Values:** a number is an integer, `true` a boolean, `[a, b]` a list; the keys that hold text (`name`, addresses, paths,
+  commands) stay text, whatever they look like. An empty variable is ignored. A value the validation of a key refuses
+  (`MKIT_JOBS_THREADS=abc`) stops the daemon at startup, as it does in the file.
+- **`_` is also part of the names** (`my_network`), so a name is resolved against the keys that exist. A variable that fits no
+  key (a typo: `MKIT_MY_NETWORK_IPP`) or fits two is **ignored, and `mkitd` warns about it at startup**; it is never guessed.
+  Other `MKIT_*` variables (`MKIT_SOCKET`, `MKIT_RUNTIME`, used by the tests and scripts) warn the same way and do no harm.
+- **`pod.environment`:** what follows the name of the map is the name of the pod variable, as written (upper and lower case kept).
+- **The pods never inherit the environment of the daemon.** A pod gets only `mkit.pod.environment` and the `environment` of its
+  service, so the client ids never reach an application.
+- The environment is read **once, when `mkitd` starts**: changing a variable means restarting the daemon. A running pod keeps the
+  variables it has; a [rollout](rollouts.md) applies the new ones.
+- Command line options, the `mkit` client and files such as `*_FILE` are not covered.
+
 ## See also
 
 [Client configuration](client.md#configuration) · [Container runtimes](architecture.md#container-runtime) ·
