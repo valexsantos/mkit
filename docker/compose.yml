@@ -1,0 +1,39 @@
+# MKIt server in a container. See docs/container-image.md.
+#
+#   MKIT_CLIENTS=<the id of your client> podman compose -f docker/compose.yml up -d --build
+#   MKIT_CLIENTS=<the id of your client> docker compose -f docker/compose.yml up -d --build
+#
+# Needs a ROOTFUL runtime. For Docker also set MKIT_CONTAINER_RUNTIME=docker and MKIT_CONTAINER_SOCKET=/var/run/docker.sock.
+# Any other MKIT_* variable of docs/server-configuration.md can be added under `environment`; an empty one is ignored.
+services:
+  mkitd:
+    image: mkit
+    build:
+      context: ..
+    container_name: mkitd
+    restart: unless-stopped
+    # MKIt gives every service an address on a network interface of the host: it cannot do that from a network of its own
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    # only where SELinux is enforcing, so that the container may use the socket of the runtime
+    security_opt:
+      - label=disable
+    environment:
+      MKIT_CLIENTS: ${MKIT_CLIENTS:?set MKIT_CLIENTS to the id of your client (what `mkit init` made)}
+      MKIT_CONTAINER_RUNTIME: ${MKIT_CONTAINER_RUNTIME:-podman}
+      MKIT_CONTAINER_SOCKET: ${MKIT_CONTAINER_SOCKET:-/run/podman/podman.sock}
+      MKIT_NAME: ${MKIT_NAME:-}
+      MKIT_MY_NETWORK_IP: ${MKIT_MY_NETWORK_IP:-}
+    volumes:
+      - ${MKIT_CONTAINER_SOCKET:-/run/podman/podman.sock}:${MKIT_CONTAINER_SOCKET:-/run/podman/podman.sock}
+      - mkit-etc:/etc/mkit
+      - mkit-data:/var/lib/mkit
+      - mkit-haproxy:/etc/haproxy/haproxy.d
+
+volumes:
+  mkit-etc:
+  mkit-data:
+  mkit-haproxy:

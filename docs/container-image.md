@@ -11,8 +11,21 @@ podman run -d --name mkitd --network host \
   --cap-add NET_ADMIN --device /dev/net/tun \
   -v /run/podman/podman.sock:/run/podman/podman.sock \
   -v mkit-etc:/etc/mkit -v mkit-data:/var/lib/mkit -v mkit-haproxy:/etc/haproxy/haproxy.d \
+  -e MKIT_CLIENTS=<the id of your client> \
   mkit
 ```
+
+`MKIT_CLIENTS` is the id that `mkit init` made for your client (see [client configuration](client.md#configuration)). Without
+it nobody can use the API.
+
+The same with Compose (Podman or Docker), from the repository:
+
+```
+MKIT_CLIENTS=<the id of your client> podman compose -f docker/compose.yml up -d --build
+```
+
+[`docker/compose.yml`](../docker/compose.yml) has the options below and the three volumes. For Docker also set
+`MKIT_CONTAINER_RUNTIME=docker` and `MKIT_CONTAINER_SOCKET=/var/run/docker.sock`.
 
 ## What the container needs
 
@@ -30,9 +43,27 @@ So the container runs as root of the machine. What it saves is installing Ruby a
 
 ## Configuration
 
+Configure it with `-e`: every key of `mkit_config.yml` has a variable (see [environment variables](server-configuration.md#environment-variables)),
+and a variable wins over the file.
+
+```
+-e MKIT_CLIENTS=id1,id2          # the clients that may use the API
+-e MKIT_NAME=blue                # a second MKIt on the same machine
+-e MKIT_MY_NETWORK_IP=10.211.198.1
+-e MKIT_POD_ENVIRONMENT_OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4317   # a variable for every pod
+```
+
 The first start copies `docker/mkit_config.yml` to `/etc/mkit` when there is no `mkit_config.yml` there. It differs from
 `config/mkit_config.yml` in `haproxy.ctrl`, which drives HAProxy through daemontools (`svc`, `svstat`, and `kill -USR2` for
-the reload) instead of `systemctl`. Put your `clients` ids in it. To use an existing configuration, keep that `ctrl` block.
+the reload) instead of `systemctl`, and in the runtime (Podman). A variable of the container overrides what that file says, so
+you only edit it for what has no variable. To use an existing configuration, keep that `ctrl` block.
+
+- The client ids are secrets, and `-e` is visible to whoever can run `podman inspect` on the machine. `--env-file` with a file
+  only you can read keeps them out of your shell history.
+- The variables are read when the container starts: changing one means starting the container again (the volumes keep the
+  rest). A running pod keeps the variables it has; a rollout applies the new ones.
+- A mistyped variable is ignored and logged: look for `is ignored` in the log of the container.
+- A pod never gets the environment of the container, only `MKIT_POD_ENVIRONMENT_*` and its service's own.
 
 The three volumes hold the configuration and the certificate (`/etc/mkit`), the database (`/var/lib/mkit`) and the
 HAProxy configurations of the services (`/etc/haproxy/haproxy.d`).
