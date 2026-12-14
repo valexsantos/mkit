@@ -71,17 +71,19 @@ HAProxy configurations of the services (`/etc/haproxy/haproxy.d`).
 ## On a Mac: a VM with Lima
 
 MKIt needs Linux and a rootful runtime, which a Mac does not have. A small VM does, and [Lima](https://lima-vm.io) makes one. It
-works like a Podman machine, but the VM gets an address the Mac can reach and mounts the directories you choose.
+works like a Podman machine, but the VM gets an address the Mac can reach and mounts the directories you choose. Nothing here
+needs `sudo` on the Mac.
 
 ```
 brew install lima
-limactl start --name=mkit --vm-type=vz --network=vzNAT --cpus=2 --memory=4 --disk=20 \
-  --mount-only ~/workspace:w template:podman-rootful
+limactl start --name=mkit --mount-only ~/workspace:w docs/lima/mkit-ubuntu.yaml
 ```
 
-This makes a VM with rootful Podman (its socket is `/run/podman/podman.sock`), `~/workspace` mounted writable at the same path
-as on the Mac, and `vzNAT`, which gives the VM an address that the Mac reaches (`limactl shell mkit ip -4 -br addr show lima0`).
-`limactl stop mkit` stops it, `limactl delete mkit` removes it.
+[`docs/lima/mkit-ubuntu.yaml`](lima/mkit-ubuntu.yaml) makes an Ubuntu 24.04 VM (2 CPUs, 4 GiB, 20 GiB; the disk grows as it is used)
+with rootful Podman (4.9) and `podman-compose`, and forwards the socket of Podman to the Mac. `~/workspace` is mounted writable
+at the same path as on the Mac, and `vzNAT` gives the VM an address that the Mac reaches
+(`limactl shell mkit ip -4 -br addr show lima0`). `limactl stop mkit` stops it, `limactl delete mkit` removes it. For a Fedora VM
+use `template:podman-rootful` in place of the file.
 
 The client runs on the Mac. Make its id first (see [client configuration](client.md#configuration)), and give it to the server:
 
@@ -90,10 +92,9 @@ mkit init      # prints the id of your client
 ```
 
 Run the image from a checkout of the repository, which the VM sees at the same path. `limactl shell` does not pass your
-environment to the VM, so give the variable inside it, and the full path of your checkout (`sudo` runs as root):
+environment to the VM, so give the variable inside it, and the full path of your checkout (`sudo` runs in the VM, as root):
 
 ```
-limactl shell mkit sudo dnf install -y podman-compose
 limactl shell mkit sudo env MKIT_CLIENTS=<the id of your client> sh -c \
   'cd /Users/you/workspace/mkit && podman compose -f docker/compose.yml up -d --build'
 ```
@@ -116,31 +117,24 @@ podman --connection lima-mkit ps                     # or make it the default: p
 export DOCKER_HOST=unix://$HOME/.lima/mkit/sock/podman.sock   # for the docker command and the tools that use it
 ```
 
-The services get their addresses on the VM (`10.210.198.0/24` by default), not on the Mac.
+Images, containers and the volumes that a container makes for itself (like the data of a database image) live on the disk of the
+VM, not on the Mac: `limactl delete` removes them, and `podman system df` shows what they use. A `-v` with a path is resolved in
+the VM: a path inside a mounted directory is the disk of the Mac, one that the VM does not have (`/Users/you/other`, when only
+`~/workspace` is mounted) is refused. The services get their addresses on the VM (`10.210.198.0/24` by default), not on the Mac.
 
 ### Instead of the Podman machine
 
 The Podman machine of the Mac mounts `/Users`, `/private` and `/var/folders`, so a `-v` with any path of the Mac works,
-temporary directories included. To have the same in the VM, mount them instead of `~/workspace` alone (one `--mount-only`
-each):
+temporary directories included. To have the same in the VM, mount them instead of `~/workspace` alone:
 
 ```
-limactl start --name=mkit --vm-type=vz --network=vzNAT --cpus=2 --memory=4 --disk=20 \
-  --mount-only /Users:w --mount-only /private:w --mount-only /var/folders:w template:podman-rootful
+limactl start --name=mkit --mount-only /Users:w --mount-only /private:w --mount-only /var/folders:w docs/lima/mkit-ubuntu.yaml
 podman system connection default lima-mkit
 ```
 
-`podman-mac-helper` points `/var/run/docker.sock` at the socket of the Podman machine; to point it at the VM, replace that link
-(`sudo ln -sf $HOME/.lima/mkit/sock/podman.sock /var/run/docker.sock`). Once everything runs from the VM, `podman machine stop`
-and `podman machine rm` remove the old one, with its images and volumes.
-
-### An Ubuntu VM
-
-`template:ubuntu` in place of `template:podman-rootful` makes an Ubuntu VM. It has no Podman: install it with `apt`, enable the
-rootful socket (`systemctl enable --now podman.socket`) and, to see the socket on the Mac, add the forward the
-`podman-rootful` template has (`portForwards` with `guestSocket: /run/podman/podman.sock`). The rest is as above, and the
-runtime is the one of the distribution (Ubuntu 24.04 has Podman 4.9, the version MKIt was measured against). This variant was not
-tested here.
+That makes the whole of `/Users` visible to what runs in the VM. The tools that use `/var/run/docker.sock` keep reaching the
+Podman machine (`podman-mac-helper` points it there): give them `DOCKER_HOST` as above. Once everything runs from the VM,
+`podman machine stop` and `podman machine rm` remove the old one, with its images and volumes.
 
 ## Moving from a native install
 

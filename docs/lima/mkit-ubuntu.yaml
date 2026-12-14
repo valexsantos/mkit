@@ -1,0 +1,54 @@
+# A VM for MKIt: Ubuntu 24.04 with rootful Podman, its socket forwarded to the Mac. See docs/container-image.md.
+#
+#   limactl start --name=mkit --mount-only ~/workspace:w docs/lima/mkit-ubuntu.yaml
+#
+# In place of the Podman machine, mount what it mounts: --mount-only /Users:w --mount-only /private:w --mount-only /var/folders:w
+minimumLimaVersion: 2.0.0
+
+base:
+- template:_images/ubuntu-24.04
+- template:_default/mounts
+
+vmType: vz
+cpus: 2
+memory: 4GiB
+disk: 20GiB
+networks:
+- vzNAT: true # an address of its own that the Mac reaches
+
+containerd:
+  system: false
+  user: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    test -e /etc/lima-podman && exit 0
+    # the socket belongs to the user of the VM, so the Mac (and the user) reach the rootful Podman without sudo
+    mkdir -p /etc/systemd/system/podman.socket.d
+    printf '[Socket]\nSocketUser={{.User}}\n' > /etc/systemd/system/podman.socket.d/override.conf
+    echo "d /run/podman 0700 {{.User}} -" > /etc/tmpfiles.d/podman.conf
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y podman podman-compose
+    touch /etc/lima-podman
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    systemctl --system enable --now podman.socket
+
+probes:
+- script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    if ! timeout 120s bash -c "until test -S /run/podman/podman.sock; do sleep 3; done"; then
+      echo >&2 "the socket of podman is not there yet"
+      exit 1
+    fi
+  hint: See "/var/log/cloud-init-output.log" in the guest
+
+portForwards:
+- guestSocket: /run/podman/podman.sock
+  hostSocket: "{{.Dir}}/sock/podman.sock"
