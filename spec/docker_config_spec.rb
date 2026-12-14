@@ -47,3 +47,28 @@ describe 'docker/entrypoint' do
     assert_operator script.index('kill "$scan"'), :<, script.index('svc -dx'), 'svscan would start again what is stopped'
   end
 end
+
+# No syslog runs in the container: the traffic logs of HAProxy (`log 127.0.0.1 local2` in its default) would be lost.
+# It logs to stdout, where `podman logs` shows them with the ones of mkitd.
+describe 'docker/haproxy/0000_defaults.cfg' do
+  let(:image_defaults) { File.read(File.expand_path('../docker/haproxy/0000_defaults.cfg', __dir__)) }
+  let(:mkit_defaults) { File.read(File.expand_path('../lib/mkit/app/templates/haproxy/0000_defaults.cfg', __dir__)) }
+  let(:run_script) { File.read(File.expand_path('../docker/service/mkitd/run', __dir__)) }
+
+  it 'sends the logs of HAProxy to stdout' do
+    assert_match(/^\s*log stdout format raw local2$/, image_defaults)
+    refute_match(/127\.0\.0\.1/, image_defaults)
+  end
+
+  it 'is the default of MKIt, but for where it logs' do
+    assert_equal mkit_defaults.sub(%r{log 127\.0\.0\.1\s+local2}, 'log stdout format raw local2'), image_defaults
+  end
+
+  it 'is put in the configuration directory before mkitd starts, unless there is one' do
+    install = run_script.index('docker/haproxy/0000_defaults.cfg /etc/haproxy/haproxy.d/0000_defaults.cfg')
+
+    assert install, 'the run script does not install it'
+    assert_operator install, :<, run_script.index('exec ./mkitd')
+    assert_match(%r{\[ -f /etc/haproxy/haproxy.d/0000_defaults.cfg \] \|\|}, run_script)
+  end
+end

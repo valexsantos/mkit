@@ -3,5 +3,8 @@ exec 2>&1
 cd /opt/mkit
 # first start: the configuration the image brings, with HAProxy driven by daemontools
 [ -f /etc/mkit/mkit_config.yml ] || install -m 600 /opt/mkit/docker/mkit_config.yml /etc/mkit/mkit_config.yml
+# no syslog here: HAProxy logs to stdout (mkitd copies its own default only when this file is missing)
+mkdir -p /etc/haproxy/haproxy.d
+[ -f /etc/haproxy/haproxy.d/0000_defaults.cfg ] || install -m 644 /opt/mkit/docker/haproxy/0000_defaults.cfg /etc/haproxy/haproxy.d/0000_defaults.cfg
 export RACK_ENV=development
 exec ./mkitd -b 0.0.0.0 -c /etc/mkit
