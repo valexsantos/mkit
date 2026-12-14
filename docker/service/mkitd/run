@@ -2,6 +2,6 @@
 exec 2>&1
 cd /opt/mkit
 # first start: the configuration the image brings, with HAProxy driven by daemontools
-[ -f /etc/mkit/mkit_config.yml ] || cp /opt/mkit/docker/mkit_config.yml /etc/mkit/mkit_config.yml
+[ -f /etc/mkit/mkit_config.yml ] || install -m 600 /opt/mkit/docker/mkit_config.yml /etc/mkit/mkit_config.yml
 export RACK_ENV=development
 exec ./mkitd -b 0.0.0.0 -c /etc/mkit
