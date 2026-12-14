@@ -1,0 +1,7 @@
+#!/bin/sh
+# What haproxy prints, in /var/log/mkit/haproxy (20 files of 100 kB, each line with a timestamp) and, as it is, in the output
+# of the container (`podman logs`). The `e` action of multilog would cut a line at 200 bytes: tee does the copy.
+LOGDIR=/var/log/mkit/haproxy
+mkdir -p "$LOGDIR"
+chown nobody "$LOGDIR"
+exec sh -c "tee /dev/stderr | setuidgid nobody multilog t s100000 n20 $LOGDIR"
