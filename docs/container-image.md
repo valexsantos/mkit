@@ -10,7 +10,7 @@ podman build -t mkit .
 podman run -d --name mkitd --network host \
   --cap-add NET_ADMIN --device /dev/net/tun \
   -v /run/podman/podman.sock:/run/podman/podman.sock \
-  -v mkit-etc:/etc/mkit -v mkit-data:/var/lib/mkit -v mkit-haproxy:/etc/haproxy/haproxy.d \
+  -v mkit-etc:/etc/mkit -v mkit-data:/var/lib/mkit -v mkit-logs:/var/log/mkit -v mkit-haproxy:/etc/haproxy/haproxy.d \
   -e MKIT_CLIENTS=<the id of your client> \
   mkit
 ```
@@ -65,8 +65,8 @@ you only edit it for what has no variable. To use an existing configuration, kee
 - A mistyped variable is ignored and logged: look for `is ignored` in the log of the container.
 - A pod never gets the environment of the container, only `MKIT_POD_ENVIRONMENT_*` and its service's own.
 
-The three volumes hold the configuration and the certificate (`/etc/mkit`), the database (`/var/lib/mkit`) and the
-HAProxy configurations of the services (`/etc/haproxy/haproxy.d`).
+The four volumes hold the configuration and the certificate (`/etc/mkit`), the database (`/var/lib/mkit`), the logs
+(`/var/log/mkit`) and the HAProxy configurations of the services (`/etc/haproxy/haproxy.d`).
 
 ## On a Mac: a VM with Lima
 
@@ -138,13 +138,16 @@ Podman machine (`podman-mac-helper` points it there): give them `DOCKER_HOST` as
 
 ## Logs
 
-`mkitd` and HAProxy log to the output of the container: `podman logs -f mkitd` (or `docker logs`). There is no syslog in the
-image, so HAProxy is told to log to its standard output: on the first start `/etc/haproxy/haproxy.d/0000_defaults.cfg` is made
-from [`docker/haproxy/0000_defaults.cfg`](../docker/haproxy/0000_defaults.cfg), the default of MKIt with `log stdout format raw
-local2` in place of the syslog address. That gives one line per connection (`option tcplog`) among the lines of `mkitd`.
+`mkitd` and HAProxy log to the output of the container (`podman logs -f mkitd`, or `docker logs`), and daemontools also keeps
+them in files, in the volume `mkit-logs`: `/var/log/mkit/mkitd/current` and `/var/log/mkit/haproxy/current`, each line with a
+timestamp (`@4000...`, readable with `tai64nlocal`), 20 files of 100 kB per service, the oldest removed. The files outlive the
+container: they are there after `compose down` and after a new image.
 
-A volume that already has a `0000_defaults.cfg` (from a native install, or from an earlier image) keeps it: change its `log`
-line, or remove the file and start the container again.
+There is no syslog in the image, so HAProxy logs to its standard output: on the first start
+`/etc/haproxy/haproxy.d/0000_defaults.cfg` is made from [`docker/haproxy/0000_defaults.cfg`](../docker/haproxy/0000_defaults.cfg),
+the default of MKIt with `log stdout format raw local2` in place of the syslog address. That gives one line per connection
+(`option tcplog`). A volume that already has a `0000_defaults.cfg` (from a native install, or from an earlier image) keeps it:
+change its `log` line, or remove the file and start the container again.
 
 The logs of the pods are not here: `mkit logs <service>` reads them from the runtime.
 

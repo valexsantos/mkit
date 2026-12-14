@@ -72,3 +72,34 @@ describe 'docker/haproxy/0000_defaults.cfg' do
     assert_match(%r{\[ -f /etc/haproxy/haproxy.d/0000_defaults.cfg \] \|\|}, run_script)
   end
 end
+
+# daemontools keeps what each service prints in files (rotated, in a volume that outlives the container) and the output
+# of the container keeps showing it, whole: the `e` action of multilog cuts a line at 200 bytes, so tee does the copy.
+describe 'the logs of the services of the image' do
+  def read(path)
+    File.read(File.expand_path("../#{path}", __dir__))
+  end
+
+  %w[mkitd haproxy].each do |service|
+    it "keeps the log of #{service} in /var/log/mkit/#{service}, 20 files of 100 kB, and in the output of the container" do
+      script = read("docker/service/#{service}/log/run")
+
+      assert_match(%r{LOGDIR=/var/log/mkit/#{service}$}, script)
+      assert_match(%r{tee /dev/stderr \| setuidgid nobody multilog t s100000 n20 \$LOGDIR}, script)
+    end
+  end
+
+  it 'makes the log scripts executable, and the directory of the logs a volume' do
+    dockerfile = read('Dockerfile')
+
+    assert_match(%r{chmod \+x .*/service/\*/log/run}, dockerfile)
+    assert_match(%r{^VOLUME \[.*"/var/log/mkit"}, dockerfile)
+  end
+
+  it 'has the volume of the logs in the compose file' do
+    compose = read('docker/compose.yml')
+
+    assert_match(%r{- mkit-logs:/var/log/mkit}, compose)
+    assert_match(/^  mkit-logs:$/, compose)
+  end
+end

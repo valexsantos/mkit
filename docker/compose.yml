@@ -31,9 +31,11 @@ services:
       - ${MKIT_CONTAINER_SOCKET:-/run/podman/podman.sock}:${MKIT_CONTAINER_SOCKET:-/run/podman/podman.sock}
       - mkit-etc:/etc/mkit
       - mkit-data:/var/lib/mkit
+      - mkit-logs:/var/log/mkit
       - mkit-haproxy:/etc/haproxy/haproxy.d
 
 volumes:
   mkit-etc:
   mkit-data:
+  mkit-logs:
   mkit-haproxy:
