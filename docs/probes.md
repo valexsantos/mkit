@@ -91,6 +91,17 @@ name and address), not a new one.
   that was removed from outside is created again.
 * Nothing is restarted while `mkitd` is down. After a reboot of the host the containers start when `mkitd` does.
 
+### Restart loops and replicas
+
+A pod that crashed 3 times in a row, without staying live for `stable_after` seconds in between, is in a **restart
+loop**: the API says `restart_loop: true` (and `crash_count`), and the dashboard shows it in the note of the pod, and the status of the
+service in the list has a tooltip with how many pods are in a loop.
+
+The dashboard's **Remove** of a pod (`DELETE /api/v1/services/:id/pods/:pod_id`) is for the pod that misbehaves: the
+container is stopped with no time to exit (no drain, no `termination_grace_seconds`) and removed, and the pod does not
+come back; like every job of a service it waits for the one that is running, if any. The supervisor also completes the replicas of every service wanted running, so a new pod (new name, new
+address) takes its place. A pod lost for any other reason is replaced the same way.
+
 The values are in [`mkit.watchdog`](server-configuration.md#watchdog).
 
 ## Phases
@@ -108,6 +119,20 @@ The values are in [`mkit.watchdog`](server-configuration.md#watchdog).
 
 A pod that ends in `FAILED` never ran. Fix the cause (the image, say) and `mkit start` creates it again; the error is
 cleared when it runs.
+
+### The status of a service
+
+The status of a service is worked out from the phases of its pods each time it is read, so it shows a pod that could not
+be created or keeps crashing:
+
+| status | |
+|---|---|
+| `RUNNING` | every pod runs (the ones that are only starting do not change it) |
+| `DEGRATED` | some pods run and one failed, is coming back or is stopped (the spelling is the one the API has always had) |
+| `RESTARTING` | no pod runs and they are all coming back |
+| `FAILED` | no pod runs and one could not be created |
+| `CREATING` | it has no pods yet, or none has started |
+| `STOPPED` | it was stopped with `mkit stop` |
 
 ## Is the daemon alive?
 

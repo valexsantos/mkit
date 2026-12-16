@@ -30,8 +30,10 @@ describe MKIt::Watchdog::Supervisor do
   let(:containers) { mock('containers') }
   let(:settings) { MKIt::Watchdog.settings({ 'backoff_base' => 5, 'backoff_max' => 20, 'stable_after' => 60 }) }
   let(:creating) { false }
+  let(:services) { [] }
   let(:supervisor) do
-    described_class.new(containers: containers, settings: settings, creating: ->(_pod) { creating })
+    described_class.new(containers: containers, settings: settings, creating: ->(_pod) { creating },
+                        services: -> { services })
   end
 
   def info(running)
@@ -108,7 +110,7 @@ describe MKIt::Watchdog::Supervisor do
       record = pod
       loaded = Pod.find(record.id)
       supervisor = described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
-                                       pods: -> { [loaded] })
+                                       pods: -> { [loaded] }, services: -> { [] })
       Pod.where(id: record.id).update_all(desired_state: 'stopped')
       containers.expects(:start).never
       MkitJob.expects(:publish).never
@@ -120,7 +122,7 @@ describe MKIt::Watchdog::Supervisor do
       record = pod
       loaded = Pod.find(record.id)
       supervisor = described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
-                                       pods: -> { [loaded] })
+                                       pods: -> { [loaded] }, services: -> { [] })
       containers.stubs(:find).returns(nil)
       Pod.where(id: record.id).delete_all
       MkitJob.expects(:publish).never
@@ -132,7 +134,7 @@ describe MKIt::Watchdog::Supervisor do
       supervisors = Array.new(2) do
         loaded = Pod.find(record.id) # both read the pod before either one acted
         described_class.new(containers: containers, settings: settings, creating: ->(_pod) { false },
-                            pods: -> { [loaded] })
+                            pods: -> { [loaded] }, services: -> { [] })
       end
       containers.expects(:start).with('web').once
       supervisors.each { |supervisor| supervisor.tick(t0) }
@@ -163,6 +165,41 @@ describe MKIt::Watchdog::Supervisor do
       supervisor.tick(t0 + 60)
       assert_equal 0, record.reload.crash_count
       assert_nil record.next_restart_at
+    end
+  end
+
+  describe 'the replicas of the services wanted running' do
+    let(:first) { stub('service one', id: 1, replicas_missing?: true) }
+    let(:second) { stub('service two', id: 2, replicas_missing?: true) }
+    let(:services) { [first, second] }
+
+    before { MkitJob.stubs(:pending?).returns(false) }
+
+    it 'asks for them as a job of the service, which runs in the line of its other jobs' do
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 1)
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 2)
+      supervisor.tick(t0)
+    end
+
+    it 'does not ask again while the job waits or runs' do
+      MkitJob.stubs(:pending?).with(:rollout_next, 1).returns(true)
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 1).never
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 2)
+      supervisor.tick(t0)
+    end
+
+    it 'asks for nothing when the replicas are complete' do
+      first.stubs(:replicas_missing?).returns(false)
+      second.stubs(:replicas_missing?).returns(false)
+      MkitJob.expects(:publish).never
+      supervisor.tick(t0)
+    end
+
+    it 'goes on with the other services when one fails' do
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 1).raises(StandardError, 'boom')
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 2)
+      MKItLogger.expects(:error).with(regexp_matches(/boom/))
+      supervisor.tick(t0)
     end
   end
 end

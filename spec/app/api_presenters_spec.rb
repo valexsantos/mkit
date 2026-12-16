@@ -16,7 +16,11 @@ describe MKIt::ApiPresenters do
   PIngress = Struct.new(:frontends)
   PLease = Struct.new(:ip)
   PPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
-                    :creation_error) do
+                    :creation_error, :crash_count) do
+    def restart_loop?
+      crash_count.to_i >= 3
+    end
+
     def ready?
       ready
     end
@@ -29,9 +33,9 @@ describe MKIt::ApiPresenters do
 
   def pod(name = 'web-1', **opts)
     attrs = { phase: 'RUNNING', ready: true, restarts: 0, ip: '10.0.0.5', created: NOW_P - 180, started: NOW_P - 120,
-              live: true, next_restart: nil, error: nil }.merge(opts)
+              live: true, next_restart: nil, error: nil, crashes: 0 }.merge(opts)
     PPod.new(name, attrs[:phase], attrs[:ready], attrs[:restarts], attrs[:ip], attrs[:created], attrs[:started],
-             attrs[:live], attrs[:next_restart], attrs[:error])
+             attrs[:live], attrs[:next_restart], attrs[:error], attrs[:crashes])
   end
 
   def service(pods, **opts)
@@ -44,7 +48,7 @@ describe MKIt::ApiPresenters do
     it 'has the state, the times and the ages in seconds' do
       assert_equal(
         { 'name' => 'web-1', 'phase' => 'RUNNING', 'ready' => true, 'ip' => '10.0.0.5', 'restarts' => 0,
-          'created_at' => '2026-11-30T11:57:00Z', 'started_at' => '2026-11-30T11:58:00Z', 'age_seconds' => 180,
+          'crash_count' => 0, 'restart_loop' => false, 'created_at' => '2026-11-30T11:57:00Z', 'started_at' => '2026-11-30T11:58:00Z', 'age_seconds' => 180,
           'up_seconds' => 120, 'next_restart_at' => nil, 'creation_error' => nil },
         described_class.pod(pod, now: NOW_P)
       )
@@ -69,6 +73,22 @@ describe MKIt::ApiPresenters do
       assert_equal 'no such image', h['creation_error']
       assert_nil h['age_seconds']
       assert_nil h['started_at']
+    end
+  end
+
+  describe 'the restart loop' do
+    it 'says how many times the pod crashed and whether that is a loop' do
+      h = described_class.pod(pod(crashes: 4), now: NOW_P)
+
+      assert_equal [4, true], h.values_at('crash_count', 'restart_loop')
+      assert_equal [0, false], described_class.pod(pod, now: NOW_P).values_at('crash_count', 'restart_loop')
+    end
+
+    it 'counts the pods of a service that are in a loop' do
+      srv = service([pod('a', crashes: 3), pod('b', crashes: 1), pod('c', crashes: 9)])
+
+      assert_equal 2, described_class.service(srv, now: NOW_P)['pods_in_loop']
+      assert_equal 0, described_class.service(service([]), now: NOW_P)['pods_in_loop']
     end
   end
 

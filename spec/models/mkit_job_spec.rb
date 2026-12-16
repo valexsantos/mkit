@@ -25,4 +25,25 @@ describe MkitJob do
     job = described_class.publish(topic: :rollout_next, service_id: 4)
     assert_equal({}, described_class.find(job.id).data)
   end
+
+  describe '.pending?' do
+    before { described_class.delete_all }
+
+    it 'is true while a job of that topic and service waits or is processed' do
+      described_class.publish(topic: :rollout_next, service_id: 1)
+      assert described_class.pending?(:rollout_next, 1)
+
+      described_class.delete_all
+      described_class.publish(topic: :rollout_next, service_id: 1).update!(status: 'PROCESSING')
+      assert described_class.pending?(:rollout_next, 1)
+    end
+
+    it 'is false for a job that failed, of another topic or of another service' do
+      described_class.publish(topic: :rollout_next, service_id: 1).update!(status: 'FAILED')
+      described_class.publish(topic: :start_service, service_id: 1)
+      described_class.publish(topic: :rollout_next, service_id: 2)
+
+      refute described_class.pending?(:rollout_next, 1)
+    end
+  end
 end

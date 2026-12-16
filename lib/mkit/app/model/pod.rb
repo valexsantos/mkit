@@ -10,6 +10,9 @@ class Pod < ActiveRecord::Base
   RUNNING = 'running'
   STOPPED = 'stopped'
 
+  # crashes in a row (until it stays up for stable_after) from which a pod is said to be in a restart loop
+  RESTART_LOOP_AT = 3
+
   before_destroy :clean_up
 
   # Updates the pod ip (and its dns) from the container info, publishing pod_ip_updated (which
@@ -160,6 +163,11 @@ class Pod < ActiveRecord::Base
     wanted_running? && !live && !started_at.nil?
   end
 
+  # It keeps crashing: it is brought back again and again (the count starts over when it stays up long enough).
+  def restart_loop?
+    wanted_running? && crash_count >= RESTART_LOOP_AT
+  end
+
   # Where the pod is in its life, derived from what we know (the status column is only written by the runtime
   # events): CREATING (never ran: image pull, container being created), FAILED (never ran, its container could not
   # be created: see creation_error), STARTING (runs, its startup probe has not
@@ -219,8 +227,17 @@ class Pod < ActiveRecord::Base
 
   # the pod is gone when the container is removed: the time it has to exit travels with the job
   def termination_data
+    return { termination_grace_seconds: 0 } if @killed
+
     grace = self.service&.termination&.termination_grace_seconds
     grace.nil? ? {} : { termination_grace_seconds: grace }
+  end
+
+  # Removes the pod now: the container has no time to exit and the pod does not come back (the supervisor does not
+  # revive what is not wanted running; the service gets a new pod in its place when it needs one).
+  def kill!
+    @killed = true
+    destroy
   end
 
   def clean_up

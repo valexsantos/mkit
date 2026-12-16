@@ -13,16 +13,22 @@ module MKIt
     # Pod#stop) with its container, so it does not depend on events that may have been lost. It is separate from
     # the Monitor: a slow probe does not delay a restart. The restarts are spaced with the watchdog backoff (the
     # first is immediate); a pod that stays up for stable_after seconds starts over. A pod is never given up on.
+    #
+    # It also asks for the replicas of the services wanted running to be completed (a pod removed or lost is
+    # replaced by a new one): as a rollout_next job, which runs in the line of the jobs of its service, so it cannot
+    # cross a start, a stop or a rollout of that service. At most one is waiting for each service.
     class Supervisor
       # settings: see Watchdog::DEFAULTS (tick, backoff_base, backoff_max, stable_after)
       def initialize(containers: Container::Registry.api.containers, settings: Watchdog.settings,
                      pods: -> { Pod.where(desired_state: Pod::RUNNING) },
-                     creating: ->(pod) { WorkflowRun.creating_pod?(pod.name) })
+                     creating: ->(pod) { WorkflowRun.creating_pod?(pod.name) },
+                     services: -> { Service.where(desired_state: Service::RUNNING) })
         @containers = containers
         @settings = settings
         @backoff = Backoff.from(settings)
         @pods = pods
         @creating = creating
+        @services = services
       end
 
       # the loop that runs #tick every settings.tick seconds (start / stop it, ask when it last ticked)
@@ -40,6 +46,7 @@ module MKIt
 
       def tick(now = Time.now)
         @pods.call.each { |pod| supervise(pod, now) }
+        @services.call.each { |service| repair(service) }
       end
 
       private
@@ -53,6 +60,16 @@ module MKIt
         end
       rescue StandardError => e
         MKItLogger.error("supervisor could not handle pod #{pod.name}: #{e.message}")
+      end
+
+      # a failing service must not stop the others from being repaired
+      def repair(service)
+        return unless service.replicas_missing?
+        return if MkitJob.pending?(:rollout_next, service.id)
+
+        MkitJob.publish(topic: :rollout_next, service_id: service.id)
+      rescue StandardError => e
+        MKItLogger.error("supervisor could not complete the replicas of a service: #{e.message}")
       end
 
       def settle(pod, now)

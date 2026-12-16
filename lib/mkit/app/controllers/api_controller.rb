@@ -22,8 +22,9 @@ class ApiController < MKIt::Server
 
   # when the daemon loaded the api: the start of the daemon for what the overview calls its uptime
   set :started_at, Time.now
-  # what the container runtime stores is worked out by the daemon when asked: kept for a while
-  set :usage_cache, MKIt::TtlCache.new(ttl: 60)
+  # what the container runtime says of itself and what it stores is worked out by the runtime when asked, and can take
+  # seconds: kept for a while
+  set :runtime_cache, MKIt::TtlCache.new(ttl: 30)
 
   helpers MKIt::ApiHelpers
 
@@ -48,9 +49,10 @@ class ApiController < MKIt::Server
 
   get "#{PREFIX}/overview" do
     overview = MKIt::Overview.new(
-      services: services, system: runtime.system, host: MKIt::Host.new, health: MKIt::Health.of(MKIt::System),
+      services: services, system: runtime.system, containers: runtime.containers, images: runtime.images,
+      host: MKIt::Host.new, health: MKIt::Health.of(MKIt::System),
       database: MKIt::DatabaseStatus.current,
-      cache: settings.usage_cache, started_at: settings.started_at, runtime: MKIt::Container::Registry.runtime,
+      cache: settings.runtime_cache, started_at: settings.started_at, runtime: MKIt::Container::Registry.runtime,
       now: -> { now }
     )
     json(overview.to_h)
@@ -114,6 +116,17 @@ class ApiController < MKIt::Server
     srv = find_service
     MkitJob.publish(topic: :rollout_service, service_id: srv.id)
     json(MKIt::ApiPresenters.service(srv, now: now), 202)
+  end
+
+  # Removes a pod now: the container has no time to exit and the pod does not come back. The service gets a new pod
+  # in its place (the supervisor completes the replicas).
+  delete "#{PREFIX}/services/:id/pods/:pod_id" do
+    srv = find_service
+    pod = srv.find_pod_by_id_or_name(params[:pod_id])
+    halt 404, "Couldn't find Pod '#{params[:pod_id]}'" unless pod
+
+    pod.kill!
+    json(MKIt::ApiPresenters.service(srv.reload, now: now), 202)
   end
 
   get "#{PREFIX}/containers" do
