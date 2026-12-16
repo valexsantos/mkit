@@ -221,6 +221,48 @@ describe Pod do
     end
   end
 
+  describe '#restart_loop?' do
+    it 'is not a loop below the threshold' do
+      pod.assign_attributes(desired_state: 'running', crash_count: 2)
+      refute pod.restart_loop?
+    end
+
+    it 'is a loop when it crashed 3 times and is wanted running' do
+      pod.assign_attributes(desired_state: 'running', crash_count: 3)
+      assert pod.restart_loop?
+    end
+
+    it 'is not a loop when the pod is not wanted running' do
+      pod.assign_attributes(desired_state: 'stopped', crash_count: 5)
+      refute pod.restart_loop?
+    end
+  end
+
+  describe '#kill!' do
+    before do
+      pod.save!
+      pod.update!(desired_state: 'running')
+      pod.stubs(:service).returns(stub(id: 1, termination: stub(termination_grace_seconds: 30)))
+    end
+
+    it 'destroys the pod and its container goes with no time to exit' do
+      MkitJob.expects(:publish).with(has_entries(topic: :destroy_pod_saga, pod_id: pod.id,
+                                                 data: has_entries(termination_grace_seconds: 0)))
+      pod.kill!
+      assert_nil described_class.find_by(id: pod.id)
+    end
+
+    it 'wants the pod stopped first, so the supervisor leaves it alone' do
+      MkitJob.stubs(:publish)
+      pod.expects(:want).with('stopped')
+      pod.kill!
+    end
+
+    it 'leaves the time to exit of a pod that is destroyed the usual way' do
+      assert_equal({ termination_grace_seconds: 30 }, pod.termination_data)
+    end
+  end
+
   describe '#sync_ip' do
     let(:pod) { described_class.create!(name: 'web', ip: '10.0.0.5') }
 
