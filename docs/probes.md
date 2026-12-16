@@ -91,6 +91,17 @@ name and address), not a new one.
   that was removed from outside is created again.
 * Nothing is restarted while `mkitd` is down. After a reboot of the host the containers start when `mkitd` does.
 
+### Restart loops and replicas
+
+A pod that crashed 3 times in a row, without staying live for `stable_after` seconds in between, is in a **restart
+loop**: the API says `restart_loop: true` (and `crash_count`), and the dashboard shows it in the note of the pod and a
+**N in loop** badge in the list of services.
+
+The dashboard's **Remove** of a pod (`DELETE /api/v1/services/:id/pods/:pod_id`) is for the pod that misbehaves: the
+container is stopped with no time to exit (no drain, no `termination_grace_seconds`) and removed, and the pod does not
+come back. The supervisor also completes the replicas of every service wanted running, so a new pod (new name, new
+address) takes its place. A pod lost for any other reason is replaced the same way.
+
 The values are in [`mkit.watchdog`](server-configuration.md#watchdog).
 
 ## Phases

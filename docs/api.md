@@ -14,7 +14,7 @@ in that browser; it travels in a header, never in a URL.
 | tab | |
 |---|---|
 | Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), the health of the daemon loops, and the database: where it is, its size, the jobs by status, and a warning when it would not survive a reboot or a job has been processing for ten minutes |
-| Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first. **Create service** takes the YAML of [a service](service.md) (pasted, or from a file). The arrow of a row opens **Pods** and **Config**: the definition as `mkit create` takes it (**Show details** adds the status, the ip and the pods, to read only), which can be edited and updated (a [rolling update](service.md#changing-a-service), asked first), and **Remove** (the pods go, the volumes and their data stay) |
+| Services | each service with its pods and their [phases](probes.md#phases). **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first. **Remove** of a pod (in **Pods**) kills it now and the service gets a new one ([restart loops and replicas](probes.md#restart-loops-and-replicas)); a service with pods in a restart loop says how many. **Create service** takes the YAML of [a service](service.md) (pasted, or from a file). The arrow of a row opens **Pods** and **Config**: the definition as `mkit create` takes it (**Show details** adds the status, the ip and the pods, to read only), which can be edited and updated (a [rolling update](service.md#changing-a-service), asked first), and **Remove** (the pods go, the volumes and their data stay) |
 | Images, Volumes | what the runtime has and which service uses it. The arrow of a row opens its details and **Remove**; **Prune unused** removes what nothing needs, after showing what would go. A volume of a service is never removed |
 | Containers | every container of the runtime and the service whose pod it is. The arrow of a row opens **Start** or **Stop**, **Remove** and the id, for any container, a pod of mkit or not (to mkit that is a crash: the pod is started or created again). **Prune orphans** removes the containers that a pod left behind |
 | Networks | the networks of the runtime (`bridge`, `host` and `none` marked `system` and first) and the services that run in each. The arrow opens the containers attached, with the service of each, and **Remove** (the runtime refuses a network that has containers); **Prune unused** removes the empty ones that nothing needs |
@@ -59,6 +59,7 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `PUT /api/v1/services/:id/start` | start it: `202` with the service |
 | `PUT /api/v1/services/:id/stop` | stop it: `202` |
 | `PUT /api/v1/services/:id/restart` | stop and start it: `202` |
+| `DELETE /api/v1/services/:id/pods/:pod_id` | remove a pod now: no drain and no time to exit, and it does not come back; the service gets a new pod in its place. `:pod_id` is the id or the name: `202` with the service, or `404` |
 | `PUT /api/v1/services/:id/rollout` | replace its pods by new ones, one at a time and without a cut (`mkit rollout`): `202` |
 | `GET /api/v1/containers` | the containers of the runtime, running or not |
 | `GET /api/v1/images` | the images of the runtime |
@@ -89,17 +90,17 @@ and says so in `docker`.
 {
   "id": 1, "name": "httpbin", "ip": "10.210.198.10",
   "ports": [{ "mode": "http", "port": 80, "ssl": false }],
-  "status": "RUNNING", "pods_ready": 1, "pods_total": 1,
+  "status": "RUNNING", "pods_ready": 1, "pods_total": 1, "pods_in_loop": 0,
   "pods": [{
     "name": "ba4ef6f1d033", "phase": "RUNNING", "ready": true, "ip": "172.17.0.4", "restarts": 0,
-    "created_at": "2026-11-30T11:57:00Z", "started_at": "2026-11-30T11:58:00Z",
+    "crash_count": 0, "restart_loop": false, "created_at": "2026-11-30T11:57:00Z", "started_at": "2026-11-30T11:58:00Z",
     "age_seconds": 180, "up_seconds": 120, "next_restart_at": null, "creation_error": null
   }]
 }
 ```
 `phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
 container last started, `null` while it is not running. `next_restart_at` is only there while the supervisor waits to
-restart the pod, `creation_error` when the container could not be created.
+restart the pod, `restart_loop` is true after 3 crashes in a row (`crash_count`), `creation_error` when the container could not be created.
 
 #### Prune
 The runtime only knows containers, so it takes the image or the volume of a service that is merely stopped for unused.
