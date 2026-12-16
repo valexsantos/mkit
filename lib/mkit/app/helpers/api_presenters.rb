@@ -13,7 +13,7 @@ module MKIt
       pods = srv.pod.to_a
       {
         'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv), 'status' => srv.status,
-        'pods_ready' => pods.count(&:ready?), 'pods_total' => pods.size,
+        'pods_ready' => pods.count(&:ready?), 'pods_total' => pods.size, 'pods_in_loop' => pods.count(&:restart_loop?),
         'pods' => pods.map { |p| pod(p, now: now) }
       }
     end
@@ -21,7 +21,8 @@ module MKIt
     def pod(pod, now:)
       {
         'name' => pod.name, 'phase' => pod.phase, 'ready' => pod.ready? ? true : false, 'ip' => pod.ip,
-        'restarts' => pod.restart_count, 'creation_error' => pod.creation_error
+        'restarts' => pod.restart_count, 'crash_count' => pod.crash_count, 'restart_loop' => pod.restart_loop?,
+        'creation_error' => pod.creation_error
       }.merge(pod_times(pod, now))
     end
 

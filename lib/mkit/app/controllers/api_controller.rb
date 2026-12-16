@@ -116,6 +116,17 @@ class ApiController < MKIt::Server
     json(MKIt::ApiPresenters.service(srv, now: now), 202)
   end
 
+  # Removes a pod now: the container has no time to exit and the pod does not come back. The service gets a new pod
+  # in its place (the supervisor completes the replicas).
+  delete "#{PREFIX}/services/:id/pods/:pod_id" do
+    srv = find_service
+    pod = srv.find_pod_by_id_or_name(params[:pod_id])
+    halt 404, "Couldn't find Pod '#{params[:pod_id]}'" unless pod
+
+    pod.kill!
+    json(MKIt::ApiPresenters.service(srv.reload, now: now), 202)
+  end
+
   get "#{PREFIX}/containers" do
     used = MKIt::UsedBy.new(services)
     list = from_runtime { runtime.containers.list }.sort_by { |c| c.name.downcase }

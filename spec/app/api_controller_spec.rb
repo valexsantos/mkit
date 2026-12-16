@@ -24,7 +24,9 @@ describe ApiController do
   KEY = 'test-key'
   Frontend = Struct.new(:mode, :port, :ssl) { def ssl? = ssl } unless defined?(Frontend)
   ApiPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
-                      :creation_error) do
+                      :creation_error, :crash_count) do
+    def restart_loop? = false
+    def kill! = nil
     def ready? = ready
     def live? = live
   end
@@ -45,7 +47,7 @@ describe ApiController do
   end
 
   def pod(name = 'web-1')
-    ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil)
+    ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil, 0)
   end
 
   def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [], network: 'mkit')
@@ -770,6 +772,51 @@ describe ApiController do
       get '/api/v1/services/1/start'
 
       assert_equal 404, last_response.status
+    end
+  end
+
+  describe 'removing a pod' do
+    let(:victim) { pod('web-1') }
+    let(:srv) { service(pods: [victim, pod('web-2')]) }
+
+    before do
+      Service.stubs(:find_by_id).with('1').returns(srv)
+      srv.stubs(:find_pod_by_id_or_name).with('web-1').returns(victim)
+      srv.stubs(:find_pod_by_id_or_name).with('nope').returns(nil)
+      srv.stubs(:reload).returns(srv)
+    end
+
+    it 'kills it now and answers 202 with the service' do
+      victim.expects(:kill!)
+      authorized
+      delete '/api/v1/services/1/pods/web-1'
+
+      assert_equal 202, last_response.status
+      assert_equal 'web', body['name']
+    end
+
+    it 'answers 404 in JSON for a pod that is not of the service, and kills nothing' do
+      victim.expects(:kill!).never
+      authorized
+      delete '/api/v1/services/1/pods/nope'
+
+      assert_equal 404, last_response.status
+      assert_match(/Couldn't find Pod 'nope'/, body['error']['message'])
+    end
+
+    it 'answers 404 for a service that does not exist' do
+      authorized
+      delete '/api/v1/services/none/pods/web-1'
+
+      assert_equal 404, last_response.status
+      assert_match(/Couldn't find Service 'none'/, body['error']['message'])
+    end
+
+    it 'needs the key' do
+      victim.expects(:kill!).never
+      delete '/api/v1/services/1/pods/web-1'
+
+      assert_equal 401, last_response.status
     end
   end
 
