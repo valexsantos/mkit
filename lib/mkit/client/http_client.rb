@@ -9,6 +9,7 @@ require 'erb'
 require 'uri'
 require 'fileutils'
 require 'mkit/client/connection_failed'
+require 'mkit/client/request_failed'
 
 module MKIt
   class HttpClient
@@ -66,7 +67,10 @@ module MKIt
       when :ws
 
       end
-      client(req).body
+      response = client(req)
+      raise MKIt::RequestFailed.from(response) if response.is_a?(Net::HTTPClientError) || response.is_a?(Net::HTTPServerError)
+
+      response.body
     end
 
     def attach_file(req, file)

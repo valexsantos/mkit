@@ -39,10 +39,6 @@ class PodsController < MKIt::Server
     end
   end
 
-  delete '/services/:service_id/pods/:pod_id' do
-    "Not implemented\n"
-  end
-
   post '/services/:service_id/pods' do
     "Not implemented\n"
   end
