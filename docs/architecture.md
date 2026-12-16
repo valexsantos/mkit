@@ -339,7 +339,7 @@ from plain objects, so the controller only turns it into JSON:
 * `MKIt::DatabaseStatus` says where the database is (path, size, journal), what it holds (the jobs by status) and
   whether the file would be lost at a reboot (a path in `/tmp`); what cannot be read is `null`.
 * `MKIt::Overview` puts the overview together; what the runtime stores (`Container::System#usage`) goes through a
-  `MKIt::TtlCache` (60 s), and an unreachable runtime is `docker.available: false`, not a failure of the overview.
+  `MKIt::TtlCache` (30 s), and an unreachable runtime is `docker.available: false`, not a failure of the overview.
 * `MKIt::Host` reads cpu and memory from `/proc` (nil elsewhere).
 * The container contract has the listings for this: `Containers#list`, `Volumes#list`, `Images#list` (and `#remove`),
   `Networks#list` and `#detail`, and `System` (`info`, `usage`), with runtime neutral values (`Container::ContainerSummary`,

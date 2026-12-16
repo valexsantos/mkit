@@ -24,7 +24,7 @@ class ApiController < MKIt::Server
   set :started_at, Time.now
   # what the container runtime says of itself and what it stores is worked out by the runtime when asked, and can take
   # seconds: kept for a while
-  set :runtime_cache, MKIt::TtlCache.new(ttl: 60)
+  set :runtime_cache, MKIt::TtlCache.new(ttl: 30)
 
   helpers MKIt::ApiHelpers
 

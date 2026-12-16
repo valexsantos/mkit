@@ -190,7 +190,7 @@ runtime first.
 - `docker.usage` is what the daemon says it stores, by kind: how many objects (`total`), how many are in use (`active`),
   their `bytes` and the bytes that could be freed (`reclaimable`). The runtime does not report the capacity or the free
   space of the disk, so there is no percentage of the disk. The daemon works these numbers out when asked and it can
-  take seconds, so `overview` reads them from a cache of 60 seconds. So it does the version, the operating system, the
+  take seconds, so `overview` reads them from a cache of 30 seconds. So it does the version, the operating system, the
   kernel, the driver and the memory the runtime says of itself (Podman takes about a second to say them); the counts of
   containers and images are read from their lists on every call.
 - When the runtime does not answer, `docker` is `{ "available": false, "error": "..." }` and the rest is as usual.
