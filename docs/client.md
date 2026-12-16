@@ -92,6 +92,20 @@ cannot connect to mkit server at https://minion:4567 - is it running? (connectio
 The address is the `server.uri` of the active [profile](#configuration). The reason in parentheses can also be `host
 unreachable`, `network unreachable`, `connection timed out`, `unknown host` or `socket not found`.
 
+### When the server says no
+
+When the server answers with an error (a 4xx or a 5xx: a service or a pod that does not exist, a wrong key...), the
+command prints what the server said on stderr and exits with 1, so a script can tell:
+
+```
+$ mkit rm-pod web nope
+Couldn't find Pod 'nope'
+$ echo $?
+1
+```
+
+When the server said nothing readable, it prints the status (`404 Not Found`).
+
 ## See also
 
 [Server configuration](server-configuration.md) · [Rollouts](rollouts.md) · [JSON API and web dashboard](api.md)
