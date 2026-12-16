@@ -94,8 +94,8 @@ name and address), not a new one.
 ### Restart loops and replicas
 
 A pod that crashed 3 times in a row, without staying live for `stable_after` seconds in between, is in a **restart
-loop**: the API says `restart_loop: true` (and `crash_count`), and the dashboard shows it in the note of the pod and a
-**N in loop** badge in the list of services.
+loop**: the API says `restart_loop: true` (and `crash_count`), and the dashboard shows it in the note of the pod, and the status of the
+service in the list has a tooltip with how many pods are in a loop.
 
 The dashboard's **Remove** of a pod (`DELETE /api/v1/services/:id/pods/:pod_id`) is for the pod that misbehaves: the
 container is stopped with no time to exit (no drain, no `termination_grace_seconds`) and removed, and the pod does not
@@ -119,6 +119,20 @@ The values are in [`mkit.watchdog`](server-configuration.md#watchdog).
 
 A pod that ends in `FAILED` never ran. Fix the cause (the image, say) and `mkit start` creates it again; the error is
 cleared when it runs.
+
+### The status of a service
+
+The status of a service is worked out from the phases of its pods each time it is read, so it shows a pod that could not
+be created or keeps crashing:
+
+| status | |
+|---|---|
+| `RUNNING` | every pod runs (the ones that are only starting do not change it) |
+| `DEGRATED` | some pods run and one failed, is coming back or is stopped (the spelling is the one the API has always had) |
+| `RESTARTING` | no pod runs and they are all coming back |
+| `FAILED` | no pod runs and one could not be created |
+| `CREATING` | it has no pods yet, or none has started |
+| `STOPPED` | it was stopped with `mkit stop` |
 
 ## Is the daemon alive?
 

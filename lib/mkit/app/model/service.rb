@@ -31,6 +31,8 @@ class Service < ActiveRecord::Base
   has_one  :resource, dependent: :destroy
 
   RUNNING = 'running'
+  # the phases of a pod that is on its way up
+  STARTING_PHASES = [MKIt::Status::CREATING, MKIt::Status::STARTING].freeze
   STOPPED = 'stopped'
 
   before_destroy :clean_up
@@ -246,39 +248,31 @@ class Service < ActiveRecord::Base
     MKIt::Interface.ip
   end
 
-  # TODO
-  #  refactor to remove it from db model and check if it is needed
-  #  this will be the pod status
+  # What the service is doing, from the phases of its pods (the column is only the last value that was kept: the
+  # pods change without a container event, e.g. a container that could not be created, so it is not read).
+  #  - stopped on purpose: STOPPED
+  #  - no pod runs: CREATING (nothing has started yet), FAILED (one could not be created), RESTARTING (all are coming
+  #    back) or STOPPED
+  #  - some run: RUNNING when the others are only starting (a start, a rollout), DEGRATED when one failed, is coming
+  #    back or stopped (the spelling is the one the API has always had)
+  def status
+    return MKIt::Status::STOPPED unless wanted_running?
+
+    phases = self.pod.reload.map(&:phase)
+    return MKIt::Status::CREATING if phases.empty?
+
+    running = phases.count(MKIt::Status::RUNNING)
+    return MKIt::Status::RUNNING if running == phases.size
+    return running_status(phases - [MKIt::Status::RUNNING]) if running.positive?
+
+    idle_status(phases)
+  end
+
+  # Keeps what status says (and the status of each pod, from its container).
   def update_status!
-    combined_status = nil
-    self.pod.each { |pod|
-      child_status = pod.set_status_from_container
-      if combined_status
-        case combined_status
-        when MKIt::Status::RUNNING
-          case child_status
-          when MKIt::Status::STOPPED || MKIt::Status::PENDING
-            combined_status = MKIt::Status::DEGRATED
-          end
-        when MKIt::Status::STOPPED
-          case child_status
-          when MKIt::Status::RUNNING || MKIt::Status::PENDING
-            combined_status = MKIt::Status::DEGRATED
-          end
-        when MKIt::Status::PENDING
-          case child_status
-          when MKIt::Status::RUNNING || MKIt::Status::STOPPED
-            combined_status = MKIt::Status::DEGRATED
-          end
-        end
-      else
-        combined_status = child_status
-      end
-    }
-    combined_status = MKIt::Status::CREATING unless combined_status
-    self.status = combined_status
-    self.save
-    self.status
+    self.pod.each(&:set_status_from_container)
+    update_column(:status, status)
+    status
   end
 
   #
@@ -370,6 +364,20 @@ class Service < ActiveRecord::Base
   end
 
   # a pod of the current version (its container is created by a workflow)
+  # some pods run: the others are starting (still fine) or not (DEGRATED)
+  def running_status(others)
+    (others - STARTING_PHASES).empty? ? MKIt::Status::RUNNING : MKIt::Status::DEGRATED
+  end
+
+  # no pod runs
+  def idle_status(phases)
+    return MKIt::Status::FAILED if phases.include?(MKIt::Status::FAILED)
+    return MKIt::Status::RESTARTING if phases.all?(MKIt::Status::RESTARTING)
+    return MKIt::Status::CREATING if (phases - STARTING_PHASES).empty?
+
+    MKIt::Status::STOPPED
+  end
+
   def build_pod
     pd = Pod.new(status: MKIt::Status::CREATED, image: self.image, version: self.version,
                  name: SecureRandom.uuid.gsub('-', '')[0..11])
