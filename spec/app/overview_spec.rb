@@ -27,6 +27,12 @@ describe MKIt::Overview do
                                            build_cache: category(0))
     stub('system', info: info, usage: usage)
   end
+  def container(state)
+    MKIt::Container::ContainerSummary.new(id: state, name: state, image: 'i', state: state, status: state, created_at: NOW_OV)
+  end
+
+  let(:containers) { stub('containers', list: [container('running'), container('exited'), container('exited')]) }
+  let(:images) { stub('images', list: [stub('image'), stub('image')]) }
   let(:host) { stub('host', snapshot: { 'cpus' => 2, 'load' => [0.1, 0.2, 0.3], 'memory' => nil }) }
   let(:health) { stub('health', to_h: { 'healthy' => true, 'loops' => [] }) }
   let(:database) { stub('database', to_h: { 'path' => '/var/lib/mkit/development.sqlite', 'volatile' => false }) }
@@ -37,7 +43,7 @@ describe MKIt::Overview do
   end
 
   def overview(**over)
-    described_class.new(**{ services: services, system: system, host: host, health: health, cache: cache, database: database,
+    described_class.new(**{ services: services, system: system, containers: containers, images: images, host: host, health: health, cache: cache, database: database,
                             started_at: STARTED, runtime: 'docker', now: -> { NOW_OV } }.merge(over)).to_h
   end
 
@@ -90,6 +96,33 @@ describe MKIt::Overview do
     system.expects(:usage).once.returns(system.usage)
     overview
     overview
+  end
+
+  describe 'what the runtime says of itself' do
+    it 'asks for it once inside the cache ttl: some runtimes take a second to say it' do
+      system.expects(:info).once.returns(system.info)
+      overview
+      overview
+    end
+
+    it 'counts the containers and the images from their lists, on every call, not from what the cache holds' do
+      first = overview['docker']
+
+      assert_equal [3, 1, 2], first.values_at('containers_total', 'containers_running', 'images')
+
+      containers.stubs(:list).returns([container('running'), container('running')])
+      images.stubs(:list).returns([stub('image')])
+      second = overview['docker']
+
+      assert_equal [2, 2, 1], second.values_at('containers_total', 'containers_running', 'images')
+      assert_equal first['version'], second['version']
+    end
+
+    it 'says that docker is not available when a list fails' do
+      containers.stubs(:list).raises(MKIt::Container::Error, 'cannot reach socket')
+
+      assert_equal({ 'available' => false, 'error' => 'cannot reach socket' }, overview['docker'])
+    end
   end
 
   describe 'when the container runtime does not answer' do

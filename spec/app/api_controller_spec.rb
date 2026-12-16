@@ -65,7 +65,7 @@ describe ApiController do
 
   before do
     MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
-    ApiController.set :usage_cache, MKIt::TtlCache.new(ttl: 60)
+    ApiController.set :runtime_cache, MKIt::TtlCache.new(ttl: 60)
     @services = [service]
     Service.stubs(:all).returns(@services)
     Service.stubs(:find_by_id).returns(nil)
@@ -546,6 +546,8 @@ describe ApiController do
       end
 
       before do
+        containers.stubs(:list).returns([])
+        images.stubs(:list).returns([])
         cat = MKIt::Container::UsageCategory.new(total: 1, active: 1, bytes: 1, reclaimable: 0)
         system.stubs(:usage).returns(MKIt::Container::DiskUsage.new(images: cat, containers: cat, volumes: cat, build_cache: cat))
         MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 1, 'load' => nil, 'memory' => nil }))
