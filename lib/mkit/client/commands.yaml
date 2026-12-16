@@ -172,6 +172,24 @@
   request:
     verb: delete
     uri: "/services/<%=id%>"
+- cmd: rm-pod
+  usage:
+    - "<service_id_or_name> <pod_id_or_name>"
+  help: remove a pod now (no drain); the service gets a new one
+  args:
+    - name: id
+      help:
+        - id
+        - Service id or name
+      mandatory: true
+    - name: pod_id
+      help:
+        - pod
+        - Pod name, as mkit ps shows it
+      mandatory: true
+  request:
+    verb: delete
+    uri: "/api/v1/services/<%=id%>/pods/<%=pod_id%>"
 - cmd: migrate
   usage:
     - "<service.yaml>"
