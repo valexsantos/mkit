@@ -14,8 +14,9 @@ module MKIt
     # the Monitor: a slow probe does not delay a restart. The restarts are spaced with the watchdog backoff (the
     # first is immediate); a pod that stays up for stable_after seconds starts over. A pod is never given up on.
     #
-    # It also completes the replicas of the services wanted running (a pod removed, lost or never built is
-    # replaced by a new one): Service#rollout_next does only that when no pod is of an older version.
+    # It also asks for the replicas of the services wanted running to be completed (a pod removed or lost is
+    # replaced by a new one): as a rollout_next job, which runs in the line of the jobs of its service, so it cannot
+    # cross a start, a stop or a rollout of that service. At most one is waiting for each service.
     class Supervisor
       # settings: see Watchdog::DEFAULTS (tick, backoff_base, backoff_max, stable_after)
       def initialize(containers: Container::Registry.api.containers, settings: Watchdog.settings,
@@ -63,7 +64,10 @@ module MKIt
 
       # a failing service must not stop the others from being repaired
       def repair(service)
-        service.rollout_next
+        return unless service.replicas_missing?
+        return if MkitJob.pending?(:rollout_next, service.id)
+
+        MkitJob.publish(topic: :rollout_next, service_id: service.id)
       rescue StandardError => e
         MKItLogger.error("supervisor could not complete the replicas of a service: #{e.message}")
       end

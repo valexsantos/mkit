@@ -169,19 +169,35 @@ describe MKIt::Watchdog::Supervisor do
   end
 
   describe 'the replicas of the services wanted running' do
-    let(:first) { mock('service one') }
-    let(:second) { mock('service two') }
+    let(:first) { stub('service one', id: 1, replicas_missing?: true) }
+    let(:second) { stub('service two', id: 2, replicas_missing?: true) }
     let(:services) { [first, second] }
 
-    it 'completes them: each service is asked to' do
-      first.expects(:rollout_next)
-      second.expects(:rollout_next)
+    before { MkitJob.stubs(:pending?).returns(false) }
+
+    it 'asks for them as a job of the service, which runs in the line of its other jobs' do
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 1)
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 2)
+      supervisor.tick(t0)
+    end
+
+    it 'does not ask again while the job waits or runs' do
+      MkitJob.stubs(:pending?).with(:rollout_next, 1).returns(true)
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 1).never
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 2)
+      supervisor.tick(t0)
+    end
+
+    it 'asks for nothing when the replicas are complete' do
+      first.stubs(:replicas_missing?).returns(false)
+      second.stubs(:replicas_missing?).returns(false)
+      MkitJob.expects(:publish).never
       supervisor.tick(t0)
     end
 
     it 'goes on with the other services when one fails' do
-      first.expects(:rollout_next).raises(StandardError, 'boom')
-      second.expects(:rollout_next)
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 1).raises(StandardError, 'boom')
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 2)
       MKItLogger.expects(:error).with(regexp_matches(/boom/))
       supervisor.tick(t0)
     end

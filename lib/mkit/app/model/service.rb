@@ -317,9 +317,11 @@ class Service < ActiveRecord::Base
     MkitJob.publish(topic: :destroy_proxy_config, service_id: self.id, data: {filename: proxy_filename})
   end
 
+  # By name first: the name of a pod is made of hex digits, and the database would read "42f0ab12cd34" as the id 42.
+  # By id only when what was asked is a number.
   def find_pod_by_id_or_name(pod_id)
-    pod = self.pod.find_by(id: pod_id)
-    pod = self.pod.find_by(name: pod_id) unless pod
+    pod = self.pod.find_by(name: pod_id.to_s)
+    pod ||= self.pod.find_by(id: pod_id.to_i) if pod_id.to_s.match?(/\A\d+\z/)
     pod
   end
   #
@@ -342,6 +344,16 @@ class Service < ActiveRecord::Base
 
   def min_replicas
     self.resource&.min_replicas || 1
+  end
+
+  # Pods are missing and none is of an older version (the rollout has its own steps for those): the supervisor asks
+  # for them to be completed. A hint only: Service#rollout_next, run in the line of the jobs of the service,
+  # decides again.
+  def replicas_missing?
+    return false unless wanted_running?
+
+    pods = self.pod.reload
+    pods.none? { |p| p.version.to_i < self.version.to_i } && missing_pods.positive?
   end
 
   # pods needed to reach min_replicas

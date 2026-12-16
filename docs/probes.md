@@ -99,7 +99,7 @@ loop**: the API says `restart_loop: true` (and `crash_count`), and the dashboard
 
 The dashboard's **Remove** of a pod (`DELETE /api/v1/services/:id/pods/:pod_id`) is for the pod that misbehaves: the
 container is stopped with no time to exit (no drain, no `termination_grace_seconds`) and removed, and the pod does not
-come back. The supervisor also completes the replicas of every service wanted running, so a new pod (new name, new
+come back; like every job of a service it waits for the one that is running, if any. The supervisor also completes the replicas of every service wanted running, so a new pod (new name, new
 address) takes its place. A pod lost for any other reason is replaced the same way.
 
 The values are in [`mkit.watchdog`](server-configuration.md#watchdog).

@@ -64,6 +64,11 @@ class MkitJob < ActiveRecord::Base
     claimed == 1 && reload
   end
 
+  # a job of this topic for this service waits or is being processed (so another one is not needed)
+  def self.pending?(topic, service_id)
+    where(topic: topic.to_s, service_id: service_id, status: %w[READY PROCESSING]).exists?
+  end
+
   def self.publish(*args)
     job = MkitJob.new(args[0])
     job.status = 'READY'
