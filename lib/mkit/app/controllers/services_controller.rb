@@ -82,6 +82,18 @@ class ServicesController < MKIt::Server
     format_response(srv)
   end
 
+  # Removes a pod now (no drain); the service gets a new one. Same as DELETE /api/v1/services/:id/pods/:pod_id, with
+  # the answers of the text endpoints.
+  # curl -X DELETE localhost:4567/services/1/pods/abc123abc123
+  delete '/services/:id/pods/:pod_id' do
+    srv = find_by_id_or_name
+    pod = srv.find_pod_by_id_or_name(params[:pod_id])
+    error 404, "Couldn't find Pod '#{params[:pod_id]}'\n" unless pod
+
+    pod.kill!
+    format_response(srv.reload)
+  end
+
   # curl -X DELETE localhost:4567/services/1
   delete '/services/:id' do
     srv = find_by_id_or_name

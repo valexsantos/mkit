@@ -1,0 +1,112 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'support/in_memory_db'
+require 'support/logger'
+require 'rack/test'
+require 'sinatra/base'
+require 'yaml'
+require 'tempfile'
+require 'mkit/config/config'
+require 'mkit/app/mkit_server'
+require 'mkit/app/model/service'
+require 'mkit/app/model/mkit_job'
+require 'mkit/app/model/workflow_run'
+require_relative '../../db/migrate/013_create_workflow_runs'
+require_relative '../../db/migrate/014_workflow_run_attempts'
+require_relative '../../db/migrate/015_pod_desired_state'
+require_relative '../../db/migrate/016_pod_startup_ok'
+require_relative '../../db/migrate/017_pod_creation_error'
+require_relative '../../db/migrate/018_service_termination'
+require_relative '../../db/migrate/019_pod_draining'
+require_relative '../../db/migrate/020_service_desired_state'
+
+ActiveRecord::Schema.define do
+  create_table :services, force: true do |t|
+    t.string :name
+    t.string :image
+    t.string :pods_network
+    t.integer :version
+  end
+  create_table :pods, force: true do |t|
+    t.string :name
+    t.string :pod_id
+    t.string :ip
+    t.string :image
+    t.string :status
+    t.integer :service_id
+    t.integer :version
+    t.boolean :live, default: false, null: false
+  end
+  create_table :dns_hosts, force: true do |t|
+    t.integer :pod_id
+    t.integer :service_id
+    t.string :name
+    t.string :ip
+  end
+end
+CreateWorkflowRuns.new.up
+WorkflowRunAttempts.new.up
+PodDesiredState.new.up
+PodStartupOk.new.up
+PodCreationError.new.up
+PodDraining.new.up
+ServiceTermination.new.up
+ServiceDesiredState.new.up
+WorkflowRun.reset_column_information
+
+require 'mkit/app/controllers/services_controller'
+
+# the text endpoints (what `mkit` calls); the answers are text, never JSON
+describe ServicesController do
+  include Rack::Test::Methods
+
+  KEY = 'test-key' unless defined?(KEY)
+
+  def app
+    ServicesController
+  end
+
+  def self.config_file
+    @config_file ||= Tempfile.new(['mkit', '.yml']).tap do |f|
+      f.write({ 'mkit' => { 'clients' => [{ 'id' => KEY }] } }.to_yaml)
+      f.flush
+    end
+  end
+
+  describe 'DELETE /services/:id/pods/:pod_id' do
+    before do
+      MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+      header 'X-API-KEY', KEY
+      Pod.delete_all
+      Service.delete_all
+      srv = Service.create!(name: 'web', version: 1)
+      Pod.create!(name: 'abc123abc123', service_id: srv.id)
+      Pod.any_instance.stubs(:kill!)
+      MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
+    end
+
+    it 'kills the pod now and answers with the service, as text' do
+      Pod.any_instance.expects(:kill!)
+      delete '/services/web/pods/abc123abc123'
+
+      assert_equal 200, last_response.status
+      assert_equal "ID  NAME\n", last_response.body
+    end
+
+    it 'says in plain text that the pod is not there, and kills nothing' do
+      Pod.any_instance.expects(:kill!).never
+      delete '/services/web/pods/nope'
+
+      assert_equal 404, last_response.status
+      assert_equal "Couldn't find Pod 'nope'\n", last_response.body
+    end
+
+    it 'says in plain text that the service is not there' do
+      delete '/services/none/pods/abc123abc123'
+
+      assert_equal 404, last_response.status
+      assert_equal "Couldn't find Service 'none'\n", last_response.body
+    end
+  end
+end

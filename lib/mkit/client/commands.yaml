@@ -189,7 +189,7 @@
       mandatory: true
   request:
     verb: delete
-    uri: "/api/v1/services/<%=id%>/pods/<%=pod_id%>"
+    uri: "/services/<%=id%>/pods/<%=pod_id%>"
 - cmd: migrate
   usage:
     - "<service.yaml>"
