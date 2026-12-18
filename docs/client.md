@@ -50,7 +50,7 @@ A `<service>` is the id or the name of a service.
 | `mkit scale <service> <replicas>` | changes the number of pods (1 or more, to stop a service use `stop`). The missing pods are created; the ones in excess are retired one at a time, with the drain. A stopped service only gets the number, and has it when it starts. See [scaling](rollouts.md#mkit-scale) |
 | `mkit rm-pod <service> <pod> [-k\|--kill]` | removes a pod (the name `mkit ps` shows) without losing requests: a new pod comes first and the old one leaves with the drain. `-k` / `--kill` removes it now, with no drain and no time to exit; the service gets a new one, see [restart loops and replicas](probes.md#restart-loops-and-replicas) |
 | `mkit logs <service> [-p <pod>] [-f] [-n <lines>] [-t]` | the logs of a pod (the first by default). `-f` follows, `-n` lines from the end (10), `-t` timestamps |
-| `mkit exec <service> [-p <pod>] [-d] -- <command> [args...]` | runs a command in a pod (the first by default). `-d` in the background |
+| `mkit exec <service> [-p <pod>] [-d] -- <command> [args...]` | runs a command in a pod (the first by default). `-d` in the background. Without a terminal (a script, CI, a pipe) it needs none: stdin is sent until its end, stdout and stderr stay apart, and `mkit` exits with the exit code of the command, so `mkit exec web -- cmd && other` works |
 | `mkit migrate <service.yaml>` | converts a local definition to the schema of the current version |
 | `mkit health` | whether the loops of the daemon are running |
 | `mkit proxy <start\|stop\|restart\|status>` | controls HAProxy |
@@ -60,6 +60,12 @@ A `<service>` is the id or the name of a service.
 `start`, `stop`, `restart`, `rollout`, `scale`, `rm` and `rm-pod` answer as soon as the server has accepted the operation, and carry it out
 in the background. Watch the result with `mkit ps`. What each one does to the pods, and what happens when two overlap,
 is in [rollouts](rollouts.md).
+
+`mkit exec` talks to the server over a websocket (`GET /services/:id/pods/exec`, with the command in `varargs`). With a terminal
+the stream is one: the keys go raw and the output comes back as it is. Without one the client asks for `tty=false`: the stdout
+comes in text messages and the stderr in binary ones, and an empty binary message from the client says its input has ended. In
+both the server closes the websocket with the code 4000 plus the exit code of the command (4000 to 4255) when the runtime says it,
+and the client exits with that code.
 
 ### `mkit ps`
 

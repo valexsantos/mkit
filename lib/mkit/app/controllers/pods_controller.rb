@@ -12,31 +12,12 @@ class PodsController < MKIt::Server
 
   get '/pods/:id/exec' do
     pod = find_by_id_or_name
-    if request.websocket?
-      options_parameter = build_options_hash(params: params, options: [:varargs])
-      raise MKIt::BaseException.new(400, "Missing parameters") unless options_parameter[:varargs]
-      options_parameter[:varargs] = JSON.parse(params['varargs'])
-      request.websocket do |ws|
-        listener = nil
-        ws.onopen do
-          settings.sockets << ws
-          listener = MKIt::ContainerExecCommand.new(pod, ws, options: options_parameter)
-          settings.listeners << listener
-          listener.register
-        end
-        ws.onclose do
-          MKItLogger.info("websocket closed [#{listener}]")
-          settings.sockets.delete(ws)
-          if listener
-            MKItLogger.info("unregister [#{listener}]")
-            settings.listeners.delete(listener)
-            listener.unregister
-          end
-        end
-      end
-    else
-      raise MKIt::BaseException.new(400, "Bad request")
-    end
+    raise MKIt::BaseException.new(400, "Bad request") unless websocket?
+
+    options_parameter = build_options_hash(params: params, options: [:varargs])
+    raise MKIt::BaseException.new(400, "Missing parameters") unless options_parameter[:varargs]
+    options_parameter[:varargs] = JSON.parse(params['varargs'])
+    serve_websocket { |ws| MKIt::ContainerExecCommand.new(pod, ws, options: options_parameter) }
   end
 
   post '/services/:service_id/pods' do

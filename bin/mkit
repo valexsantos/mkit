@@ -15,6 +15,7 @@ require 'mkit/client/command_parser'
 require 'mkit/client/mkitd_client'
 require 'mkit/client/connection_failed'
 require 'mkit/client/request_failed'
+require 'mkit/client/command_exited'
 require 'mkit/config/permissions'
 require 'mkit/version'
 
@@ -82,12 +83,14 @@ class MKItClient
     request = @parser.parse(argv)
     read_configuration(request[:cmd].to_s == 'init') # `init` is what makes the client id: it cannot ask for it
     result = execute(request)
-    puts result
+    puts result unless result.nil?
   rescue InvalidParametersException => e
     @parser.help(cause: e)
   rescue MKIt::ConnectionFailed, MKIt::RequestFailed => e
     warn e.message
     exit 1
+  rescue MKIt::CommandExited => e
+    exit e.status # the command of `mkit exec` ended with a code: so does mkit, with nothing more to say
   end
 
   def execute(request)

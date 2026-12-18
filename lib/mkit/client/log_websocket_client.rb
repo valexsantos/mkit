@@ -10,13 +10,20 @@ module MKIt
     # the message of the error that ended the connection, nil when it ended without one
     attr_reader :error
 
-    def initialize(uri, options)
+    def initialize(uri, options, stdout: $stdout)
       @uri = uri
       @options = options
+      @stdout = stdout
       trap("SIGINT") do
         puts "Bye..."
         EventMachine.stop
       end
+    end
+
+    # a line at a time, as it comes: in a pipe (`| grep`, a file) the output would wait for a buffer to fill
+    def show(line)
+      @stdout.puts(line)
+      @stdout.flush
     end
 
     def doIt
@@ -29,7 +36,7 @@ module MKIt
         end
 
         ws.on :message do |event|
-          puts event.data
+          show(event.data)
         end
 
         ws.on :error do |event|

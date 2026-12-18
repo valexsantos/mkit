@@ -62,4 +62,20 @@ describe MKIt::Container::Docker::StreamDemux do
   it 'decodes utf-8 payloads' do
     assert_equal 'olá', described_class.decode(frame(1, 'olá'))
   end
+
+  it 'says which stream each text is from (1 is stdout, 2 is stderr)' do
+    out = []
+    d = described_class.new
+    d.feed(frame(1, 'out') + frame(2, 'err')) { |text, stream| out << [text, stream] }
+    assert_equal [['out', :stdout], ['err', :stderr]], out
+  end
+
+  it 'says it for what is held back at the end too' do
+    bytes = 'ã'.b
+    out = []
+    d = described_class.new
+    d.feed(frame(2, bytes[0, 1])) { |text, stream| out << [text, stream] }
+    d.flush { |text, stream| out << [text, stream] }
+    assert_equal [["\uFFFD", :stderr]], out
+  end
 end

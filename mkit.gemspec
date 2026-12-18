@@ -34,7 +34,6 @@ Gem::Specification.new do |s|
   s.add_runtime_dependency 'rubydns',         '~> 2.0', '>= 2.0.2'
   s.add_runtime_dependency 'sinatra',         '= 3.2.0'
   s.add_runtime_dependency 'sinatra-activerecord', '= 2.0.28'
-  s.add_runtime_dependency 'sinatra-websocket', '= 0.3.1'
   s.add_runtime_dependency 'sqlite3', '~> 1.5', '>= 1.5.4'
   s.add_runtime_dependency 'standalone_migrations', '~> 7.1', '< 7.2.0'
   s.add_runtime_dependency 'thin', '~> 1.8', '= 1.8.2'

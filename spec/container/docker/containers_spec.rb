@@ -182,7 +182,22 @@ describe MKIt::Container::Docker::Containers do
                                  has_entries('Cmd' => ['sh'], 'AttachStdin' => true, 'Tty' => true, 'Detach' => false))
             .returns('Id' => 'e1')
       client.expects(:hijack).with('/exec/e1/start', 'Detach' => false, 'Tty' => true).returns(:sock)
-      assert_equal :sock, containers.attach_exec('c', ['sh'])
+      assert_equal :sock, containers.attach_exec('c', ['sh']).__getobj__
+    end
+
+    it 'without a tty the stream has the stdout and the stderr apart' do
+      client.expects(:post).with('/containers/c/exec', has_entries('Cmd' => ['ls'], 'AttachStdin' => true, 'Tty' => false))
+            .returns('Id' => 'e1')
+      client.expects(:hijack).with('/exec/e1/start', 'Detach' => false, 'Tty' => false).returns(:sock)
+      containers.attach_exec('c', ['ls'], tty: false)
+    end
+
+    it 'says how the command ended, from the exec of the runtime' do
+      client.stubs(:post).with('/containers/c/exec', instance_of(Hash)).returns('Id' => 'e1')
+      client.stubs(:hijack).returns(:sock)
+      client.expects(:get).with('/exec/e1/json').returns('Running' => false, 'ExitCode' => 2)
+
+      assert_equal 2, containers.attach_exec('c', ['false']).exit_code
     end
 
     it 'raises NotFound when the container does not exist' do
