@@ -169,8 +169,8 @@ describe MKIt::Watchdog::Supervisor do
   end
 
   describe 'the replicas of the services wanted running' do
-    let(:first) { stub('service one', id: 1, replicas_missing?: true) }
-    let(:second) { stub('service two', id: 2, replicas_missing?: true) }
+    let(:first) { stub('service one', id: 1, replicas_off?: true) }
+    let(:second) { stub('service two', id: 2, replicas_off?: true) }
     let(:services) { [first, second] }
 
     before { MkitJob.stubs(:pending?).returns(false) }
@@ -189,8 +189,8 @@ describe MKIt::Watchdog::Supervisor do
     end
 
     it 'asks for nothing when the replicas are complete' do
-      first.stubs(:replicas_missing?).returns(false)
-      second.stubs(:replicas_missing?).returns(false)
+      first.stubs(:replicas_off?).returns(false)
+      second.stubs(:replicas_off?).returns(false)
       MkitJob.expects(:publish).never
       supervisor.tick(t0)
     end

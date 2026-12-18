@@ -28,6 +28,14 @@ class WorkflowRun < ActiveRecord::Base
     where(name: CONTAINER_CREATORS, status: CREATING).any? { |run| run.context['pod_name'] == pod_name }
   end
 
+  # the workflows that take a pod out of the service
+  LEAVING = %w[replace_pod retire_pod].freeze
+
+  # the pods of a service that are leaving it: the old pod of the workflows that replace or retire it, while they run
+  def self.leaving_pod_ids(service_id)
+    where(name: LEAVING, service_id: service_id, status: OPEN).map { |run| run.context['old_pod_id'] }.compact
+  end
+
   def context
     @context ||= payload.to_s.empty? ? {} : JSON.parse(payload)
   end

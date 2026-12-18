@@ -31,6 +31,7 @@ ActiveRecord::Schema.define do
     t.integer :service_id
     t.integer :version
     t.boolean :live, default: false, null: false
+    t.boolean :ready, default: false, null: false
   end
   create_table :dns_hosts, force: true do |t|
     t.integer :pod_id
@@ -88,31 +89,121 @@ describe Service do
     end
   end
 
-  describe '#replicas_missing?' do
+  def leaving(pod, workflow: 'replace_pod', status: WorkflowRun::RUNNING)
+    run = WorkflowRun.new(name: workflow, service_id: service.id, status: status)
+    run.context = { 'old_pod_id' => pod.id }
+    run.save!
+  end
+
+  describe '#replicas_off?' do
     it 'is true when there are fewer pods than min_replicas and none of an older version' do
       add_pod('aaaaaaaaaaaa')
 
-      assert service.replicas_missing?
+      assert service.replicas_off?
+    end
+
+    it 'is true when there are more pods than min_replicas' do
+      3.times { |i| add_pod("pod#{i}") }
+
+      assert service.replicas_off?
     end
 
     it 'is false when the replicas are complete' do
       add_pod('aaaaaaaaaaaa')
       add_pod('bbbbbbbbbbbb')
 
-      refute service.replicas_missing?
+      refute service.replicas_off?
     end
 
     it 'is false while a pod of an older version is left: the rollout takes care of it' do
       add_pod('aaaaaaaaaaaa', version: 1)
 
-      refute service.replicas_missing?
+      refute service.replicas_off?
     end
 
     it 'is false for a service that is not wanted running' do
       service.update_column(:desired_state, 'stopped')
       add_pod('aaaaaaaaaaaa')
 
-      refute service.replicas_missing?
+      refute service.replicas_off?
+    end
+
+    it 'does not count the pod a replacement is taking out (the new one is already there)' do
+      old = add_pod('aaaaaaaaaaaa')
+      add_pod('bbbbbbbbbbbb')
+      add_pod('cccccccccccc')
+      leaving(old)
+
+      refute service.replicas_off?
+    end
+
+    it 'does not count the pod that is being retired' do
+      pods = 3.times.map { |i| add_pod("pod#{i}") }
+      leaving(pods.first, workflow: 'retire_pod')
+
+      refute service.replicas_off?
+    end
+
+    it 'counts a pod whose replacement or retirement is over' do
+      pods = 3.times.map { |i| add_pod("pod#{i}") }
+      leaving(pods.first, workflow: 'retire_pod', status: WorkflowRun::COMPENSATED)
+
+      assert service.replicas_off?
+    end
+  end
+
+  describe '#rollout_next retiring the excess' do
+    before do
+      MkitJob.stubs(:publish)
+      MkitJob.stubs(:pending?).returns(false)
+    end
+
+    it 'retires the pod that is not ready first' do
+      add_pod('aaaaaaaaaaaa', ready: true)
+      odd = add_pod('bbbbbbbbbbbb', ready: false)
+      add_pod('cccccccccccc', ready: true)
+
+      MkitJob.expects(:publish).with(topic: :retire_pod_saga, service_id: service.id, data: { old_pod_id: odd.id })
+      service.rollout_next
+    end
+
+    it 'retires the newest pod when all are ready' do
+      add_pod('aaaaaaaaaaaa', ready: true)
+      add_pod('bbbbbbbbbbbb', ready: true)
+      newest = add_pod('cccccccccccc', ready: true)
+
+      MkitJob.expects(:publish).with(topic: :retire_pod_saga, service_id: service.id, data: { old_pod_id: newest.id })
+      service.rollout_next
+    end
+
+    it 'retires one at a time: not while a retirement runs' do
+      pods = 4.times.map { |i| add_pod("pod#{i}", ready: true) }
+      leaving(pods.first, workflow: 'retire_pod')
+
+      MkitJob.expects(:publish).never
+      service.rollout_next
+    end
+
+    it 'does not ask twice while the job that starts the retirement waits' do
+      3.times { |i| add_pod("pod#{i}", ready: true) }
+      MkitJob.stubs(:pending?).with(:retire_pod_saga, service.id).returns(true)
+
+      MkitJob.expects(:publish).never
+      service.rollout_next
+    end
+
+    it 'does nothing when the replicas are as wanted' do
+      2.times { |i| add_pod("pod#{i}", ready: true) }
+
+      MkitJob.expects(:publish).never
+      service.rollout_next
+    end
+
+    it 'creates the pods that are missing' do
+      add_pod('aaaaaaaaaaaa')
+
+      service.expects(:spawn_pods).with(1)
+      service.rollout_next
     end
   end
 end

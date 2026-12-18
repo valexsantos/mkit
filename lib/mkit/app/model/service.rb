@@ -175,14 +175,44 @@ class Service < ActiveRecord::Base
     return unless self.wanted_running?
 
     stale = self.pod.reload.select { |p| p.version.to_i < self.version.to_i }
-    return self.spawn_pods(self.missing_pods) if stale.empty?
+    return self.settle_replicas if stale.empty?
     return if self.replacing?(stale)
 
-    if self.pod.size - stale.size >= self.min_replicas
+    if self.active_pods.size - stale.size >= self.min_replicas
       stale.each(&:destroy) # nothing to replace: the service shrank
     else
       self.replace_pod(stale.first)
     end
+  end
+
+  # Without older pods: completes the replicas, or retires the one that is in excess (one at a time, the next one
+  # is asked for when the retirement ends).
+  def settle_replicas
+    return self.spawn_pods(self.missing_pods) if self.missing_pods.positive?
+    return unless self.excess_pods.positive?
+    return if self.retiring? || MkitJob.pending?(:retire_pod_saga, self.id)
+
+    self.retire_pod(self.retire_choice)
+  end
+
+  # Takes the pod out of service with the drain (no pod takes its place).
+  def retire_pod(pod)
+    MkitJob.publish(topic: :retire_pod_saga, service_id: self.id, data: { old_pod_id: pod.id })
+  end
+
+  # the pod that goes first: one that does not serve, else the newest
+  def retire_choice
+    self.active_pods.min_by { |p| [p.ready? ? 1 : 0, -p.id] }
+  end
+
+  def retiring?
+    WorkflowRun.where(name: 'retire_pod', service_id: self.id, status: WorkflowRun::OPEN).exists?
+  end
+
+  # The pods that count as replicas: not the ones that are leaving, replaced by another pod or retired.
+  def active_pods
+    leaving = WorkflowRun.leaving_pod_ids(self.id)
+    self.pod.reload.reject { |p| leaving.include?(p.id) }
   end
 
   # true while a workflow is replacing one of these (old) pods
@@ -340,19 +370,24 @@ class Service < ActiveRecord::Base
     self.resource&.min_replicas || 1
   end
 
-  # Pods are missing and none is of an older version (the rollout has its own steps for those): the supervisor asks
-  # for them to be completed. A hint only: Service#rollout_next, run in the line of the jobs of the service,
-  # decides again.
-  def replicas_missing?
+  # Pods are missing or in excess and none is of an older version (the rollout has its own steps for those): the
+  # supervisor asks for the replicas to be settled. A hint only: Service#rollout_next, run in the line of the jobs of
+  # the service, decides again.
+  def replicas_off?
     return false unless wanted_running?
 
     pods = self.pod.reload
-    pods.none? { |p| p.version.to_i < self.version.to_i } && missing_pods.positive?
+    pods.none? { |p| p.version.to_i < self.version.to_i } && (missing_pods.positive? || excess_pods.positive?)
   end
 
   # pods needed to reach min_replicas
   def missing_pods
-    [min_replicas - self.pod.size, 0].max
+    [min_replicas - self.active_pods.size, 0].max
+  end
+
+  # pods in excess of min_replicas (the service was scaled down)
+  def excess_pods
+    [self.active_pods.size - min_replicas, 0].max
   end
 
   # Creates `count` pods and publishes the saga that creates (and starts) their containers.
