@@ -38,7 +38,8 @@ describe MKIt::WebSocketClient do
   describe 'the address' do
     def uri_of(request, data)
       seen = nil
-      MKIt::ConsoleWebSocketClient.stubs(:new).with { |uri, _| seen = uri }.returns(stub(error: nil, doIt: nil))
+      klass = request[:verb] == :ws ? MKIt::LogWebSocketClient : MKIt::ConsoleWebSocketClient
+      klass.stubs(:new).with { |uri, _| seen = uri }.returns(stub(error: nil, doIt: nil))
       client.request(request, data)
       seen
     end
@@ -52,11 +53,11 @@ describe MKIt::WebSocketClient do
       assert_equal command, URI.decode_www_form(URI(uri).query).to_h['varargs']
     end
 
-    it 'does not run what the parameters say (the address is a template)' do
-      uri = uri_of({ verb: :ws_console, uri: '/x', params: [:varargs] }, { varargs: '<%= 1 + 1 %>' })
+    it 'leaves the templates of a flag for the ERB of the address (-f is follow=<%=true%>), and encodes the rest' do
+      uri = uri_of({ verb: :ws, uri: '/services/<%=id%>/logs', params: %i[follow nr_lines] },
+                   { id: 'web', follow: '<%=true%>', nr_lines: '5 0' })
 
-      refute_match(/varargs=2\z/, uri)
-      assert_equal '<%= 1 + 1 %>', URI.decode_www_form(URI(uri).query).to_h['varargs']
+      assert_equal 'ws://localhost:4567/services/web/logs?follow=true&nr_lines=5+0', uri
     end
   end
 end

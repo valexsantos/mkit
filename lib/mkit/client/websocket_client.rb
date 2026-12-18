@@ -25,7 +25,7 @@ module MKIt
     def request(request, request_data)
       uri = request[:uri]
       unless request[:params].nil? || request[:params].empty?
-        uri = uri + '?' + request[:params].map { |k| "#{k}=#{URI.encode_www_form_component(request_data[k].to_s)}" }.join('&')
+        uri = uri + '?' + request[:params].map { |k| "#{k}=#{query_value(request_data[k])}" }.join('&')
       end
       uri = ERB.new("#{@ws_url}#{uri}").result_with_hash(request_data)
 
@@ -41,6 +41,12 @@ module MKIt
     end
 
     private
+
+    # The template of a flag in commands.yaml (`<%=true%>`) is left for the ERB of the address. What the user typed is
+    # encoded: a space, a >, a ; or a ç are not an address.
+    def query_value(value)
+      value.to_s.split(/(<%.*?%>)/).map { |part| part.start_with?('<%') ? part : URI.encode_www_form_component(part) }.join
+    end
 
     # what `mkit exec` returns is how the command ended (not a text to print): a code that is not 0 is the one mkit ends with
     def exited(verb, result)
