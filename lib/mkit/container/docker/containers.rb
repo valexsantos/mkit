@@ -7,6 +7,7 @@ require 'mkit/container/errors'
 require 'mkit/container/docker/payload'
 require 'mkit/container/docker/mapper'
 require 'mkit/container/docker/stream_demux'
+require 'mkit/container/exec_session'
 require 'mkit/container/utf8_buffer'
 
 module MKIt
@@ -86,9 +87,10 @@ module MKIt
           flush_logs(decoder) { |text| yield text }
         end
 
-        def attach_exec(id, cmd, detached: false)
-          exec_id = create_exec(id, exec_config(cmd, detached: detached, stdin: true))
-          @client.hijack("/exec/#{exec_id}/start", 'Detach' => detached, 'Tty' => !detached)
+        def attach_exec(id, cmd, detached: false, tty: true)
+          exec_id = create_exec(id, exec_config(cmd, detached: detached, stdin: true, tty: tty))
+          stream = @client.hijack("/exec/#{exec_id}/start", 'Detach' => detached, 'Tty' => !detached && tty)
+          ExecSession.new(stream, status: -> { @client.get("/exec/#{exec_id}/json") })
         end
 
         private
@@ -173,11 +175,11 @@ module MKIt
           [name, tag]
         end
 
-        def exec_config(cmd, detached: false, stdin: false)
+        def exec_config(cmd, detached: false, stdin: false, tty: true)
           attach = !detached
           {
             'Cmd' => cmd, 'AttachStdin' => stdin && attach, 'AttachStdout' => attach,
-            'AttachStderr' => attach, 'Tty' => attach, 'Detach' => detached
+            'AttachStderr' => attach, 'Tty' => attach && tty, 'Detach' => detached
           }
         end
 
