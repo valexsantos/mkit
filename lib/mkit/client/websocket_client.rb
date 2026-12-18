@@ -6,7 +6,7 @@ require 'io/console'
 require 'mkit/client/console_websocket_client'
 require 'mkit/client/log_websocket_client'
 require 'mkit/client/connection_failed'
-require 'mkit/client/connection_failed'
+require 'mkit/client/command_exited'
 
 module MKIt
   class WebSocketClient
@@ -37,10 +37,18 @@ module MKIt
       end
       result = client.doIt
       report(client.error)
-      result
+      exited(request[:verb], result)
     end
 
     private
+
+    # what `mkit exec` returns is how the command ended (not a text to print): a code that is not 0 is the one mkit ends with
+    def exited(verb, result)
+      return result unless verb.to_sym == :ws_console
+      raise CommandExited.new(result) if result.to_i.positive?
+
+      nil
+    end
 
     # a connection that could not be made is said as in the other commands; any other error is shown as it always was
     def report(error)

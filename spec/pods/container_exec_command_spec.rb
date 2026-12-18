@@ -14,7 +14,7 @@ describe MKIt::ContainerExecCommand do
 
   it 'bridges the exec stream to the websocket' do
     reader, writer = IO.pipe
-    containers.expects(:attach_exec).with('p1', %w[ls -l], detached: false).returns(writer)
+    containers.expects(:attach_exec).with('p1', %w[ls -l], detached: false, tty: true).returns(writer)
     cmd = exec_command(varargs: ['ls -l'])
     thread = cmd.register
     assert_respond_to ws.handler, :call
@@ -48,7 +48,7 @@ describe MKIt::ContainerExecCommand do
   end
 
   it 'does not relay input when detached' do
-    containers.expects(:attach_exec).with('p1', %w[sleep 1], detached: true).returns(StringIO.new)
+    containers.expects(:attach_exec).with('p1', %w[sleep 1], detached: true, tty: true).returns(StringIO.new)
     exec_command(varargs: ['sleep 1'], detached: 'true').register
     assert_nil ws.handler
   end
@@ -60,5 +60,78 @@ describe MKIt::ContainerExecCommand do
     cmd.register
     cmd.unregister
     assert socket.closed?
+  end
+
+  describe 'the command ends' do
+    def session(io, exit_code)
+      Struct.new(:io, :exit_code) do
+        def readpartial(n) = io.readpartial(n)
+        def write(data) = io.write(data)
+        def close = io.close
+        def closed? = io.closed?
+      end.new(io, exit_code)
+    end
+
+    it 'closes the websocket with the exit code (4000 + the code), for the client to exit with it' do
+      reader, writer = IO.pipe
+      containers.stubs(:attach_exec).returns(session(reader, 3))
+      thread = exec_command(varargs: ['false']).register
+      writer.close
+      thread.join(1)
+
+      assert_equal 4003, ws.close_code
+    end
+
+    it 'closes it as usual when the runtime does not say the code' do
+      reader, writer = IO.pipe
+      containers.stubs(:attach_exec).returns(session(reader, nil))
+      thread = exec_command(varargs: ['x']).register
+      writer.close
+      thread.join(1)
+
+      assert_nil ws.close_code
+      assert ws.closed?
+    end
+  end
+
+  describe 'without a tty' do
+    def frame(type, payload)
+      [type, 0, 0, 0, payload.bytesize].pack('CCCCN') + payload
+    end
+
+    it 'asks the runtime for no tty' do
+      containers.expects(:attach_exec).with('p1', %w[ls], detached: false, tty: false).returns(StringIO.new)
+      exec_command(varargs: ['ls'], tty: 'false').register
+    end
+
+    it 'sends the stdout as text and the stderr as binary, apart' do
+      reader, writer = IO.pipe
+      containers.stubs(:attach_exec).returns(reader)
+      thread = exec_command(varargs: ['x'], tty: 'false').register
+      writer.write(frame(1, "out\n") + frame(2, "err\n") + frame(1, 'more'))
+      writer.close
+      thread.join(1)
+
+      assert_equal ["out\n", 'more'], ws.sent
+      assert_equal ["err\n"], ws.sent_binary
+    end
+
+    it 'closes the input of the command when the client says it has no more (a binary message)' do
+      socket = StringIO.new
+      containers.stubs(:attach_exec).returns(socket)
+      exec_command(varargs: ['cat'], tty: 'false').register
+      ws.handler.call('data')
+      refute socket.closed_write?
+      ws.binary_handler.call('')
+
+      assert socket.closed_write?
+    end
+
+    it 'does not wait for the end of the input when there is a tty' do
+      containers.stubs(:attach_exec).returns(StringIO.new)
+      exec_command(varargs: ['sh']).register
+
+      assert_nil ws.binary_handler
+    end
   end
 end
