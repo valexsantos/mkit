@@ -29,7 +29,7 @@ describe MKIt::ApiPresenters do
       live
     end
   end
-  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status)
+  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas)
 
   def pod(name = 'web-1', **opts)
     attrs = { phase: 'RUNNING', ready: true, restarts: 0, ip: '10.0.0.5', created: NOW_P - 180, started: NOW_P - 120,
@@ -41,7 +41,7 @@ describe MKIt::ApiPresenters do
   def service(pods, **opts)
     PService.new(opts.fetch(:id, 1), 'web', PLease.new('10.0.0.2'),
                  PIngress.new([PFrontend.new('http', 80, false), PFrontend.new('http', 443, true)]), pods,
-                 opts.fetch(:status, 'RUNNING'))
+                 opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1))
   end
 
   describe '.pod' do
@@ -101,6 +101,12 @@ describe MKIt::ApiPresenters do
                    h['ports']
       assert_equal [1, 3], h.values_at('pods_ready', 'pods_total')
       assert_equal %w[a b c], h['pods'].map { |p| p['name'] }
+    end
+
+    it 'has the number of pods the service wants, which is not the number it has while a pod is replaced' do
+      h = described_class.service(service([pod('a'), pod('b'), pod('c')], replicas: 2), now: NOW_P)
+
+      assert_equal [2, 3], h.values_at('replicas', 'pods_total')
     end
 
     it 'is 0 of 0 for a service without pods' do

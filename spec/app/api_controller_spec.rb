@@ -32,7 +32,7 @@ describe ApiController do
     def live? = live
   end
   ApiVolume = Struct.new(:name, :ctype)
-  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network)
+  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
   Ingress = Struct.new(:frontends) unless defined?(Ingress)
 
@@ -53,7 +53,7 @@ describe ApiController do
 
   def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [], network: 'mkit')
     ApiService.new(id, name, Lease.new('10.0.0.2'), Ingress.new([Frontend.new('http', 80, false)]), pods, 'RUNNING',
-                   image, volumes, network)
+                   image, volumes, network, 1)
   end
 
   def authorized
