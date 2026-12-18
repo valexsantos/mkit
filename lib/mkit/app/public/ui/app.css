@@ -240,6 +240,9 @@ main.stale { opacity: 0.55; }
 .service-detail { display: grid; gap: 10px; }
 .detail-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tabs { display: flex; gap: 4px; }
+.scale { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.scale-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.scale .button { padding-inline: 10px; }
 .tab { font: inherit; padding: 4px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); cursor: pointer; }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--series); font-weight: 600; }
 .tab:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
@@ -284,6 +287,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .confirm-list { margin: 0; padding: 8px 12px 8px 28px; max-height: 40vh; overflow: auto; background: var(--wash); border-radius: 8px; font-size: 13px; }
 .confirm-list li { overflow-wrap: anywhere; } /* a long name breaks where it must: it is what is being removed */
 .confirm-list .size { margin-left: 8px; white-space: nowrap; }
+.confirm-option { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.confirm-option[hidden] { display: none; }
 #confirm-dialog { max-width: 560px; }
 #confirm-text { overflow-wrap: anywhere; }
 .toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }

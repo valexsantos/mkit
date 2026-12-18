@@ -97,7 +97,7 @@ A pod that crashed 3 times in a row, without staying live for `stable_after` sec
 loop**: the API says `restart_loop: true` (and `crash_count`), and the dashboard shows it in the note of the pod, and the status of the
 service in the list has a tooltip with how many pods are in a loop.
 
-The dashboard's **Remove** of a pod (`DELETE /api/v1/services/:id/pods/:pod_id?graceful=false`, `mkit rm-pod --kill`) is for the pod that misbehaves: the
+The kill of a pod (`DELETE /api/v1/services/:id/pods/:pod_id?graceful=false`, `mkit rm-pod --kill`, the box of the dashboard's **Remove**) is for the pod that misbehaves: the
 container is stopped with no time to exit (no drain, no `termination_grace_seconds`) and removed, and the pod does not
 come back; like every job of a service it waits for the one that is running, if any. The supervisor also completes the replicas of every service wanted running, so a new pod (new name, new
 address) takes its place. A pod lost for any other reason is replaced the same way. Without `graceful=false` the pod is

@@ -13,7 +13,7 @@ module MKIt
       pods = srv.pod.to_a
       {
         'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv), 'status' => srv.status,
-        'pods_ready' => pods.count(&:ready?), 'pods_total' => pods.size, 'pods_in_loop' => pods.count(&:restart_loop?),
+        'replicas' => srv.min_replicas, 'pods_ready' => pods.count(&:ready?), 'pods_total' => pods.size, 'pods_in_loop' => pods.count(&:restart_loop?),
         'pods' => pods.map { |p| pod(p, now: now) }
       }
     end
