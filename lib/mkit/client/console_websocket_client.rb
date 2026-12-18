@@ -55,9 +55,21 @@ module MKIt
           EventMachine.stop
         end
 
-        Thread.new { read_input(send_later) }
+        start_input(send_later)
       end
+      stop_input # before anything is written: a terminal left raw staircases the lines
       @exit_code
+    end
+
+    def start_input(send)
+      @input = Thread.new { read_input(send) }
+    end
+
+    # the keyboard of a terminal is raw while it is read: it must be normal again before the command ends or an error is
+    # written (killing the thread runs the end of `raw`)
+    def stop_input
+      @input&.kill
+      @input&.join
     end
 
     # what the server sends: text is the stdout (all of it with a terminal), binary (bytes) is the stderr

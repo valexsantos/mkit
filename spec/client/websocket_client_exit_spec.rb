@@ -60,4 +60,43 @@ describe MKIt::WebSocketClient do
       assert_equal 'ws://localhost:4567/services/web/logs?follow=true&nr_lines=5+0', uri
     end
   end
+
+  describe 'a connection the server refuses' do
+    # the websocket library only says the status of the handshake: the server says why when it is asked without the upgrade
+    let(:refused) { 'Error during WebSocket handshake: Unexpected response code: 404' }
+    let(:answers) { {} }
+    let(:fetch) { ->(uri, _headers) { answers[:asked] = uri; answers[:response] } }
+    let(:client) { described_class.new('https://192.168.65.4:4567', 'key', fetch: fetch) }
+
+    def refuse(response)
+      answers[:response] = response
+      console.stubs(:doIt).returns(nil)
+      console.stubs(:error).returns(refused)
+      MKIt::ConsoleWebSocketClient.stubs(:new).returns(console)
+      client.request({ verb: :ws_console, uri: '/services/web/pods/exec', params: [:varargs] }, { varargs: '["sh"]' })
+    end
+
+    it 'says what the server says (the service is not there), as the other commands do' do
+      error = assert_raises(MKIt::RequestFailed) { refuse(stub(code: '404', message: 'Not Found', body: "Couldn't find Service 'web'")) }
+
+      assert_equal "Couldn't find Service 'web'", error.message
+      assert_equal 'https://192.168.65.4:4567/services/web/pods/exec?varargs=%5B%22sh%22%5D', answers[:asked]
+    end
+
+    it 'says the status when the server says nothing readable' do
+      error = assert_raises(MKIt::RequestFailed) { refuse(stub(code: '404', message: 'Not Found', body: '')) }
+
+      assert_equal '404 Not Found', error.message
+    end
+
+    it 'says the status when the server cannot be asked again' do
+      answers[:response] = nil
+      console.stubs(:doIt).returns(nil)
+      console.stubs(:error).returns(refused)
+      MKIt::ConsoleWebSocketClient.stubs(:new).returns(console)
+      error = assert_raises(MKIt::RequestFailed) { client.request({ verb: :ws_console, uri: '/x' }, {}) }
+
+      assert_equal 'the server refused the connection (404)', error.message
+    end
+  end
 end

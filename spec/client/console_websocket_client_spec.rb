@@ -91,4 +91,41 @@ describe MKIt::ConsoleWebSocketClient do
       refute_predicate client(stdin(tty: false)), :tty?
     end
   end
+
+  describe 'the keyboard of a terminal' do
+    # a terminal that tells when it is back to normal, and a key that never comes
+    class RawTerminal
+      attr_reader :raw_now
+
+      def initialize
+        @keys = Queue.new
+        @raw_now = false
+      end
+
+      def tty? = true
+
+      def raw
+        @raw_now = true
+        yield
+      ensure
+        @raw_now = false
+      end
+
+      def getc = @keys.pop
+    end
+
+    it 'is back to normal when the input ends (the connection failed): the error must not be written in raw mode' do
+      terminal = RawTerminal.new
+      c = described_class.new('ws://h:1/exec', {}, stdin: terminal, stdout: out, stderr: err)
+      c.start_input(->(_) {})
+      sleep 0.05 until terminal.raw_now
+      c.stop_input
+
+      refute terminal.raw_now
+    end
+
+    it 'does not fail when there was no input to stop' do
+      described_class.new('ws://h:1/exec', {}, stdin: stdin, stdout: out, stderr: err).stop_input
+    end
+  end
 end
