@@ -66,6 +66,14 @@ describe MKIt::Container::Podman::Networks do
       networks.find('mkit')
     end
 
+    # the compatible API knows the network under another name (a service on `bridge` is on the network `podman`), libpod does not
+    it 'does not fail, nor say anything, when libpod does not know the network by that name (it answers nothing)' do
+      client.stubs(:get).with(json_path).returns(nil)
+      MKItLogger.expects(:warn).never
+
+      assert_equal '1', networks.find('mkit')['Id']
+    end
+
     it 'does not fail when it cannot read the network to check it' do
       client.stubs(:get).with(json_path).raises(MKIt::Container::Error.new('gone', status: 404))
 
