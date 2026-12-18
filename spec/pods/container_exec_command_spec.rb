@@ -24,6 +24,25 @@ describe MKIt::ContainerExecCommand do
     reader.close
   end
 
+  describe 'the command' do
+    def command_of(varargs)
+      seen = nil
+      containers.stubs(:attach_exec).with { |_pod, cmd, **_| seen = cmd }.returns(StringIO.new)
+      exec_command(varargs: varargs).register
+      seen
+    end
+
+    it 'is the arguments the client sent, as they are: a quoted argument stays one' do
+      assert_equal ['sh', '-c', 'echo a; echo b >&2'], command_of(['sh', '-c', 'echo a; echo b >&2'])
+      assert_equal ['sh', '-c', 'wc -l'], command_of(['sh', '-c', 'wc -l'])
+    end
+
+    it 'is split like a shell does when it is one string (mkit exec web -- "ls -l")' do
+      assert_equal %w[ls -l], command_of(['ls -l'])
+      assert_equal ['echo', 'a b'], command_of(['echo "a b"'])
+    end
+  end
+
   it 'keeps the characters split between reads whole' do
     reader, writer = IO.pipe
     containers.stubs(:attach_exec).returns(reader)

@@ -21,7 +21,7 @@ module MKIt
       @ws = ws
       @detached = options[:detached] == 'true'
       @tty = options[:tty] != 'false'
-      @cmd = Shellwords.split(Array(options[:varargs]).join(' '))
+      @cmd = command_from(Array(options[:varargs]))
     end
 
     def register
@@ -41,6 +41,13 @@ module MKIt
     end
 
     private
+
+    # The arguments of the client are the command, as they are (a quoted argument is one). Only a single string is
+    # split as a shell would (`mkit exec web -- "ls -l"`).
+    def command_from(args)
+      args = args.map(&:to_s)
+      args.size == 1 ? Shellwords.split(args.first) : args
+    end
 
     def listen_to_input
       @ws.onmessage { |msg| write(msg) }
