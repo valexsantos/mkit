@@ -3,6 +3,7 @@
 require 'mkit/container/docker/api'
 require 'mkit/container/podman/mapper'
 require 'mkit/container/podman/containers'
+require 'mkit/container/podman/networks'
 
 module MKIt
   module Container
@@ -13,7 +14,8 @@ module MKIt
       # Container runtime backed by the Docker compatible API of Podman.
       module Api
         def self.build(socket: nil)
-          Docker::Api.build(socket: socket, mapper: Mapper, containers: Containers, default_socket: DEFAULT_SOCKET)
+          Docker::Api.build(socket: socket, mapper: Mapper, containers: Containers,
+                           networks: Networks, default_socket: DEFAULT_SOCKET)
         end
       end
     end

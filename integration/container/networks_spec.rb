@@ -20,6 +20,18 @@ describe 'Container::Networks (real daemon)' do
     networks.remove(name)
   end
 
+  # aardvark-dns would be the nameserver of the containers and would not give the names of the services to the
+  # server of MKIt: a network of Podman is made without it
+  it 'makes the network with no DNS of Podman, so that a container asks the DNS it was given' do
+    skip 'only Podman has a DNS of its own in the network' unless Integration.runtime == 'podman'
+
+    name = unique(:networks)
+    networks.create(name)
+
+    resolv = containers.exec(start_container(network: name), 'cat /etc/resolv.conf')
+    refute_match(/dns\.podman/, resolv)
+  end
+
   it 'returns nil for a network that does not exist' do
     assert_nil networks.find('mkit-it-nope')
   end

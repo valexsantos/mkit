@@ -48,6 +48,7 @@ What changes, and how MKIt hides it from the rest of the code:
 | the log driver is journald: no log file (`LogPath` is empty) | no file to truncate; `mkit logs` reads the logs through the API |
 | a container killed for its memory limit ends with exit code 137, without `OOMKilled` and without an `oom` event | it shows as a pod that died with 137 |
 | `/system/df` gives neither the driver nor the mountpoint of the volumes | driver `local`, no mountpoint |
+| a network has a DNS of its own (aardvark-dns), the nameserver of its containers, and the server given to a container only gets the names with two labels or more | the networks MKIt makes have no DNS of Podman (`dns_enabled: false`): the container asks the DNS of MKIt itself, so `web` and `web.internal` resolve, in any network. A network made by an older MKIt keeps it: the log says so once, and the services on it only resolve `<service>.internal`. Stop them, remove the network (`podman network rm`) and MKIt makes it again |
 
 The names `DOCKER_STORAGE`, `DOCKER_BUILD` and the `docker://` volume prefix of a service definition are the same with
 Podman: they are the format of the service, not the name of a runtime.
