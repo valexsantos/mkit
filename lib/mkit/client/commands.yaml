@@ -174,8 +174,8 @@
     uri: "/services/<%=id%>"
 - cmd: rm-pod
   usage:
-    - "<service_id_or_name> <pod_id_or_name>"
-  help: remove a pod now (no drain); the service gets a new one
+    - "<service_id_or_name> <pod_id_or_name> [--kill]"
+  help: remove a pod without losing requests (a new pod comes first, the old one drains); --kill removes it now
   args:
     - name: id
       help:
@@ -187,9 +187,36 @@
         - pod
         - Pod name, as mkit ps shows it
       mandatory: true
+    - name: graceful
+      help:
+        - --kill
+        - remove it now, with no drain and no time to exit; the service gets a new pod
+      mandatory: false
+      param: "false"
+      type: flag
+      switch:
+        - "--kill"
   request:
     verb: delete
     uri: "/services/<%=id%>/pods/<%=pod_id%>"
+- cmd: scale
+  usage:
+    - "<service_id_or_name> <replicas>"
+  help: change the number of pods of a service (1 or more); the pods missing are created, the ones in excess leave with the drain
+  args:
+    - name: id
+      help:
+        - id
+        - Service id or name
+      mandatory: true
+    - name: replicas
+      help:
+        - replicas
+        - How many pods the service has
+      mandatory: true
+  request:
+    verb: put
+    uri: "/services/<%=id%>/scale/<%=replicas%>"
 - cmd: migrate
   usage:
     - "<service.yaml>"
