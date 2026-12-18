@@ -7,8 +7,9 @@ require 'io/console'
 module MKIt
   # `mkit exec`. With a terminal it is a console: the keys go raw to the command, and what it writes comes back as it
   # is (one stream). Without one (a script, a pipe) it does not need a terminal: stdin is sent until its end, stdout
-  # and stderr of the command come apart (the stderr in binary messages), and nothing is printed that the command did
-  # not write. In both the client exits with the exit code of the command.
+  # and stderr of the command come apart, and nothing is printed that the command did not write. In both the client exits with the exit code of the command. Without a terminal every message is a JSON
+  # object (see ContainerExecCommand): {"stream":"stdout"|"stderr","data":"..."} from the server, {"stdin":"..."} and
+  # {"eof":true} from here.
   class ConsoleWebSocketClient
     # the server closes the websocket with 4000 + the exit code of the command
     EXIT_CODE_BASE = 4000
@@ -61,25 +62,29 @@ module MKIt
       @exit_code
     end
 
-    # what the server sends: text is the stdout (all of it with a terminal), binary is the stderr
-    def show(data)
-      if data.is_a?(Array)
-        @stderr.write(data.pack('C*'))
-        @stderr.flush
-      else
-        @stdout.print(data)
-        @stdout.flush
-      end
+    # what the server sends: with a terminal it is the output as it comes; without one, a JSON message with the stream
+    def show(message)
+      return write(@stdout, message) if tty?
+
+      output = JSON.parse(message)
+      write(output['stream'] == 'stderr' ? @stderr : @stdout, output['data'].to_s)
+    rescue JSON::ParserError
+      nil # not what this client asked for
     end
 
-    # stdin is sent until its end, and then the server is told there is no more (an empty binary message)
+    # stdin is sent until its end, and then the server is told there is no more
     def pump_input(send)
-      loop { send.call(@stdin.readpartial(4096).scrub) }
+      loop { send.call({ stdin: @stdin.readpartial(4096).scrub }.to_json) }
     rescue EOFError
-      send.call([])
+      send.call({ eof: true }.to_json)
     end
 
     private
+
+    def write(io, text)
+      io.print(text)
+      io.flush
+    end
 
     def greet
       return unless tty?

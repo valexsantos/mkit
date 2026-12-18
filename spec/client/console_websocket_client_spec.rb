@@ -47,41 +47,49 @@ describe MKIt::ConsoleWebSocketClient do
   end
 
   describe 'what comes from the server' do
-    it 'writes a text message to stdout, as it comes' do
-      client.show("ls\r\n")
+    it 'writes the output as it comes, with a terminal (one stream)' do
+      client(stdin(tty: true)).show("ls\r\n")
 
       assert_equal "ls\r\n", out.string
       assert_equal '', err.string
     end
 
-    it 'writes a binary message (the stderr of the command) to stderr' do
-      client.show('oops'.bytes)
+    it 'without a terminal writes the stdout to stdout and the stderr to stderr' do
+      c = client
+      c.show({ stream: 'stdout', data: "to-out\n" }.to_json)
+      c.show({ stream: 'stderr', data: "to-err\n" }.to_json)
 
-      assert_equal 'oops', err.string
-      assert_equal '', out.string
+      assert_equal "to-out\n", out.string
+      assert_equal "to-err\n", err.string
     end
 
     it 'keeps a multibyte character of stderr whole' do
-      client.show('ção'.bytes)
+      client.show({ stream: 'stderr', data: 'ção' }.to_json)
 
-      assert_equal 'ção', err.string.force_encoding('UTF-8')
+      assert_equal 'ção', err.string
+    end
+
+    it 'ignores what is not a message of the stream (the output is not touched)' do
+      client.show('not json')
+
+      assert_equal '', out.string + err.string
     end
   end
 
   describe 'the input, when there is no terminal' do
-    it 'sends what is read from stdin and then says there is no more (a binary message)' do
+    it 'sends what is read from stdin and then says there is no more' do
       sent = []
-      client(stdin("one\ntwo\n")).pump_input(->(data) { sent << data })
+      client(stdin("one\ntwo\n")).pump_input(->(data) { sent << JSON.parse(data) })
 
-      assert_equal "one\ntwo\n", sent[0..-2].join
-      assert_equal [[]], [sent.last]
+      assert_equal "one\ntwo\n", sent[0..-2].map { |m| m['stdin'] }.join
+      assert_equal({ 'eof' => true }, sent.last)
     end
 
     it 'only says there is no more when stdin is empty' do
       sent = []
-      client(stdin('')).pump_input(->(data) { sent << data })
+      client(stdin('')).pump_input(->(data) { sent << JSON.parse(data) })
 
-      assert_equal [[]], sent
+      assert_equal [{ 'eof' => true }], sent
     end
   end
 

@@ -62,10 +62,10 @@ in the background. Watch the result with `mkit ps`. What each one does to the po
 is in [rollouts](rollouts.md).
 
 `mkit exec` talks to the server over a websocket (`GET /services/:id/pods/exec`, with the command in `varargs`). With a terminal
-the stream is one: the keys go raw and the output comes back as it is. Without one the client asks for `tty=false`: the stdout
-comes in text messages and the stderr in binary ones, and an empty binary message from the client says its input has ended. In
-both the server closes the websocket with the code 4000 plus the exit code of the command (4000 to 4255) when the runtime says it,
-and the client exits with that code.
+the stream is one: the keys go raw and the output comes back as it is. Without one the client asks for `tty=false`, and every
+message is a JSON object (the websocket library of the server has text messages only): `{"stream":"stdout"|"stderr","data":"..."}`
+to the client, and `{"stdin":"..."}` and `{"eof":true}` from it. In both the server closes the websocket with the code 4000 plus
+the exit code of the command (4000 to 4255) when the runtime says it, and the client exits with that code.
 
 ### `mkit ps`
 

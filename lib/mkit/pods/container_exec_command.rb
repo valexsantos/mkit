@@ -1,4 +1,5 @@
 require 'shellwords'
+require 'json'
 require 'mkit/container/registry'
 require 'mkit/container/utf8_buffer'
 require 'mkit/container/docker/stream_demux'
@@ -7,8 +8,9 @@ module MKIt
   # Runs a command in a pod through the container runtime and bridges its stream to a websocket.
   #
   # With a tty (the default) the stream is one: it goes as it comes, in text messages. Without one (tty=false: the
-  # client has no terminal) stdout and stderr come apart: stdout in text messages, stderr in binary ones. The client
-  # says it has no more input with a binary message.
+  # client has no terminal) stdout and stderr must come apart, and the input must be able to end, so every message is a
+  # JSON object: {"stream":"stdout"|"stderr","data":"..."} to the client, {"stdin":"..."} and {"eof":true} from it
+  # (the websocket library has text messages only).
   #
   # The websocket is closed with the code 4000 + the exit code of the command (4000..4255), when the runtime says it:
   # the websocket has no other place to tell how the command ended.
@@ -43,8 +45,22 @@ module MKIt
     private
 
     def listen_to_input
-      @ws.onmessage { |msg| @socket.write(msg) rescue nil }
-      @ws.onbinary { |_| @socket.close_write rescue nil } unless @tty
+      @ws.onmessage { |msg| @tty ? write(msg) : input_from(msg) }
+    end
+
+    def write(data)
+      @socket.write(data)
+    rescue StandardError
+      nil # the command is gone: its output says so
+    end
+
+    # a message of the client without a tty: more input, or the end of it; anything else is not for the command
+    def input_from(message)
+      input = JSON.parse(message)
+      write(input['stdin']) if input['stdin'].is_a?(String)
+      @socket.close_write if input['eof'] == true
+    rescue JSON::ParserError, StandardError
+      nil
     end
 
     def pump_output
@@ -77,7 +93,7 @@ module MKIt
     end
 
     def relay(text, stream)
-      stream == :stderr ? @ws.send_binary(text) : @ws.send(text)
+      @ws.send({ stream: stream, data: text }.to_json)
     end
 
     # the websocket code that tells how the command ended; nil (a normal close) when the runtime does not say
