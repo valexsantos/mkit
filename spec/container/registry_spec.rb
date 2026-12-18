@@ -20,7 +20,7 @@ describe MKIt::Container::Registry do
     described_class.configure(runtime: 'podman')
     api = described_class.api
     assert_instance_of MKIt::Container::Podman::Containers, api.containers
-    assert_instance_of MKIt::Container::Docker::Networks, api.networks
+    assert_instance_of MKIt::Container::Podman::Networks, api.networks
     assert_equal '/run/podman/podman.sock', socket_of(api)
 
     described_class.configure(runtime: 'podman', socket: '/tmp/p.sock')
