@@ -37,9 +37,24 @@ line would restart every service.
 
 The [dashboard](api.md#web-dashboard) has the same operation, **Roll out**, with a confirmation.
 
+## `mkit scale`
+
+`mkit scale <service> <replicas>` sets `min_replicas` and `max_replicas` to the number, with no new version (no rollout).
+The supervisor settles the replicas: the missing pods are created, and the ones in excess are **retired one at a time**:
+the pod that does not serve goes first, otherwise the newest; it leaves the proxy, keeps serving what it has for
+`drain_seconds`, and is stopped with the `termination_grace_seconds` of the service. A stopped service only gets the
+number, and creates (or retires) the pods when it starts. A number below 1 is refused: `mkit stop` stops a service.
+
+## `mkit rm-pod`
+
+`mkit rm-pod <service> <pod>` removes **one pod without a cut**: it is a replacement, as in a rollout. A new pod starts,
+the old one leaves when the new one is ready (with the drain below), so the service never has fewer pods than it
+should. `mkit rm-pod --kill` (the dashboard's **Remove**) stops the pod with no drain and no time to exit, and the
+supervisor completes the replicas with a new pod. A service that is stopped kills the pod: nothing is being served.
+
 ## How a pod leaves
 
-A pod that is replaced or removed is not killed while the proxy still sends it traffic. Two times, in seconds, set
+A pod that is replaced, retired or removed is not killed while the proxy still sends it traffic. Two times, in seconds, set
 how it leaves:
 
 | setting | default | what it is |
@@ -56,7 +71,7 @@ whole service goes away, so there is nothing to keep serving.
 
 ## One operation at a time
 
-The operations on a service (`start`, `stop`, `restart`, `rollout`, `update`, `rm`) are jobs. The jobs of **one
+The operations on a service (`start`, `stop`, `restart`, `rollout`, `scale`, `update`, `rm`) are jobs. The jobs of **one
 service run one at a time, in order**; the jobs of different services run together (up to `mkit.jobs.threads`).
 So:
 
