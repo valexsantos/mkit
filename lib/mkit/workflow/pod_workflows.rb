@@ -84,6 +84,46 @@ module MKIt
       end
     end
 
+    # The steps that take a pod out of service without cutting a request: it leaves the proxy but runs on
+    # (drain_seconds of its service), then it is destroyed (with the time to exit its service allows). Shared by the
+    # workflows that retire a pod (context: old_pod_id, service_id). Include it where the steps belong: they run in
+    # the order in which they are declared.
+    module RetiresPod
+      def self.included(base)
+        # the old one leaves the proxy but runs on (no drain: it goes straight to retire_old)
+        base.step :drain_old, compensate: :undrain_old do |ctx|
+          give_up_unless_wanted(ctx)
+          old = Pod.find_by(id: ctx['old_pod_id'])
+          old.drain if old&.drain_seconds&.positive?
+        end
+
+        base.step :wait_drain do |ctx|
+          seconds = Pod.find_by(id: ctx['old_pod_id'])&.drain_seconds.to_i
+          pause(seconds) if seconds.positive?
+        end
+
+        base.step :retire_old do |ctx|
+          give_up_unless_wanted(ctx)
+          Pod.find_by(id: ctx['old_pod_id'])&.destroy
+        end
+      end
+
+      def undrain_old(ctx)
+        Pod.find_by(id: ctx['old_pod_id'])&.undrain
+      end
+
+      private
+
+      # a service that was stopped (or removed) while the workflow ran must not get a pod up, nor lose one: the
+      # workflow is undone and goes on when the service starts. The block undoes what the step did.
+      def give_up_unless_wanted(ctx)
+        return if Service.find_by(id: ctx['service_id'])&.wanted_running?
+
+        yield if block_given?
+        raise Cancel, 'the service is not wanted running'
+      end
+    end
+
     # Replaces one pod of a rollout: starts the new one, waits until it is ready, then retires the old one and
     # asks for the next replacement. The old one first stops being sent traffic and keeps serving what it already
     # had (drain_seconds of its service), so a request in progress is not cut. If the new pod does not become
@@ -112,30 +152,10 @@ module MKIt
         wait_for(:pod_ready, pod.id, timeout: @ready_timeout) unless pod&.ready?
       end
 
-      # the new pod serves: the old one leaves the proxy but runs on (no drain: it goes straight to retire_old)
-      step :drain_old, compensate: :undrain_old do |ctx|
-        give_up_unless_wanted(ctx)
-        old = Pod.find_by(id: ctx['old_pod_id'])
-        old.drain if old&.drain_seconds&.positive?
-      end
-
-      step :wait_drain do |ctx|
-        seconds = Pod.find_by(id: ctx['old_pod_id'])&.drain_seconds.to_i
-        pause(seconds) if seconds.positive?
-      end
-
-      # from here there is no way back: the new pod already serves
-      step :retire_old do |ctx|
-        give_up_unless_wanted(ctx)
-        Pod.find_by(id: ctx['old_pod_id'])&.destroy
-      end
+      include RetiresPod
 
       step :next_replacement do |ctx|
         MkitJob.publish(topic: :rollout_next, service_id: ctx['service_id'])
-      end
-
-      def undrain_old(ctx)
-        Pod.find_by(id: ctx['old_pod_id'])&.undrain
       end
 
       def discard_new_pod(ctx)
@@ -143,15 +163,17 @@ module MKIt
         Pod.find_by_name(ctx['pod_name'])&.destroy
       end
 
-      private
+    end
 
-      # a service that was stopped (or removed) while the rollout ran must not get a pod up, nor lose one: the
-      # workflow is undone and the rollout goes on when the service starts. The block undoes what the step did.
-      def give_up_unless_wanted(ctx)
-        return if Service.find_by(id: ctx['service_id'])&.wanted_running?
+    # Takes a pod out of service for good, with no pod to take its place (the service has more than it needs): the
+    # service stops sending it traffic, waits what it had in progress, destroys it, and asks for the next one.
+    # context: old_pod_id, service_id
+    class RetirePodWorkflow < Definition
+      include RetiresPod
+      workflow_name 'retire_pod'
 
-        yield if block_given?
-        raise Cancel, 'the service is not wanted running'
+      step :next_retirement do |ctx|
+        MkitJob.publish(topic: :rollout_next, service_id: ctx['service_id'])
       end
     end
 
