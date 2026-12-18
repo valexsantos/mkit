@@ -60,6 +60,7 @@ describe Service do
     service.stubs(:resource).returns(stub(min_replicas: 2))
     service.stubs(:create_pods_network)
     MkitJob.stubs(:publish)
+    MkitJob.stubs(:leaving_pod_ids).returns([])
   end
 
   def replace_in_flight(old_pod, status: WorkflowRun::WAITING, service_id: service.id)

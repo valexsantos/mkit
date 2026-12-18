@@ -69,6 +69,7 @@ describe Service do
     Service.delete_all
     service.stubs(:resource).returns(stub(min_replicas: 2))
     MkitJob.stubs(:publish)
+    MkitJob.stubs(:leaving_pod_ids).returns([])
   end
 
   describe '#rollout!' do

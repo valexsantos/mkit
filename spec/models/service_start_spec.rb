@@ -55,6 +55,7 @@ describe Service do
   before do
     Pod.delete_all
     Service.delete_all
+    MkitJob.stubs(:leaving_pod_ids).returns([])
   end
 
   def resource(min)
