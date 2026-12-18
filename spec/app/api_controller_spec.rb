@@ -816,8 +816,8 @@ describe ApiController do
       srv.stubs(:reload).returns(srv)
     end
 
-    it 'kills it now and answers 202 with the service' do
-      victim.expects(:kill!)
+    it 'removes it gracefully by default (a new pod first) and answers 202 with the service' do
+      srv.expects(:remove_pod).with(victim, graceful: true)
       authorized
       delete '/api/v1/services/1/pods/web-1'
 
@@ -825,8 +825,16 @@ describe ApiController do
       assert_equal 'web', body['name']
     end
 
-    it 'answers 404 in JSON for a pod that is not of the service, and kills nothing' do
-      victim.expects(:kill!).never
+    it 'kills it now with graceful=false' do
+      srv.expects(:remove_pod).with(victim, graceful: false)
+      authorized
+      delete '/api/v1/services/1/pods/web-1?graceful=false'
+
+      assert_equal 202, last_response.status
+    end
+
+    it 'answers 404 in JSON for a pod that is not of the service, and removes nothing' do
+      srv.expects(:remove_pod).never
       authorized
       delete '/api/v1/services/1/pods/nope'
 
@@ -843,7 +851,7 @@ describe ApiController do
     end
 
     it 'needs the key' do
-      victim.expects(:kill!).never
+      srv.expects(:remove_pod).never
       delete '/api/v1/services/1/pods/web-1'
 
       assert_equal 401, last_response.status

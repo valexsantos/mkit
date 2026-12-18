@@ -231,4 +231,30 @@ describe Service do
       service.scale!(3)
     end
   end
+
+  describe '#remove_pod' do
+    let(:pod) { add_pod('aaaaaaaaaaaa') }
+
+    it 'replaces the pod (the new one first) when it is graceful and the service runs' do
+      service.expects(:replace_pod).with(pod)
+      pod.expects(:kill!).never
+
+      service.remove_pod(pod, graceful: true)
+    end
+
+    it 'kills it now when it is not graceful' do
+      service.expects(:replace_pod).never
+      pod.expects(:kill!)
+
+      service.remove_pod(pod, graceful: false)
+    end
+
+    it 'kills it when the service is stopped: nothing is serving, there is nothing to keep' do
+      service.update_column(:desired_state, 'stopped')
+      service.expects(:replace_pod).never
+      pod.expects(:kill!)
+
+      service.remove_pod(pod, graceful: true)
+    end
+  end
 end

@@ -238,6 +238,14 @@ class Service < ActiveRecord::Base
     desired_state == RUNNING
   end
 
+  # Removes a pod of the service. Graceful (and the service runs): a new pod comes first and the old one is taken out
+  # with the drain, so no request is lost. Otherwise it is killed now, and the supervisor completes the replicas.
+  def remove_pod(pod, graceful: true)
+    return pod.kill! unless graceful && wanted_running?
+
+    replace_pod(pod)
+  end
+
   # Creates the new pod and starts the workflow that swaps it for the old one.
   def replace_pod(old_pod)
     new_pod = self.build_pod

@@ -86,16 +86,23 @@ describe ServicesController do
       MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
     end
 
-    it 'kills the pod now and answers with the service, as text' do
-      Pod.any_instance.expects(:kill!)
+    it 'removes the pod gracefully by default and answers with the service, as text' do
+      Service.any_instance.expects(:remove_pod).with { |pod, graceful:| pod.name == 'abc123abc123' && graceful }
       delete '/services/web/pods/abc123abc123'
 
       assert_equal 200, last_response.status
       assert_equal "ID  NAME\n", last_response.body
     end
 
-    it 'says in plain text that the pod is not there, and kills nothing' do
-      Pod.any_instance.expects(:kill!).never
+    it 'kills it now with graceful=false' do
+      Service.any_instance.expects(:remove_pod).with { |pod, graceful:| pod.name == 'abc123abc123' && !graceful }
+      delete '/services/web/pods/abc123abc123?graceful=false'
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'says in plain text that the pod is not there, and removes nothing' do
+      Service.any_instance.expects(:remove_pod).never
       delete '/services/web/pods/nope'
 
       assert_equal 404, last_response.status
