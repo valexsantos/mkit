@@ -86,16 +86,23 @@ describe ServicesController do
       MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
     end
 
-    it 'kills the pod now and answers with the service, as text' do
-      Pod.any_instance.expects(:kill!)
+    it 'removes the pod gracefully by default and answers with the service, as text' do
+      Service.any_instance.expects(:remove_pod).with { |pod, graceful:| pod.name == 'abc123abc123' && graceful }
       delete '/services/web/pods/abc123abc123'
 
       assert_equal 200, last_response.status
       assert_equal "ID  NAME\n", last_response.body
     end
 
-    it 'says in plain text that the pod is not there, and kills nothing' do
-      Pod.any_instance.expects(:kill!).never
+    it 'kills it now with graceful=false' do
+      Service.any_instance.expects(:remove_pod).with { |pod, graceful:| pod.name == 'abc123abc123' && !graceful }
+      delete '/services/web/pods/abc123abc123?graceful=false'
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'says in plain text that the pod is not there, and removes nothing' do
+      Service.any_instance.expects(:remove_pod).never
       delete '/services/web/pods/nope'
 
       assert_equal 404, last_response.status
@@ -107,6 +114,39 @@ describe ServicesController do
 
       assert_equal 404, last_response.status
       assert_equal "Couldn't find Service 'none'\n", last_response.body
+    end
+  end
+
+  describe 'PUT /services/:id/scale/:replicas' do
+    before do
+      MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+      header 'X-API-KEY', KEY
+      Pod.delete_all
+      Service.delete_all
+      @srv = Service.create!(name: 'web', version: 1)
+      MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
+    end
+
+    it 'publishes the job and answers with the service, as text' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { replicas: 3 })
+      put '/services/web/scale/3'
+
+      assert_equal 200, last_response.status
+      assert_equal "ID  NAME\n", last_response.body
+    end
+
+    it 'refuses a number that is not 1 or more, publishing nothing' do
+      MkitJob.expects(:publish).never
+      put '/services/web/scale/0'
+
+      assert_equal 400, last_response.status
+      assert_match(/replicas must be a whole number/, last_response.body)
+    end
+
+    it 'says in plain text that the service is not there' do
+      put '/services/none/scale/2'
+
+      assert_equal 404, last_response.status
     end
   end
 end

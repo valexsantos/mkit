@@ -47,7 +47,8 @@ A `<service>` is the id or the name of a service.
 | `mkit restart <service>` | stops and starts it |
 | `mkit rollout <service>` | replaces every pod by a new one, one at a time and without a cut |
 | `mkit rm <service>` | removes a service |
-| `mkit rm-pod <service> <pod>` | removes a pod now, with no drain and no time to exit (the pod is the name `mkit ps` shows). The service gets a new one, see [restart loops and replicas](probes.md#restart-loops-and-replicas) |
+| `mkit scale <service> <replicas>` | changes the number of pods (1 or more, to stop a service use `stop`). The missing pods are created; the ones in excess are retired one at a time, with the drain. A stopped service only gets the number, and has it when it starts. See [scaling](rollouts.md#mkit-scale) |
+| `mkit rm-pod <service> <pod> [-k\|--kill]` | removes a pod (the name `mkit ps` shows) without losing requests: a new pod comes first and the old one leaves with the drain. `-k` / `--kill` removes it now, with no drain and no time to exit; the service gets a new one, see [restart loops and replicas](probes.md#restart-loops-and-replicas) |
 | `mkit logs <service> [-p <pod>] [-f] [-n <lines>] [-t]` | the logs of a pod (the first by default). `-f` follows, `-n` lines from the end (10), `-t` timestamps |
 | `mkit exec <service> [-p <pod>] [-d] -- <command> [args...]` | runs a command in a pod (the first by default). `-d` in the background |
 | `mkit migrate <service.yaml>` | converts a local definition to the schema of the current version |
@@ -56,7 +57,7 @@ A `<service>` is the id or the name of a service.
 | `mkit profile [show \| set <profile>]` | the server the client talks to, see [client configuration](#configuration) |
 | `mkit version` | the version of the client and of the server |
 
-`start`, `stop`, `restart`, `rollout`, `rm` and `rm-pod` answer as soon as the server has accepted the operation, and carry it out
+`start`, `stop`, `restart`, `rollout`, `scale`, `rm` and `rm-pod` answer as soon as the server has accepted the operation, and carry it out
 in the background. Watch the result with `mkit ps`. What each one does to the pods, and what happens when two overlap,
 is in [rollouts](rollouts.md).
 

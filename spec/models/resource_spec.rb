@@ -82,4 +82,27 @@ describe Resource do
       assert_nil r.cpu_limits
     end
   end
+
+  describe '.replicas' do
+    it 'reads a number of replicas from an integer or from its text' do
+      assert_equal 3, described_class.replicas(3)
+      assert_equal 4, described_class.replicas('4')
+    end
+
+    [0, -1, 'a', '2.5', 2.5, nil, ''].each do |value|
+      it "refuses #{value.inspect}" do
+        err = assert_raises(MKIt::InvalidConfigurationException) { described_class.replicas(value) }
+        assert_match(/replicas must be a whole number, 1 or more/, err.message)
+      end
+    end
+  end
+
+  describe '#scale' do
+    it 'sets min and max replicas to the number and saves them' do
+      r = described_class.create!(min_replicas: 1, max_replicas: 3)
+      r.scale(2)
+
+      assert_equal [2, 2], [r.reload.min_replicas, r.max_replicas]
+    end
+  end
 end

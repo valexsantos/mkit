@@ -82,15 +82,15 @@ class ServicesController < MKIt::Server
     format_response(srv)
   end
 
-  # Removes a pod now (no drain); the service gets a new one. Same as DELETE /api/v1/services/:id/pods/:pod_id, with
-  # the answers of the text endpoints.
+  # Removes a pod: gracefully by default (a new pod first, the old one drains), or now with ?graceful=false. Same as
+  # DELETE /api/v1/services/:id/pods/:pod_id, with the answers of the text endpoints.
   # curl -X DELETE localhost:4567/services/1/pods/abc123abc123
   delete '/services/:id/pods/:pod_id' do
     srv = find_by_id_or_name
     pod = srv.find_pod_by_id_or_name(params[:pod_id])
     error 404, "Couldn't find Pod '#{params[:pod_id]}'\n" unless pod
 
-    pod.kill!
+    srv.remove_pod(pod, graceful: params[:graceful] != 'false')
     format_response(srv.reload)
   end
 
@@ -150,6 +150,15 @@ class ServicesController < MKIt::Server
   put '/services/:id/rollout' do
     srv = find_by_id_or_name
     MkitJob.publish(topic: :rollout_service, service_id: srv.id)
+    format_response(srv)
+  end
+
+  # a new number of pods, with no new version
+  # curl -X PUT localhost:4567/services/1/scale/3
+  put '/services/:id/scale/:replicas' do
+    srv = find_by_id_or_name
+    replicas = Resource.replicas(params[:replicas])
+    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas })
     format_response(srv)
   end
 

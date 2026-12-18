@@ -218,7 +218,8 @@ module MKIt
     System.register(:workflow_engine, memoize: true) do
       MKIt::Workflow::Engine.new(definitions: [MKIt::Workflow::CreatePodWorkflow.new,
                                                MKIt::Workflow::DestroyPodWorkflow.new,
-                                               MKIt::Workflow::ReplacePodWorkflow.new])
+                                               MKIt::Workflow::ReplacePodWorkflow.new,
+                                               MKIt::Workflow::RetirePodWorkflow.new])
     end
     System.register(:workflow_timer, memoize: true) do
       MKIt::Workflow::Timer.new(engine: System[:workflow_engine],

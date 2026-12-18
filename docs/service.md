@@ -144,7 +144,7 @@ resources:
 | Field | Default | Description |
 |---|---|---|
 | `min_replicas` | `1` | pods created for the service |
-| `max_replicas` | `min_replicas` | upper bound for replicas |
+| `max_replicas` | `min_replicas` | upper bound for replicas. Nothing uses it yet: a service has `min_replicas` pods ([`mkit scale`](rollouts.md#mkit-scale) sets both) |
 | `limits.cpu` | none | cpu limit in millicores |
 | `limits.memory` | none | memory limit in MiB |
 | `limits.memory_swap` | none | memory plus swap limit in MiB |
@@ -153,6 +153,8 @@ resources:
 
 * `min_replicas` and `max_replicas` must be `>= 1` and `min_replicas <= max_replicas`.
 * each limit must match `\d+m` (a number followed by `m`, e.g. `250m`). Plain numbers (`500`) are rejected.
+* `mkit scale` changes the replicas of a running service with no new version. The definition you update later says its own
+  `min_replicas`, and that is the number the service has after the update.
 * without limits the container runs unconstrained.
 
 The runtime may enforce its own bounds on top of these (e.g. Docker rejects less than `10m` of cpu). With the

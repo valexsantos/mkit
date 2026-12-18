@@ -308,4 +308,62 @@ describe 'pod workflows' do
       flow.undo_step(step(:run_container), context)
     end
   end
+
+  describe MKIt::Workflow::RetirePodWorkflow do
+    let(:flow) { described_class.new }
+    let(:context) { { 'old_pod_id' => 7, 'service_id' => 3 } }
+    let(:old) { mock('old') }
+    let(:service) { stub(wanted_running?: true) }
+
+    before do
+      MkitJob.stubs(:publish)
+      Pod.stubs(:find_by).with(id: 7).returns(old)
+      Service.stubs(:find_by).with(id: 3).returns(service)
+    end
+
+    def step(name)
+      flow.steps.find { |s| s.name == name }
+    end
+
+    it 'is named retire_pod' do
+      assert_equal 'retire_pod', flow.name
+    end
+
+    it 'is: drain the pod, wait, retire it, ask for the next one' do
+      assert_equal %i[drain_old wait_drain retire_old next_retirement], flow.steps.map(&:name)
+    end
+
+    it 'takes the pod out of the proxy while it runs on, waits the drain seconds and destroys it' do
+      old.stubs(:drain_seconds).returns(8)
+      old.expects(:drain)
+      old.expects(:destroy)
+      flow.run_step(step(:drain_old), context)
+      assert_equal 8, flow.run_step(step(:wait_drain), context).timeout
+      flow.run_step(step(:retire_old), context)
+    end
+
+    it 'does not drain nor wait when the service does not drain' do
+      old.stubs(:drain_seconds).returns(0)
+      old.expects(:drain).never
+      flow.run_step(step(:drain_old), context)
+      assert_nil flow.run_step(step(:wait_drain), context)
+    end
+
+    it 'gives up when the service is not wanted running' do
+      service.stubs(:wanted_running?).returns(false)
+      old.expects(:destroy).never
+      assert_raises(MKIt::Workflow::Cancel) { flow.run_step(step(:drain_old), context) }
+      assert_raises(MKIt::Workflow::Cancel) { flow.run_step(step(:retire_old), context) }
+    end
+
+    it 'takes the pod back into the proxy when it is undone' do
+      old.expects(:undrain)
+      flow.undo_step(step(:drain_old), context)
+    end
+
+    it 'asks for the next one' do
+      MkitJob.expects(:publish).with(topic: :rollout_next, service_id: 3)
+      flow.run_step(step(:next_retirement), context)
+    end
+  end
 end

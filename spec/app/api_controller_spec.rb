@@ -16,6 +16,7 @@ class Service; end unless defined?(Service)
 class MkitJob; end unless defined?(MkitJob)
 MKIt::System = {} unless MKIt.const_defined?(:System)
 
+require 'mkit/app/model/resource'
 require 'mkit/app/controllers/api_controller'
 
 describe ApiController do
@@ -741,6 +742,33 @@ describe ApiController do
       assert_equal 202, last_response.status
     end
 
+    it 'scales it: publishes the job with the number and answers 202' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: 1, data: { replicas: 4 })
+      authorized
+      put '/api/v1/services/1/scale', { replicas: 4 }.to_json
+
+      assert_equal 202, last_response.status
+    end
+
+    [0, -2, 'x', 2.5, nil].each do |replicas|
+      it "refuses to scale to #{replicas.inspect}: 400, nothing published" do
+        MkitJob.expects(:publish).never
+        authorized
+        put '/api/v1/services/1/scale', { replicas: replicas }.to_json
+
+        assert_equal 400, last_response.status
+        assert_match(/replicas must be a whole number/, body['error']['message'])
+      end
+    end
+
+    it 'refuses to scale without a body' do
+      MkitJob.expects(:publish).never
+      authorized
+      put '/api/v1/services/1/scale'
+
+      assert_equal 400, last_response.status
+    end
+
     it 'finds the service by name too' do
       Service.stubs(:find_by_name).with('web').returns(@services.first)
       MkitJob.expects(:publish).with(topic: :start_service, service_id: 1)
@@ -750,7 +778,7 @@ describe ApiController do
       assert_equal 202, last_response.status
     end
 
-    %w[start stop restart rollout].each do |operation|
+    %w[start stop restart rollout scale].each do |operation|
       it "answers 404 in JSON and publishes nothing for a service that does not exist (#{operation})" do
         MkitJob.expects(:publish).never
         authorized
@@ -788,8 +816,8 @@ describe ApiController do
       srv.stubs(:reload).returns(srv)
     end
 
-    it 'kills it now and answers 202 with the service' do
-      victim.expects(:kill!)
+    it 'removes it gracefully by default (a new pod first) and answers 202 with the service' do
+      srv.expects(:remove_pod).with(victim, graceful: true)
       authorized
       delete '/api/v1/services/1/pods/web-1'
 
@@ -797,8 +825,16 @@ describe ApiController do
       assert_equal 'web', body['name']
     end
 
-    it 'answers 404 in JSON for a pod that is not of the service, and kills nothing' do
-      victim.expects(:kill!).never
+    it 'kills it now with graceful=false' do
+      srv.expects(:remove_pod).with(victim, graceful: false)
+      authorized
+      delete '/api/v1/services/1/pods/web-1?graceful=false'
+
+      assert_equal 202, last_response.status
+    end
+
+    it 'answers 404 in JSON for a pod that is not of the service, and removes nothing' do
+      srv.expects(:remove_pod).never
       authorized
       delete '/api/v1/services/1/pods/nope'
 
@@ -815,7 +851,7 @@ describe ApiController do
     end
 
     it 'needs the key' do
-      victim.expects(:kill!).never
+      srv.expects(:remove_pod).never
       delete '/api/v1/services/1/pods/web-1'
 
       assert_equal 401, last_response.status

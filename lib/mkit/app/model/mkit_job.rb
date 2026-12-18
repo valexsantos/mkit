@@ -69,6 +69,13 @@ class MkitJob < ActiveRecord::Base
     where(topic: topic.to_s, service_id: service_id, status: %w[READY PROCESSING]).exists?
   end
 
+  # The old pods of the replacements and retirements of a service that wait or are being started: the workflow that
+  # takes the pod out does not exist yet, but the pod is already leaving (see WorkflowRun.leaving_pod_ids).
+  def self.leaving_pod_ids(service_id)
+    where(topic: %w[replace_pod_saga retire_pod_saga], service_id: service_id, status: %w[READY PROCESSING])
+      .map { |job| job.data['old_pod_id'] }.compact
+  end
+
   def self.publish(*args)
     job = MkitJob.new(args[0])
     job.status = 'READY'
