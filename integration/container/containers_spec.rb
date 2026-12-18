@@ -134,5 +134,40 @@ describe 'Container::Containers (real daemon)' do
 
       assert_includes output, 'attached-ok'
     end
+
+    # a script has no terminal: the stdout and the stderr come apart, the input ends when the client closes its side, and
+    # the exit code of the command is known
+    it 'without a tty has the stdout and the stderr apart, and the exit code' do
+      io = containers.attach_exec(start_container, ['sh', '-c', 'echo to-out; echo to-err >&2; exit 3'], tty: false)
+      streams = Hash.new { |h, k| h[k] = +'' }
+      demux = MKIt::Container::Docker::StreamDemux.new
+      Timeout.timeout(10) do
+        loop { demux.feed(io.readpartial(4096)) { |text, stream| streams[stream] << text } }
+      rescue EOFError
+        nil
+      end
+
+      assert_equal "to-out\n", streams[:stdout]
+      assert_equal "to-err\n", streams[:stderr]
+      assert_equal 3, io.exit_code
+      io.close
+    end
+
+    it 'ends a command that reads its input when the input is closed' do
+      io = containers.attach_exec(start_container, ['cat'], tty: false)
+      io.write("hello\n")
+      io.close_write
+      streams = +''
+      demux = MKIt::Container::Docker::StreamDemux.new
+      Timeout.timeout(10) do
+        loop { demux.feed(io.readpartial(4096)) { |text, _| streams << text } }
+      rescue EOFError
+        nil
+      end
+
+      assert_equal "hello\n", streams
+      assert_equal 0, io.exit_code
+      io.close
+    end
   end
 end
