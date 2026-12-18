@@ -164,6 +164,13 @@ class Service < ActiveRecord::Base
     rollout_next
   end
 
+  # A new number of pods (min = max), with no new version: the pods that are missing are created and the ones in
+  # excess retired, one at a time. A service that is stopped only gets the configuration.
+  def scale!(replicas)
+    self.resource.scale(replicas)
+    self.rollout_next
+  end
+
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
   # older version is replaced by a new one that must be ready before the old one goes away. Called after
   # the update, after each replacement and when the service starts. Without older pods it only completes the

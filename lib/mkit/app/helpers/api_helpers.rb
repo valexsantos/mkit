@@ -50,6 +50,14 @@ module MKIt
       raise MKIt::InvalidConfigurationException, "invalid YAML: #{e.message}"
     end
 
+    # the number of replicas in the body ({"replicas": 3}); a body that is not that is not a number of replicas either
+    def scale_replicas
+      body = JSON.parse(request.body.read.to_s)
+      Resource.replicas(body.is_a?(Hash) ? body['replicas'] : nil)
+    rescue JSON::ParserError
+      Resource.replicas(nil)
+    end
+
     def find_service
       srv = Service.find_by_id(params[:id]) || Service.find_by_name(params[:id])
       halt 404, "Couldn't find Service '#{params[:id]}'" unless srv

@@ -111,6 +111,14 @@ class ApiController < MKIt::Server
     json(MKIt::ApiPresenters.service(srv, now: now), 202)
   end
 
+  # a new number of pods, with no new version: the missing ones are created, the ones in excess retired (with the drain)
+  put "#{PREFIX}/services/:id/scale" do
+    srv = find_service
+    replicas = scale_replicas
+    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas })
+    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+  end
+
   # replaces the pods by new ones, one at a time and without a cut (what is read when a container is created)
   put "#{PREFIX}/services/:id/rollout" do
     srv = find_service

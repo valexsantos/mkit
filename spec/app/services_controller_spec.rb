@@ -109,4 +109,37 @@ describe ServicesController do
       assert_equal "Couldn't find Service 'none'\n", last_response.body
     end
   end
+
+  describe 'PUT /services/:id/scale/:replicas' do
+    before do
+      MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+      header 'X-API-KEY', KEY
+      Pod.delete_all
+      Service.delete_all
+      @srv = Service.create!(name: 'web', version: 1)
+      MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
+    end
+
+    it 'publishes the job and answers with the service, as text' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { replicas: 3 })
+      put '/services/web/scale/3'
+
+      assert_equal 200, last_response.status
+      assert_equal "ID  NAME\n", last_response.body
+    end
+
+    it 'refuses a number that is not 1 or more, publishing nothing' do
+      MkitJob.expects(:publish).never
+      put '/services/web/scale/0'
+
+      assert_equal 400, last_response.status
+      assert_match(/replicas must be a whole number/, last_response.body)
+    end
+
+    it 'says in plain text that the service is not there' do
+      put '/services/none/scale/2'
+
+      assert_equal 404, last_response.status
+    end
+  end
 end

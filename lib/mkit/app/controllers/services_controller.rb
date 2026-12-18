@@ -153,6 +153,15 @@ class ServicesController < MKIt::Server
     format_response(srv)
   end
 
+  # a new number of pods, with no new version
+  # curl -X PUT localhost:4567/services/1/scale/3
+  put '/services/:id/scale/:replicas' do
+    srv = find_by_id_or_name
+    replicas = Resource.replicas(params[:replicas])
+    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas })
+    format_response(srv)
+  end
+
   get '/services/:id/pods/exec' do
     srv = find_by_id_or_name
     if request.websocket?

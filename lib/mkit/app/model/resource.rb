@@ -30,6 +30,14 @@ class Resource < ActiveRecord::Base
     resource
   end
 
+  # a number of replicas asked for at runtime (`mkit scale`): a whole number, 1 or more (to stop a service, stop it)
+  def self.replicas(value)
+    number = value.is_a?(Integer) ? value : Integer(value.to_s, exception: false)
+    raise_bad_configuration "replicas must be a whole number, 1 or more" unless number && number >= 1
+
+    number
+  end
+
   def self.validate(yaml)
     unless yaml.nil?
       raise_bad_configuration "resource min_replicas must be bigger or equal than 1" if yaml["min_replicas"] && yaml["min_replicas"] < 1
@@ -46,6 +54,11 @@ class Resource < ActiveRecord::Base
       end
     end
     true
+  end
+
+  # a fixed number of replicas: min and max are the same (there is no autoscaling to use the range)
+  def scale(replicas)
+    update!(min_replicas: replicas, max_replicas: replicas)
   end
 
   def to_h(options = {})

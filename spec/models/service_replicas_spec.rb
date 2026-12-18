@@ -206,4 +206,29 @@ describe Service do
       service.rollout_next
     end
   end
+
+  describe '#scale!' do
+    before { MkitJob.stubs(:publish) }
+
+    it 'scales the resource and settles the replicas, without a new version' do
+      resource = mock('resource')
+      service.stubs(:resource).returns(resource)
+      order = sequence('scale')
+      resource.expects(:scale).with(3).in_sequence(order)
+      service.expects(:rollout_next).in_sequence(order)
+
+      service.scale!(3)
+      assert_equal 2, service.reload.version
+    end
+
+    it 'only changes the configuration of a service that is stopped' do
+      service.update_column(:desired_state, 'stopped')
+      resource = mock('resource', scale: true)
+      service.stubs(:resource).returns(resource)
+      service.expects(:spawn_pods).never
+      MkitJob.expects(:publish).never
+
+      service.scale!(3)
+    end
+  end
 end
