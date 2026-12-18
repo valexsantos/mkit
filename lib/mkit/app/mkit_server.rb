@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/exceptions'
+require 'mkit/app/helpers/web_socket_helper'
 
 module MKIt
   class Server < Sinatra::Base
@@ -10,6 +11,7 @@ module MKIt
     set :raise_errors, false
     set :sockets, []
     set :listeners, []
+    helpers MKIt::WebSocketHelper
 
     before do
       api_key = request.env['HTTP_X_API_KEY']

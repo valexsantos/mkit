@@ -104,7 +104,7 @@ describe MKIt::ContainerExecCommand do
       exec_command(varargs: ['ls'], tty: 'false').register
     end
 
-    it 'sends the stdout and the stderr apart, each in a JSON message' do
+    it 'sends the stdout as text and the stderr as binary, apart' do
       reader, writer = IO.pipe
       containers.stubs(:attach_exec).returns(reader)
       thread = exec_command(varargs: ['x'], tty: 'false').register
@@ -112,48 +112,36 @@ describe MKIt::ContainerExecCommand do
       writer.close
       thread.join(1)
 
-      assert_equal [{ 'stream' => 'stdout', 'data' => "out\n" }, { 'stream' => 'stderr', 'data' => "err\n" },
-                    { 'stream' => 'stdout', 'data' => 'more' }], ws.sent.map { |m| JSON.parse(m) }
+      assert_equal ["out\n", 'more'], ws.sent
+      assert_equal ["err\n"], ws.sent_binary
     end
 
     it 'writes the stdin of the client to the command' do
       socket = StringIO.new
       containers.stubs(:attach_exec).returns(socket)
       exec_command(varargs: ['cat'], tty: 'false').register
-      ws.handler.call({ stdin: 'one ' }.to_json)
-      ws.handler.call({ stdin: 'two' }.to_json)
+      ws.handler.call('one ')
+      ws.handler.call('two')
 
       assert_equal 'one two', socket.string
     end
 
-    it 'closes the input of the command when the client says it has no more' do
+    it 'closes the input of the command when the client says it has no more (a binary message)' do
       socket = StringIO.new
       containers.stubs(:attach_exec).returns(socket)
       exec_command(varargs: ['cat'], tty: 'false').register
-      ws.handler.call({ stdin: 'data' }.to_json)
+      ws.handler.call('data')
       refute socket.closed_write?
-      ws.handler.call({ eof: true }.to_json)
+      ws.binary_handler.call('')
 
       assert socket.closed_write?
     end
 
-    it 'does not write to the command what is not input' do
-      socket = StringIO.new
-      containers.stubs(:attach_exec).returns(socket)
-      exec_command(varargs: ['cat'], tty: 'false').register
-      ['not json', '{"other":1}', '[1]', '{"stdin":3}'].each { |message| ws.handler.call(message) }
-
-      assert_equal '', socket.string
-      refute socket.closed_write?
-    end
-
-    it 'writes the messages as they are when there is a tty (a key at a time)' do
-      socket = StringIO.new
-      containers.stubs(:attach_exec).returns(socket)
+    it 'does not wait for the end of the input when there is a tty' do
+      containers.stubs(:attach_exec).returns(StringIO.new)
       exec_command(varargs: ['sh']).register
-      ws.handler.call('{"stdin":"x"}')
 
-      assert_equal '{"stdin":"x"}', socket.string
+      assert_nil ws.binary_handler
     end
   end
 end

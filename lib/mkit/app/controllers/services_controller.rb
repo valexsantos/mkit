@@ -39,34 +39,16 @@ class ServicesController < MKIt::Server
 
   get '/services/:id/logs' do
     srv = find_by_id_or_name
-    if !request.websocket?
+    if !websocket?
       srv.log
     else
       pod = find_srv_pod_by_id_or_name(srv)
       options_parameter = build_options_hash(params: params, options: [
         :nr_lines, :pods, :follow, :details, :timestamps, :clear
       ])
-      request.websocket do |ws|
-        listener = nil
-        ws.onopen do
-          settings.sockets << ws
-          ws.send("<<<< %s | %s >>>>\n" % [srv.name, pod.name])
-          listener = MKIt::ContainerLogListener.new(pod, ws, options: options_parameter)
-          settings.listeners << listener
-          listener.register
-        end
-        ws.onmessage do |msg|
-          puts msg
-        end
-        ws.onclose do
-          MKItLogger.info("websocket closed [#{listener}]")
-          settings.sockets.delete(ws)
-          if listener
-            MKItLogger.info("unregister [#{listener}]")
-            settings.listeners.delete(listener)
-            listener.unregister
-          end
-        end
+      serve_websocket do |ws|
+        ws.send("<<<< %s | %s >>>>\n" % [srv.name, pod.name])
+        MKIt::ContainerLogListener.new(pod, ws, options: options_parameter)
       end
     end
   end
@@ -164,31 +146,12 @@ class ServicesController < MKIt::Server
 
   get '/services/:id/pods/exec' do
     srv = find_by_id_or_name
-    if request.websocket?
-      pod = find_srv_pod_by_id_or_name(srv)
-      options_parameter = build_options_hash(params: params, options: [:varargs, :interactive, :detached, :tty])
-      raise MKIt::BaseException.new(400, "Missing parameters") unless options_parameter[:varargs]
-      options_parameter[:varargs] = JSON.parse(params['varargs'])
-      request.websocket do |ws|
-        listener = nil
-        ws.onopen do
-          settings.sockets << ws
-          listener = MKIt::ContainerExecCommand.new(pod, ws, options: options_parameter)
-          settings.listeners << listener
-          listener.register
-        end
-        ws.onclose do
-          MKItLogger.info("websocket closed [#{listener}]")
-          settings.sockets.delete(ws)
-          if listener
-            MKItLogger.info("unregister [#{listener}]")
-            settings.listeners.delete(listener)
-            listener.unregister
-          end
-        end
-      end
-    else
-      raise MKIt::BaseException.new(400, "Bad request")
-    end
+    raise MKIt::BaseException.new(400, "Bad request") unless websocket?
+
+    pod = find_srv_pod_by_id_or_name(srv)
+    options_parameter = build_options_hash(params: params, options: [:varargs, :interactive, :detached, :tty])
+    raise MKIt::BaseException.new(400, "Missing parameters") unless options_parameter[:varargs]
+    options_parameter[:varargs] = JSON.parse(params['varargs'])
+    serve_websocket { |ws| MKIt::ContainerExecCommand.new(pod, ws, options: options_parameter) }
   end
 end

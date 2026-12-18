@@ -7,9 +7,8 @@ require 'io/console'
 module MKIt
   # `mkit exec`. With a terminal it is a console: the keys go raw to the command, and what it writes comes back as it
   # is (one stream). Without one (a script, a pipe) it does not need a terminal: stdin is sent until its end, stdout
-  # and stderr of the command come apart, and nothing is printed that the command did not write. In both the client exits with the exit code of the command. Without a terminal every message is a JSON
-  # object (see ContainerExecCommand): {"stream":"stdout"|"stderr","data":"..."} from the server, {"stdin":"..."} and
-  # {"eof":true} from here.
+  # and stderr of the command come apart, and nothing is printed that the command did not write. In both the client exits with the exit code of the command. Without a terminal the stderr comes in
+  # binary messages, and an empty binary message from here says the input has ended.
   class ConsoleWebSocketClient
     # the server closes the websocket with 4000 + the exit code of the command
     EXIT_CODE_BASE = 4000
@@ -62,21 +61,20 @@ module MKIt
       @exit_code
     end
 
-    # what the server sends: with a terminal it is the output as it comes; without one, a JSON message with the stream
+    # what the server sends: text is the stdout (all of it with a terminal), binary (bytes) is the stderr
     def show(message)
-      return write(@stdout, message) if tty?
-
-      output = JSON.parse(message)
-      write(output['stream'] == 'stderr' ? @stderr : @stdout, output['data'].to_s)
-    rescue JSON::ParserError
-      nil # not what this client asked for
+      if message.is_a?(Array)
+        write(@stderr, message.pack('C*'))
+      else
+        write(@stdout, message)
+      end
     end
 
-    # stdin is sent until its end, and then the server is told there is no more
+    # stdin is sent until its end, and then the server is told there is no more (an empty binary message)
     def pump_input(send)
-      loop { send.call({ stdin: @stdin.readpartial(4096).scrub }.to_json) }
+      loop { send.call(@stdin.readpartial(4096).scrub) }
     rescue EOFError
-      send.call({ eof: true }.to_json)
+      send.call([])
     end
 
     private
