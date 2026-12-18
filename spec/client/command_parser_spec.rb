@@ -21,6 +21,11 @@ describe CommandParser do
       assert_equal({ id: 'web', pod_id: '42f0ab12cd34', graceful: 'false' }, parsed[:data])
     end
 
+    it 'takes -k as --kill' do
+      parsed = parser.parse(%w[rm-pod web 42f0ab12cd34 -k])
+      assert_equal({ id: 'web', pod_id: '42f0ab12cd34', graceful: 'false' }, parsed[:data])
+    end
+
     it 'takes --kill before the names too' do
       parsed = parser.parse(%w[rm-pod --kill web 42f0ab12cd34])
       assert_equal({ id: 'web', pod_id: '42f0ab12cd34', graceful: 'false' }, parsed[:data])

@@ -49,7 +49,7 @@ number, and creates (or retires) the pods when it starts. A number below 1 is re
 
 `mkit rm-pod <service> <pod>` removes **one pod without a cut**: it is a replacement, as in a rollout. A new pod starts,
 the old one leaves when the new one is ready (with the drain below), so the service never has fewer pods than it
-should. `mkit rm-pod --kill` (the dashboard's **Remove**) stops the pod with no drain and no time to exit, and the
+should. `mkit rm-pod --kill` (or `-k`; the dashboard's **Remove**) stops the pod with no drain and no time to exit, and the
 supervisor completes the replicas with a new pod. A service that is stopped kills the pod: nothing is being served.
 
 ## How a pod leaves

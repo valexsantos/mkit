@@ -171,7 +171,7 @@ my_id: unique_id # this id is generated running mkit init
 | `mkit start` / `stop` / `restart <service>` | start, stop and restart a service |
 | `mkit rollout <service>` | replace every pod by a new one, without a cut |
 | `mkit scale <service> <replicas>` | change the number of pods, with no new version |
-| `mkit rm-pod <service> <pod> [--kill]` | remove a pod without a cut (`--kill`: now) |
+| `mkit rm-pod <service> <pod> [-k]` | remove a pod without a cut (`-k` or `--kill`: now) |
 | `mkit logs <service> [-f]` | the logs of a pod |
 | `mkit exec <service> -- <command>` | run a command in a pod |
 | `mkit rm <service>` | remove a service |
