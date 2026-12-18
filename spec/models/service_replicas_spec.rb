@@ -59,6 +59,7 @@ describe Service do
     Pod.delete_all
     Service.delete_all
     service.stubs(:resource).returns(stub(min_replicas: 2))
+    MkitJob.stubs(:leaving_pod_ids).returns([])
   end
 
   def add_pod(name, version: 2, **attrs)
@@ -133,6 +134,15 @@ describe Service do
       add_pod('bbbbbbbbbbbb')
       add_pod('cccccccccccc')
       leaving(old)
+
+      refute service.replicas_off?
+    end
+
+    it 'does not count the pod whose replacement or retirement is still a job that waits (the workflow has not started)' do
+      old = add_pod('aaaaaaaaaaaa')
+      add_pod('bbbbbbbbbbbb')
+      add_pod('cccccccccccc')
+      MkitJob.stubs(:leaving_pod_ids).with(service.id).returns([old.id])
 
       refute service.replicas_off?
     end

@@ -218,7 +218,7 @@ class Service < ActiveRecord::Base
 
   # The pods that count as replicas: not the ones that are leaving, replaced by another pod or retired.
   def active_pods
-    leaving = WorkflowRun.leaving_pod_ids(self.id)
+    leaving = WorkflowRun.leaving_pod_ids(self.id) + MkitJob.leaving_pod_ids(self.id)
     self.pod.reload.reject { |p| leaving.include?(p.id) }
   end
 
