@@ -38,13 +38,13 @@ module MKIt
       if host.nil?
         transaction.passthrough!(@resolver)
       else
-        ipaddr = IPAddr.new host.ip
         if resource_class == Resolv::DNS::Resource::IN::A
-          transaction.respond!(ipaddr.to_s)
-        elsif resource_class == Resolv::DNS::Resource::IN::AAAA
-          transaction.respond!(ipaddr.ipv4_mapped.to_s)
+          transaction.respond!(IPAddr.new(host.ip).to_s)
         else
-          transaction.fail!(:NXDomain)
+          # The name is there, with no record of this type (AAAA: there is no IPv6): NOERROR and no answer, so the
+          # client goes on with the A. NXDOMAIN would say the whole name does not exist, and ::ffff:10.x (what AAAA used
+          # to answer) is an IPv6 address a client such as Java takes and cannot use.
+          transaction.fail!(:NoError)
         end
       end
     end
