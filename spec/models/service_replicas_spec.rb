@@ -218,27 +218,29 @@ describe Service do
   end
 
   describe '#scale!' do
-    before { MkitJob.stubs(:publish) }
-
-    it 'scales the resource and settles the replicas, without a new version' do
+    it 'only saves the number: the supervisor settles the replicas, with no new version' do
       resource = mock('resource')
       service.stubs(:resource).returns(resource)
-      order = sequence('scale')
-      resource.expects(:scale).with(3).in_sequence(order)
-      service.expects(:rollout_next).in_sequence(order)
+      resource.expects(:scale).with(3)
+      service.expects(:rollout_next).never
+      service.expects(:spawn_pods).never
+      MkitJob.expects(:publish).never
 
       service.scale!(3)
       assert_equal 2, service.reload.version
     end
 
-    it 'only changes the configuration of a service that is stopped' do
-      service.update_column(:desired_state, 'stopped')
-      resource = mock('resource', scale: true)
+    it 'is what makes the replicas off, for the supervisor to find' do
+      add_pod('aaaaaaaaaaaa')
+      add_pod('bbbbbbbbbbbb')
+      resource = Struct.new(:min_replicas) { def scale(n) = self.min_replicas = n }.new(2)
       service.stubs(:resource).returns(resource)
-      service.expects(:spawn_pods).never
-      MkitJob.expects(:publish).never
+      refute service.replicas_off?
 
       service.scale!(3)
+      assert service.replicas_off?
+      service.scale!(1)
+      assert service.replicas_off?
     end
   end
 
