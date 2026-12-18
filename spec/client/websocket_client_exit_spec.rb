@@ -34,4 +34,29 @@ describe MKIt::WebSocketClient do
 
     assert_raises(MKIt::ConnectionFailed) { exec_with }
   end
+
+  describe 'the address' do
+    def uri_of(request, data)
+      seen = nil
+      MKIt::ConsoleWebSocketClient.stubs(:new).with { |uri, _| seen = uri }.returns(stub(error: nil, doIt: nil))
+      client.request(request, data)
+      seen
+    end
+
+    it 'has the parameters encoded: a command can have a space, a >, a ; or a ç' do
+      command = %(["sh", "-c", "echo ção >&2; ls | wc"])
+      uri = uri_of({ verb: :ws_console, uri: '/services/web/pods/exec', params: [:varargs] }, { id: 'web', varargs: command })
+
+      assert_equal "ws://localhost:4567/services/web/pods/exec?varargs=#{URI.encode_www_form_component(command)}", uri
+      assert_predicate uri, :ascii_only?
+      assert_equal command, URI.decode_www_form(URI(uri).query).to_h['varargs']
+    end
+
+    it 'does not run what the parameters say (the address is a template)' do
+      uri = uri_of({ verb: :ws_console, uri: '/x', params: [:varargs] }, { varargs: '<%= 1 + 1 %>' })
+
+      refute_match(/varargs=2\z/, uri)
+      assert_equal '<%= 1 + 1 %>', URI.decode_www_form(URI(uri).query).to_h['varargs']
+    end
+  end
 end
