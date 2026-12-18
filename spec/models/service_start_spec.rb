@@ -30,6 +30,7 @@ ActiveRecord::Schema.define do
     t.integer :service_id
     t.integer :version
     t.boolean :live, default: false, null: false
+    t.boolean :ready, default: false, null: false
   end
   create_table :dns_hosts, force: true do |t|
     t.integer :pod_id
@@ -68,6 +69,7 @@ describe Service do
     before do
       service.stubs(:create_pods_network)
       MkitJob.stubs(:publish)
+      MkitJob.stubs(:pending?).returns(false)
     end
 
     it 'starts the pods that exist' do
