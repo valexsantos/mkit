@@ -31,7 +31,7 @@ service:
 
 | field | |
 |---|---|
-| `name` | unique name of the service; also its DNS name |
+| `name` | unique name of the service; also its DNS name. The DNS of MKIt only has IPv4: it answers an `AAAA` (and any other type it has no record of) with no answer, and the client goes on with the `A` |
 | `image` | the container image |
 | `command` | optional command (shell-style quoting is understood) |
 | `network` | the container network, created if it does not exist; `mkit` when empty |
