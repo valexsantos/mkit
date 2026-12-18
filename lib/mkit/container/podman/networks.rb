@@ -45,7 +45,8 @@ module MKIt
           return if warned.include?(name)
 
           warned << name
-          return unless @client.get("#{LIBPOD}/#{name}/json")['dns_enabled']
+          # the compatible API knows `bridge` (the network `podman`) and libpod does not: nothing to check then
+          return unless @client.get("#{LIBPOD}/#{name}/json")&.dig('dns_enabled')
 
           MKItLogger.warn("network #{name} has the DNS of Podman: its containers do not resolve the name of a " \
                           'service (only <service>.internal). Stop the services on it and remove it, mkit makes it again')
