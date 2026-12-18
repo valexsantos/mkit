@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 require 'faye/websocket'
 require 'eventmachine'
-require 'json'
 require 'io/console'
 
 module MKIt
