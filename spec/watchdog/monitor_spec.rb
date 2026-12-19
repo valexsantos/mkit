@@ -170,4 +170,12 @@ describe MKIt::Watchdog::Monitor do
     p1.expects(:apply_probe).with(:readiness, false, includes('boom'))
     monitor.tick(t0)
   end
+
+  describe 'while the daemon is not ready' do
+    it 'does not probe: what it knows of the pods may not be the ones that run' do
+      pod = stub('pod', id: 1)
+      pod.expects(:service).never
+      described_class.new(containers: containers, checks: {}, pods: -> { [pod] }, ready: -> { false }).tick
+    end
+  end
 end

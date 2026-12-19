@@ -213,10 +213,10 @@ module MKIt
       MKIt::ContainerListener.new(runtime: System[:runtime_health])
     end
     System.register(:watchdog, memoize: true) do
-      MKIt::Watchdog::Monitor.new
+      MKIt::Watchdog::Monitor.new(ready: -> { System[:runtime_health].reconciled? })
     end
     System.register(:supervisor, memoize: true) do
-      MKIt::Watchdog::Supervisor.new
+      MKIt::Watchdog::Supervisor.new(ready: -> { System[:runtime_health].reconciled? })
     end
     System.register(:workflow_engine, memoize: true) do
       MKIt::Workflow::Engine.new(definitions: [MKIt::Workflow::CreatePodWorkflow.new,

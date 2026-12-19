@@ -202,4 +202,15 @@ describe MKIt::Watchdog::Supervisor do
       supervisor.tick(t0)
     end
   end
+
+  describe 'while the daemon is not ready' do
+    it 'does not look at the pods nor start any: a pod that cannot be looked at is not a pod that is down' do
+      pod = stub('pod', name: 'web')
+      containers.expects(:find).never
+      pod.expects(:claim_restart).never
+      not_ready = described_class.new(containers: containers, settings: settings, pods: -> { [pod] },
+                                      services: -> { [stub('service')] }, ready: -> { false })
+      not_ready.tick(t0)
+    end
+  end
 end

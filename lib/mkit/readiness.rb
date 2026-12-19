@@ -42,9 +42,9 @@ module MKIt
     end
 
     def line(check, width)
-      since = check.since ? "since #{check.since.utc.iso8601}" : 'not yet'
+      since = check.since ? "since #{check.since.utc.iso8601}" : ''
       error = check.error && !check.ok ? " (#{check.error.message})" : ''
-      "#{check.name.ljust(width)}  #{check.ok ? 'ok  ' : 'DOWN'}  #{since}#{error}"
+      "#{check.name.ljust(width)}  #{check.ok ? 'ok  ' : 'DOWN'}  #{since}#{error}".rstrip
     end
   end
 end

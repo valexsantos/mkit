@@ -26,8 +26,9 @@ module MKIt
 
       # settings: see Watchdog::DEFAULTS (tick)
       def initialize(containers: Container::Registry.api.containers, checks: nil, pods: -> { live_pods },
-                     settings: Watchdog.settings)
+                     settings: Watchdog.settings, ready: -> { true })
         @containers = containers
+        @ready = ready
         @settings = settings
         @checks = checks || { 'http' => HttpCheck.new, 'tcp' => TcpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
         @pods = pods
@@ -47,7 +48,11 @@ module MKIt
         ticker.stop
       end
 
+      # Does nothing while the daemon is not ready: the pods it knows may not be the ones that run, and a probe that fails
+      # then says nothing of the pod. The trackers are kept: they go on when it is ready again.
       def tick(now = Time.now)
+        return unless @ready.call
+
         pods = @pods.call.to_a
         forget_gone(pods)
         due = pods.flat_map { |pod| due_probes(pod, now) }
