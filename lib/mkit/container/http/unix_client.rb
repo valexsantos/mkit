@@ -33,8 +33,8 @@ module MKIt
         end
 
         # Raw (non-JSON) response body, nil when not found.
-        def get_raw(path, query = {})
-          raw_request(:get, path, query: query)
+        def get_raw(path, query = {}, read_timeout: DEFAULT_READ_TIMEOUT)
+          raw_request(:get, path, query: query, read_timeout: read_timeout)
         end
 
         # POST whose response is not JSON (exec output, image pull progress), nil when not found.

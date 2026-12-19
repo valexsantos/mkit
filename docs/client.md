@@ -53,6 +53,7 @@ A `<service>` is the id or the name of a service.
 | `mkit exec <service> [-p <pod>] [-d] -- <command> [args...]` | runs a command in a pod (the first by default). `-d` in the background. Without a terminal (a script, CI, a pipe) it needs none: stdin is sent until its end, stdout and stderr stay apart, and `mkit` exits with the exit code of the command, so `mkit exec web -- cmd && other` works |
 | `mkit migrate <service.yaml>` | converts a local definition to the schema of the current version |
 | `mkit health` | whether the loops of the daemon are running |
+| `mkit ready` | whether the daemon can do its work now (the container runtime answers): alive is not the same as ready |
 | `mkit proxy <start\|stop\|restart\|status>` | controls HAProxy |
 | `mkit profile [show \| set <profile>]` | the server the client talks to, see [client configuration](#configuration) |
 | `mkit version` | the version of the client and of the server |

@@ -79,6 +79,7 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `POST /api/v1/volumes/prune` | remove the volumes that nothing needs (see below) |
 | `GET /api/v1/host` | cpu and memory of the machine mkitd runs on |
 | `GET /api/v1/health` | the loops of the daemon: `200`, or `503` when one is stuck |
+| `GET /api/v1/ready` | whether the daemon can do its work: `200`, or `503` when what it needs (the container runtime) is missing, with a check per requirement |
 
 The three operations are asynchronous (they publish a job): the `202` carries the service as it was when the request
 came; read it again a moment later. A path of `/api/v1` that is not in the table answers `404`.

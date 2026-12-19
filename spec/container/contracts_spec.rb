@@ -11,7 +11,7 @@ CONTRACTS = {
   MKIt::Container::Volumes => %i[create find list remove],
   MKIt::Container::Events => %i[each],
   MKIt::Container::Images => %i[list remove],
-  MKIt::Container::System => %i[info usage]
+  MKIt::Container::System => %i[info usage ping]
 }.freeze
 
 IMPLEMENTATIONS = {

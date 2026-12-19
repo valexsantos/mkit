@@ -610,6 +610,27 @@ describe ApiController do
     end
   end
 
+  describe 'ready' do
+    it 'is 200 when the daemon can do its work' do
+      MKIt::Readiness.stubs(:of).returns(stub(ready?: true, to_h: { 'ready' => true, 'checks' => [] }))
+      authorized
+      get '/api/v1/ready'
+
+      assert_equal 200, last_response.status
+      assert_equal true, body['ready']
+    end
+
+    it 'is 503 when the runtime is down, and says what is missing' do
+      checks = [{ 'name' => 'runtime', 'ok' => false, 'since' => nil, 'error' => 'cannot reach socket' }]
+      MKIt::Readiness.stubs(:of).returns(stub(ready?: false, to_h: { 'ready' => false, 'checks' => checks }))
+      authorized
+      get '/api/v1/ready'
+
+      assert_equal 503, last_response.status
+      assert_equal 'runtime', body['checks'].first['name']
+    end
+  end
+
   describe 'a path that is not an endpoint' do
     it 'answers 404 in JSON' do
       authorized
