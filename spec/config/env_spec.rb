@@ -80,6 +80,27 @@ describe MKIt::Config::Env do
     end
   end
 
+  describe 'the vaults' do
+    it 'reads the fields of a vault, the name being what comes before the field (it may have a _)' do
+      result = resolve({ 'MKIT_VAULT_MKIT_ADDRESS' => 'http://v:8200', 'MKIT_VAULT_MKIT_KV_VERSION' => '1',
+                         'MKIT_VAULT_MY_VAULT_TOKEN_FILE' => '/run/t', 'MKIT_VAULT_MY_VAULT_TIMEOUT' => '9' }).to_h
+
+      assert_equal({ 'vault' => { 'mkit' => { 'address' => 'http://v:8200', 'kv_version' => 1 },
+                                  'my_vault' => { 'token_file' => '/run/t', 'timeout' => 9 } } }, result)
+    end
+
+    it 'keeps the token a string' do
+      assert_equal({ 'vault' => { 'a' => { 'token' => '12345' } } }, resolve({ 'MKIT_VAULT_A_TOKEN' => '12345' }).to_h)
+    end
+
+    it 'ignores a variable that has a name but no known field, or a field but no name' do
+      env = resolve({ 'MKIT_VAULT_MKIT_COLOR' => 'x', 'MKIT_VAULT_ADDRESS' => 'x', 'MKIT_VAULT' => 'x' })
+
+      assert_equal({}, env.to_h)
+      assert_equal 3, env.warnings.size
+    end
+  end
+
   describe 'clients' do
     it 'is a comma separated list of ids, trimmed, with no empty item' do
       result = resolve({ 'MKIT_CLIENTS' => 'a, b,' }).to_h
