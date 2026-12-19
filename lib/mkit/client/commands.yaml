@@ -346,6 +346,11 @@
   request:
     verb: get
     uri: "/mkit/health"
+- cmd: ready
+  help: shows whether the daemon can do its work now (the container runtime answers); alive is not the same as ready
+  request:
+    verb: get
+    uri: "/mkit/ready"
 - cmd: proxy
   usage:
     - "<start|stop|restart|status>"

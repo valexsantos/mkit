@@ -18,6 +18,7 @@ require_relative 'mkit/mkit_interface'
 require_relative 'mkit/mkit_dns'
 require 'mkit/container/registry'
 require_relative 'mkit/pods/container_listener'
+require_relative 'mkit/runtime_health'
 require_relative 'mkit/watchdog/monitor'
 require_relative 'mkit/watchdog/supervisor'
 require_relative 'mkit/workflow/engine'
@@ -205,6 +206,9 @@ module MKIt
         dns.run
       end
     end
+    System.register(:runtime_health, memoize: true) do
+      MKIt::RuntimeHealth.new(probe: -> { MKIt::Container::Registry.api.system.ping })
+    end
     System.register(:container_listener, memoize: true) do
       MKIt::ContainerListener.new
     end
@@ -233,6 +237,7 @@ module MKIt
     SagaManager.register_workers
     System[:job_manager].start
     System[:job_janitor].start
+    System[:runtime_health].start
     System[:container_listener].start
     System[:watchdog].start
     System[:supervisor].start

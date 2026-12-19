@@ -154,6 +154,14 @@ describe 'Docker listings' do
       assert_equal '1.57', MKIt::Container::Docker::System.new(client).info.api_version
     end
 
+    it 'System#ping asks the daemon if it answers, and raises when it does not' do
+      client.expects(:get_raw).with('/_ping', {}, read_timeout: 3).returns('OK')
+      assert_equal true, MKIt::Container::Docker::System.new(client).ping
+
+      client.stubs(:get_raw).raises(MKIt::Container::Error, 'cannot reach socket')
+      assert_raises(MKIt::Container::Error) { MKIt::Container::Docker::System.new(client).ping }
+    end
+
     it 'System#usage reads the usage report' do
       client.expects(:get).with('/system/df').returns(listing('system_df'))
 

@@ -314,6 +314,12 @@ expensive: HAProxy is restarted at startup). `ticker.last_tick_at` / `ticked_wit
 is still answering: `GET /mkit/health` (client: `mkit health`) lists the loops with their last tick and last
 error, and answers 503 when one is stuck or dead (no tick for 3 intervals plus 60s).
 
+Alive is not ready. `MKIt::RuntimeHealth` (a loop of its own, listed in `mkit health`) asks the container runtime
+(`/_ping`, 3s) every 5s: it is down after 2 failures in a row and up again at the first answer, and it starts down.
+Each time the runtime comes up a new epoch opens (a counter), and `on_up` / `on_down` tell who listens; what runs in an
+epoch checks `current?(epoch)` before taking its result as good. `GET /mkit/ready` (client: `mkit ready`) answers 503
+when the runtime is down, while the daemon stays alive (`/mkit/health` is 200) and keeps answering.
+
 Stop a pod through mkit (`mkit stop`): a `docker stop` made from outside is undone by the supervisor. Nothing is
 restarted while mkitd is down; after a host reboot the containers start when mkitd does.
 

@@ -7,6 +7,7 @@ require 'mkit/container/registry'
 require 'mkit/container/errors'
 require 'mkit/host'
 require 'mkit/health'
+require 'mkit/readiness'
 require 'mkit/ttl_cache'
 require 'mkit/app/helpers/api_helpers'
 require 'mkit/app/helpers/api_presenters'
@@ -241,6 +242,13 @@ class ApiController < MKIt::Server
   get "#{PREFIX}/health" do
     health = MKIt::Health.of(MKIt::System)
     json(health.to_h, health.healthy? ? 200 : 503)
+  end
+
+  # 200 when the daemon can do its work, 503 when something it needs is missing (the container runtime): it is alive
+  # then (health), it answers, and what needs the runtime waits
+  get "#{PREFIX}/ready" do
+    readiness = MKIt::Readiness.of(MKIt::System)
+    json(readiness.to_h, readiness.ready? ? 200 : 503)
   end
 
   # an api path that is not one of the above
