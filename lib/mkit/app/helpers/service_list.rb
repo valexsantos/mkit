@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'mkit/app/helpers/api_presenters'
+
 module MKIt
   # Text output of `mkit ps` / `mkit status`: one aligned line per service (id, name, addr, ports, status and
   # ready/total pods), each followed by one indented line per pod with its state.
@@ -9,13 +11,15 @@ module MKIt
     GAP = '  '
     UNITS = [[86_400, 'd'], [3600, 'h'], [60, 'm'], [1, 's']].freeze
 
-    def initialize(services, now: Time.now)
+    # notice: a line before the list when what it says may not be so (the runtime is away); the state is then UNKNOWN
+    def initialize(services, now: Time.now, notice: nil)
       @services = services
       @now = now
+      @notice = notice
     end
 
     def to_s
-      "#{lines.join("\n")}\n"
+      "#{[@notice, *lines].compact.join("\n")}\n"
     end
 
     private
@@ -38,7 +42,7 @@ module MKIt
     end
 
     def service_fields(srv)
-      [srv.id.to_s, srv.name.to_s, srv.lease&.ip || '-', ports(srv), srv.status.to_s, ready_count(srv.pod)]
+      [srv.id.to_s, srv.name.to_s, srv.lease&.ip || '-', ports(srv), service_status(srv), ready_count(srv.pod)]
     end
 
     def ports(srv)
@@ -46,12 +50,16 @@ module MKIt
       list.nil? || list.empty? ? '-' : list.join(',')
     end
 
+    def service_status(srv)
+      @notice ? ApiPresenters::UNKNOWN : srv.status.to_s
+    end
+
     def ready_count(pods)
-      "#{pods.count(&:ready?)}/#{pods.size}"
+      "#{@notice ? 0 : pods.count(&:ready?)}/#{pods.size}"
     end
 
     def pod_fields(pod)
-      [pod.name.to_s, pod.phase.to_s, pod.ready? ? 'ready' : 'not-ready', pod.ip || '-',
+      [pod.name.to_s, @notice ? ApiPresenters::UNKNOWN : pod.phase.to_s, !@notice && pod.ready? ? 'ready' : 'not-ready', pod.ip || '-',
        "restarts=#{pod.restart_count}", "age=#{age(pod)}", "up=#{uptime(pod)}", pod_info(pod).to_s]
     end
 

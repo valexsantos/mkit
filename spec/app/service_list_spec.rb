@@ -146,4 +146,15 @@ describe MKIt::ServiceList do
       end
     end
   end
+
+  describe 'when the runtime is away' do
+    it 'says it in a line and tells the states as UNKNOWN, with no pod ready' do
+      text = described_class.new([service([pod('a')])], now: NOW, notice: 'runtime not ready, 2 waiting').to_s
+
+      assert_equal 'runtime not ready, 2 waiting', text.lines.first.chomp
+      assert_match(/UNKNOWN\s+0\/1/, text)
+      assert_match(/a\s+UNKNOWN\s+not-ready/, text)
+      refute_match(/RUNNING/, text)
+    end
+  end
 end

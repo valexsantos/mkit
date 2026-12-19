@@ -9,18 +9,24 @@ module MKIt
   module ApiPresenters
     module_function
 
-    def service(srv, now:)
+    # what is not known (the runtime is away, or the pods were not yet brought in line with it) is not told as it was
+    UNKNOWN = 'UNKNOWN'
+
+    # known: false when what mkit has of the pods may be stale: their state is then UNKNOWN, and none is ready
+    def service(srv, now:, known: true)
       pods = srv.pod.to_a
       {
-        'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv), 'status' => srv.status,
-        'replicas' => srv.min_replicas, 'pods_ready' => pods.count(&:ready?), 'pods_total' => pods.size, 'pods_in_loop' => pods.count(&:restart_loop?),
-        'pods' => pods.map { |p| pod(p, now: now) }
+        'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv),
+        'status' => known ? srv.status : UNKNOWN,
+        'replicas' => srv.min_replicas, 'pods_ready' => known ? pods.count(&:ready?) : 0, 'pods_total' => pods.size,
+        'pods_in_loop' => pods.count(&:restart_loop?), 'pods' => pods.map { |p| pod(p, now: now, known: known) }
       }
     end
 
-    def pod(pod, now:)
+    def pod(pod, now:, known: true)
       {
-        'name' => pod.name, 'phase' => pod.phase, 'ready' => pod.ready? ? true : false, 'ip' => pod.ip,
+        'name' => pod.name, 'phase' => known ? pod.phase : UNKNOWN, 'ready' => known && pod.ready? ? true : false,
+        'ip' => pod.ip,
         'restarts' => pod.restart_count, 'crash_count' => pod.crash_count, 'restart_loop' => pod.restart_loop?,
         'creation_error' => pod.creation_error
       }.merge(pod_times(pod, now))

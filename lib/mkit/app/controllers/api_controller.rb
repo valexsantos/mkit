@@ -54,17 +54,17 @@ class ApiController < MKIt::Server
       host: MKIt::Host.new, health: MKIt::Health.of(MKIt::System),
       database: MKIt::DatabaseStatus.current,
       cache: settings.runtime_cache, started_at: settings.started_at, runtime: MKIt::Container::Registry.runtime,
-      now: -> { now }
+      readiness: readiness, now: -> { now }
     )
     json(overview.to_h)
   end
 
   get "#{PREFIX}/services" do
-    json(services.map { |srv| MKIt::ApiPresenters.service(srv, now: now) })
+    json(services.map { |srv| present(srv) })
   end
 
   get "#{PREFIX}/services/:id" do
-    json(MKIt::ApiPresenters.service(find_service, now: now))
+    json(present(find_service))
   end
 
   # the definition as `mkit create` takes it (details=true adds what mkit knows of it: status, ip, version, pods)
@@ -75,41 +75,41 @@ class ApiController < MKIt::Server
 
   # the body is the YAML of `mkit create`
   post "#{PREFIX}/services" do
-    json(MKIt::ApiPresenters.service(Service.create(service_yaml), now: now), 201)
+    json(present(Service.create(service_yaml)), 201)
   end
 
   # a rolling update: the pods are replaced one at a time, so the service is as it was when the request came
   put "#{PREFIX}/services/:id" do
     srv = find_service
     srv.update!(service_yaml)
-    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+    json(present(srv), 202)
   end
 
   # asynchronous too: the pods and the proxy config go in the job
   delete "#{PREFIX}/services/:id" do
     srv = find_service
     MkitJob.publish(topic: :delete_service, service_id: srv.id)
-    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+    json(present(srv), 202)
   end
 
   # the jobs are asynchronous: 202, the service is as it was when the request came
   put "#{PREFIX}/services/:id/start" do
     srv = find_service
     MkitJob.publish(topic: :start_service, service_id: srv.id)
-    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+    json(present(srv), 202)
   end
 
   put "#{PREFIX}/services/:id/stop" do
     srv = find_service
     MkitJob.publish(topic: :stop_service, service_id: srv.id)
-    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+    json(present(srv), 202)
   end
 
   put "#{PREFIX}/services/:id/restart" do
     srv = find_service
     MkitJob.publish(topic: :stop_service, service_id: srv.id)
     MkitJob.publish(topic: :start_service, service_id: srv.id)
-    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+    json(present(srv), 202)
   end
 
   # a new number of pods, with no new version: the missing ones are created, the ones in excess retired (with the drain)
@@ -117,14 +117,14 @@ class ApiController < MKIt::Server
     srv = find_service
     replicas = scale_replicas
     MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas })
-    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+    json(present(srv), 202)
   end
 
   # replaces the pods by new ones, one at a time and without a cut (what is read when a container is created)
   put "#{PREFIX}/services/:id/rollout" do
     srv = find_service
     MkitJob.publish(topic: :rollout_service, service_id: srv.id)
-    json(MKIt::ApiPresenters.service(srv, now: now), 202)
+    json(present(srv), 202)
   end
 
   # Removes a pod. By default a new pod takes its place first and the old one leaves with the drain (no request is
@@ -135,7 +135,7 @@ class ApiController < MKIt::Server
     halt 404, "Couldn't find Pod '#{params[:pod_id]}'" unless pod
 
     srv.remove_pod(pod, graceful: params[:graceful] != 'false')
-    json(MKIt::ApiPresenters.service(srv.reload, now: now), 202)
+    json(present(srv.reload), 202)
   end
 
   get "#{PREFIX}/containers" do
@@ -247,7 +247,6 @@ class ApiController < MKIt::Server
   # 200 when the daemon can do its work, 503 when something it needs is missing (the container runtime): it is alive
   # then (health), it answers, and what needs the runtime waits
   get "#{PREFIX}/ready" do
-    readiness = MKIt::Readiness.of(MKIt::System)
     json(readiness.to_h, readiness.ready? ? 200 : 503)
   end
 

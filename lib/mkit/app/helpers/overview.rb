@@ -14,11 +14,12 @@ module MKIt
     # services: the models; system: Container::System; containers, images: the Container::Containers and Images of the
     # runtime (their lists are counted); host: MKIt::Host; health: MKIt::Health;
     # database: MKIt::DatabaseStatus; cache: MKIt::TtlCache for what the runtime says of itself and the usage report;
+    # readiness: MKIt::Readiness;
     # runtime: the name of the configured one (it is in `mkit`: the runtime's own part is empty when it does not answer)
     # rubocop:disable Metrics/ParameterLists, Metrics/MethodLength -- each one is a different source of the picture,
     # injected to be tested
     def initialize(services:, system:, containers:, images:, host:, health:, database:, cache:, started_at:, runtime:,
-                   now: -> { Time.now })
+                   readiness:, now: -> { Time.now })
       @services = services.to_a
       @system = system
       @containers = containers
@@ -29,6 +30,7 @@ module MKIt
       @cache = cache
       @started_at = started_at
       @runtime = runtime
+      @readiness = readiness
       @now = now
     end
     # rubocop:enable Metrics/ParameterLists, Metrics/MethodLength
@@ -45,16 +47,21 @@ module MKIt
     def mkit
       {
         'version' => MKIt::VERSION, 'runtime' => @runtime, 'started_at' => @started_at.utc.iso8601,
-        'uptime_seconds' => (@now.call - @started_at).to_i, 'health' => @health.to_h
+        'uptime_seconds' => (@now.call - @started_at).to_i, 'health' => @health.to_h,
+        'readiness' => @readiness.to_h
       }
     end
 
+    def known?
+      @readiness.ready?
+    end
+
     def services
-      { 'total' => @services.size, 'by_status' => tally(@services.map(&:status)) }
+      { 'total' => @services.size, 'by_status' => tally(@services.map { |srv| known? ? srv.status : ApiPresenters::UNKNOWN }) }
     end
 
     def pods
-      phases = @services.flat_map { |srv| srv.pod.map(&:phase) }
+      phases = @services.flat_map { |srv| srv.pod.map { |pod| known? ? pod.phase : ApiPresenters::UNKNOWN } }
       { 'total' => phases.size, 'by_phase' => tally(phases) }
     end
 
