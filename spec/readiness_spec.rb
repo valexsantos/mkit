@@ -7,16 +7,17 @@ require 'mkit/readiness'
 describe MKIt::Readiness do
   let(:since) { Time.utc(2026, 12, 19, 10, 0, 0) }
 
-  def runtime(up:, error: nil)
-    stub(up?: up, since: since, last_error: error)
+  def runtime(up:, error: nil, reconciled: up)
+    stub(up?: up, since: since, last_error: error, reconciled?: reconciled)
   end
 
   it 'is ready when the runtime answers' do
     readiness = described_class.new(runtime: runtime(up: true))
 
     assert readiness.ready?
-    assert_equal({ 'ready' => true, 'checks' => [{ 'name' => 'runtime', 'ok' => true, 'since' => '2026-12-19T10:00:00Z',
-                                                 'error' => nil }] }, readiness.to_h)
+    assert_equal %w[runtime pods], readiness.to_h['checks'].map { |c| c['name'] }
+    assert_equal({ 'name' => 'runtime', 'ok' => true, 'since' => '2026-12-19T10:00:00Z', 'error' => nil },
+                 readiness.to_h['checks'].first)
   end
 
   it 'is not ready without the runtime, and says why' do
@@ -24,6 +25,13 @@ describe MKIt::Readiness do
 
     refute readiness.ready?
     assert_equal 'cannot reach socket', readiness.to_h['checks'].first['error']
+  end
+
+  it 'is not ready while the pods were not brought in line with the runtime, even if it answers' do
+    readiness = described_class.new(runtime: runtime(up: true, reconciled: false))
+
+    refute readiness.ready?
+    assert_equal %w[pods], readiness.to_h['checks'].reject { |c| c['ok'] }.map { |c| c['name'] }
   end
 
   it 'prints a line per check' do

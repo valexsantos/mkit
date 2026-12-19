@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'mkit/pods/container_listener'
+require 'mkit/runtime_health'
 
 # The pod model needs the whole application: a stand-in with the same finder is enough here.
 class Pod; end unless defined?(Pod)
@@ -13,7 +14,7 @@ describe MKIt::ContainerListener do
   let(:service) { mock('service') }
   let(:pod) { stub('pod', service: service, name: 'web') }
   let(:reconciler) { stub('reconciler', call: []) }
-  let(:listener) { described_class.new(api: api, reconciler: reconciler) }
+  let(:listener) { described_class.new(api: api, reconciler: reconciler, runtime: stub('runtime')) }
 
   def event(kind, action, id: 'abc', name: 'web')
     MKIt::Container::Event.new(kind: kind, action: action, container_id: id, container_name: name)
@@ -193,42 +194,105 @@ describe MKIt::ContainerListener do
     handle(event(:image, :pull, id: nil, name: nil))
   end
 
-  describe 'event stream' do
-    it 'subscribes from the moment before it reconciles: what happens in between is replayed, not lost' do
-      calls = []
+  describe 'epochs of the runtime' do
+    let(:alive) { [true] }
+    let(:runtime) { MKIt::RuntimeHealth.new(probe: -> { raise MKIt::Container::Error, 'gone' unless alive.first }, down_after: 2) }
+    let(:listener) { described_class.new(api: api, reconciler: reconciler, runtime: runtime) }
+
+    before do
+      reconciler.stubs(:failures).returns(0)
+      listener.stubs(:sleep)
+      runtime.check
+    end
+
+    def run_epoch(epoch = runtime.epoch)
+      listener.send(:run_epoch, epoch)
+      listener.instance_variable_get(:@stream)&.join
+    end
+
+    # a stream that stays open (the usual): the epoch goes on
+    def run_epoch_with_open_stream
+      events.stubs(:each).with { |**| sleep }
+      listener.send(:run_epoch, runtime.epoch)
+    ensure
+      listener.instance_variable_get(:@stream)&.kill
+    end
+
+    it 'asks for the events since before it reconciles: what happens in between is replayed, not lost' do
+      asked = nil
+      reconciled_at = nil
+      events.stubs(:each).with { |since:| asked = since }
+      reconciler.stubs(:call).with { reconciled_at = Time.now }
       before = Time.now
-      reconciler.stubs(:call).with { calls << :reconcile }
-      events.stubs(:each).with { |since:| calls << [:subscribe, since] }.raises(MKIt::Container::Error, 'gone')
-      listener.stubs(:sleep)
-      thread = Thread.new { listener.send(:listen) }
-      Timeout.timeout(2) { sleep 0.01 until calls.size >= 4 }
-      thread.kill
-      assert_equal %i[reconcile subscribe reconcile subscribe], calls.first(4).map { |c| Array(c).first }
-      since = calls[1].last
-      assert_operator since, :>=, before
-      assert_operator since, :<=, Time.now
+      run_epoch
+
+      assert_operator asked, :>=, before
+      assert_operator asked, :<=, reconciled_at
     end
 
-    it 'keeps listening when the reconciliation fails' do
-      reconciler.stubs(:call).raises(StandardError, 'db locked')
-      e = event(:container, :start)
-      events.stubs(:each).with { |**| true }.yields(e).then.raises(MKIt::Container::Error, 'gone')
-      listener.stubs(:sleep)
-      thread = Thread.new { listener.send(:listen) }
-      queue = listener.instance_variable_get(:@queue)
-      Timeout.timeout(2) { assert_same e, queue.pop }
-      thread.kill
+    it 'marks the pods as reconciled when the reconcile found nothing wrong' do
+      run_epoch_with_open_stream
+
+      assert runtime.reconciled?
     end
 
-    it 'enqueues the events and reconnects when the stream ends' do
+    it 'does not mark them while some pod could not be read, and goes on until none fails' do
+      reconciler.stubs(:failures).returns(1).then.returns(1).then.returns(0)
+      reconciler.expects(:call).times(3)
+      run_epoch_with_open_stream
+
+      assert runtime.reconciled?
+    end
+
+    it 'gives up when the epoch is over, and does not mark the pods of the next one' do
+      events.stubs(:each)
+      reconciler.stubs(:failures).returns(1)
+      reconciler.stubs(:call).with { alive[0] = false; runtime.check; runtime.check; true }
+      run_epoch
+
+      refute runtime.reconciled?
+    end
+
+    it 'opens a new epoch when the stream drops and the runtime still answers (a quick restart)' do
+      events.stubs(:each)
+      run_epoch
+
+      assert_equal 2, runtime.epoch
+    end
+
+    it 'waits for the runtime to come back when the stream drops because it went away' do
+      events.stubs(:each).with { alive[0] = false; true }
+      run_epoch
+      runtime.check
+
+      refute runtime.up?
+      assert_equal 1, runtime.epoch
+    end
+
+    it 'a stream of an epoch that is over does not open another one' do
+      events.stubs(:each)
+      listener.send(:run_epoch, 1)
+      listener.instance_variable_get(:@stream).join
+      epoch = runtime.epoch
+      listener.send(:lost, 1)
+
+      assert_equal epoch, runtime.epoch
+    end
+
+    it 'enqueues the events of the stream' do
       e = event(:container, :start)
-      events.stubs(:each).with { |**| true }.yields(e).then.raises(MKIt::Container::Error, 'gone')
-      described_class.send(:remove_const, :RECONNECT_DELAY)
-      described_class.const_set(:RECONNECT_DELAY, 0)
-      thread = Thread.new { listener.send(:listen) }
-      queue = listener.instance_variable_get(:@queue)
-      Timeout.timeout(2) { assert_same e, queue.pop }
-      thread.kill
+      events.stubs(:each).yields(e)
+      run_epoch
+
+      assert_same e, listener.instance_variable_get(:@queue).pop
+    end
+
+    it 'starts an epoch each time the runtime comes up, and one that is already up when it starts listening' do
+      events.stubs(:each)
+      listener.expects(:run_epoch).with(runtime.epoch)
+      listener.start
+      listener.instance_variable_get(:@epochs).each(&:join)
+      listener.stop
     end
   end
 end

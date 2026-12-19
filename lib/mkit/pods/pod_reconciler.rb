@@ -8,13 +8,18 @@ module MKIt
   # reestablished (the runtime restarted, the socket dropped).
   # A service whose pods changed (ip or ready) gets a single update_proxy_config job, however many of its pods changed.
   class PodReconciler
+    # how many pods could not be read from the runtime in the last call: the pods are not all in line with it
+    attr_reader :failures
+
     def initialize(containers: Container::Registry.api.containers)
       @containers = containers
+      @failures = 0
     end
 
     # returns the services whose proxy config was refreshed
     def call
       changed = {}
+      @failures = 0
       Pod.all.each do |pod|
         service = pod.service
         next if service.nil?
@@ -36,6 +41,7 @@ module MKIt
       changed
     rescue Container::Error => e
       MKItLogger.warn("could not reconcile pod #{pod.name}: #{e.message}")
+      @failures += 1
       false
     end
 

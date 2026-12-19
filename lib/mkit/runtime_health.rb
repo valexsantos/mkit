@@ -32,6 +32,7 @@ module MKIt
       @mutex = Mutex.new
       @up = false
       @epoch = 0
+      @reconciled_epoch = nil
       @failures = 0
       @on_up = []
       @on_down = []
@@ -66,11 +67,24 @@ module MKIt
     end
 
     # One probe. Called by the ticker; also when something needs to know now (e.g. the event stream dropped).
+    # true when the runtime answered.
     def check
       @probe.call
       answered
+      true
     rescue Container::Error => e
       failed(e)
+      false
+    end
+
+    # The pods were brought in line with the runtime in this epoch (the reconcile is done). The result of an epoch that
+    # is over does not count.
+    def reconciled(epoch)
+      @mutex.synchronize { @reconciled_epoch = epoch if @up && epoch == @epoch }
+    end
+
+    def reconciled?
+      @mutex.synchronize { @up && @reconciled_epoch == @epoch }
     end
 
     # The runtime is known to have been away although the probes did not see it (a quick restart): a new epoch.

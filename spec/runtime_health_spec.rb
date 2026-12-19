@@ -113,4 +113,33 @@ describe MKIt::RuntimeHealth do
   it 'is a ticker of its own, that the health of the daemon looks at' do
     assert_kind_of MKIt::Ticker, health.ticker
   end
+
+  describe 'reconciled' do
+    it 'is not while the pods were not brought in line with the runtime of this epoch' do
+      check true
+      refute health.reconciled?
+
+      health.reconciled(health.epoch)
+      assert health.reconciled?
+    end
+
+    it 'does not take the result of an epoch that is over' do
+      check true
+      old = health.epoch
+      check gone, gone, true
+      health.reconciled(old)
+
+      refute health.reconciled?
+    end
+
+    it 'is not anymore when the runtime goes away, nor in the next epoch until it is done again' do
+      check true
+      health.reconciled(health.epoch)
+      check gone, gone
+      refute health.reconciled?
+
+      check true
+      refute health.reconciled?
+    end
+  end
 end

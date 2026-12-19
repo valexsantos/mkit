@@ -210,7 +210,7 @@ module MKIt
       MKIt::RuntimeHealth.new(probe: -> { MKIt::Container::Registry.api.system.ping })
     end
     System.register(:container_listener, memoize: true) do
-      MKIt::ContainerListener.new
+      MKIt::ContainerListener.new(runtime: System[:runtime_health])
     end
     System.register(:watchdog, memoize: true) do
       MKIt::Watchdog::Monitor.new
@@ -237,8 +237,8 @@ module MKIt
     SagaManager.register_workers
     System[:job_manager].start
     System[:job_janitor].start
+    System[:container_listener].start # listens to the runtime health before it starts probing
     System[:runtime_health].start
-    System[:container_listener].start
     System[:watchdog].start
     System[:supervisor].start
     System[:workflow_timer].start

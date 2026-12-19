@@ -5,7 +5,8 @@ require 'mkit/pods/pod_reconciler'
 module MKIt
   class StopThread < RuntimeError; end
 
-  # Consumes the container runtime events and keeps pods and services in sync.
+  # Consumes the container runtime events and keeps pods and services in sync. Each time the runtime comes up (an epoch
+  # of MKIt::RuntimeHealth) it reconciles the pods and follows the event stream.
   class ContainerListener
     RECONNECT_DELAY = 2
     # container actions that only require the service status to be recomputed
@@ -15,10 +16,13 @@ module MKIt
     # exit codes of a process ended by SIGKILL / SIGTERM (e.g. stop, kill, oom)
     SIGNAL_EXIT_CODES = [137, 143].freeze
 
-    def initialize(api: Container::Registry.api, reconciler: PodReconciler.new(containers: api.containers))
+    # runtime: MKIt::RuntimeHealth, which says when the runtime comes up (an epoch begins)
+    def initialize(runtime:, api: Container::Registry.api, reconciler: PodReconciler.new(containers: api.containers))
       @api = api
       @reconciler = reconciler
+      @runtime = runtime
       @queue = Queue.new
+      @epochs = []
     end
 
     def enqueue(event)
@@ -27,11 +31,12 @@ module MKIt
 
     def start
       @consumer.run if register_consumer
-      register_listener
+      @runtime.on_up { |epoch| begin_epoch(epoch) }
+      begin_epoch(@runtime.epoch) if @runtime.up? # it was up before this listened
     end
 
     def stop
-      @listener&.kill
+      @stream&.kill
       @consumer&.raise StopThread.new
       MKItLogger.info("container listener stopped")
     end
@@ -161,32 +166,59 @@ module MKIt
       true
     end
 
-    def reconcile
-      @reconciler.call
+    # The runtime is up (a new epoch): in a thread of its own, the one that told us must not wait for the reconcile
+    def begin_epoch(epoch)
+      @epochs << Thread.new { run_epoch(epoch) }
+    end
+
+    # What happened while the runtime was away is recovered by reconciling the pods. What happens from now until the
+    # stream is up, and while the reconcile reads the state, is asked from the runtime (since): replayed, not lost.
+    # The runtime answers the stream only with its first event, so there is no signal of when it is up.
+    def run_epoch(epoch)
+      since = Time.now
+      open_stream(epoch, since)
+      reconcile_until_done(epoch)
+    end
+
+    def open_stream(epoch, since)
+      @stream&.kill
+      @stream = Thread.new { follow(epoch, since) }
+    end
+
+    def follow(epoch, since)
+      @api.events.each(since: since) { |event| enqueue event }
+      MKItLogger.warn('container event stream closed')
     rescue StandardError => e
-      MKItLogger.warn("could not reconcile the pods: #{e.message}")
+      MKItLogger.warn("container event stream error: #{e.message}")
+    ensure
+      lost(epoch)
     end
 
-    def register_listener
-      @listener = Thread.new { listen }
+    # The stream of this epoch is gone. If the runtime answers it was away and back (a quick restart that the probes did
+    # not see): another epoch. If not, the probes will say it is down, and its coming back opens one.
+    def lost(epoch)
+      while @runtime.current?(epoch)
+        sleep(RECONNECT_DELAY)
+        break @runtime.new_epoch if @runtime.check
+      end
     end
 
-    # Streams the runtime events; reconnects when the stream drops. The events lost while it was down (or before the
-    # daemon started) are recovered by reconciling the pods. The subscription asks for the events since just before
-    # the reconcile: what happens while it reads the state, or until the stream is up (the runtime may only answer
-    # with the first event), is replayed instead of lost.
-    def listen
-      loop do
-        begin
-          since = Time.now
-          reconcile
-          @api.events.each(since: since) { |event| enqueue event }
-          MKItLogger.warn('container event stream closed, reconnecting')
-        rescue StandardError => e
-          MKItLogger.warn("container event stream error: #{e.message}, reconnecting")
-        end
+    # Until every pod was read: the pods are in line with the runtime only then, and only if the epoch is still the one
+    # in course (a result of an epoch that is over was read from a runtime that is not the same).
+    def reconcile_until_done(epoch)
+      while @runtime.current?(epoch)
+        return @runtime.reconciled(epoch) if reconcile && @reconciler.failures.zero?
+
         sleep(RECONNECT_DELAY)
       end
+    end
+
+    def reconcile
+      @reconciler.call
+      true
+    rescue StandardError => e
+      MKItLogger.warn("could not reconcile the pods: #{e.message}")
+      false
     end
   end
 end

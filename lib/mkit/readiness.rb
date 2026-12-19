@@ -3,7 +3,8 @@
 module MKIt
   # Whether the daemon can do its work now, as opposed to Health, which says whether its loops are alive. A daemon
   # whose runtime is down is alive but not ready: it answers, and what needs the runtime waits. Nobody should restart
-  # it for that.
+  # it for that. It is not ready either while the pods were not brought in line with the runtime (the reconcile of the
+  # epoch is not done): what it knows of them may be stale.
   class Readiness
     Check = Struct.new(:name, :ok, :since, :error)
 
@@ -17,7 +18,8 @@ module MKIt
     end
 
     def checks
-      [Check.new('runtime', @runtime.up?, @runtime.since, @runtime.last_error)]
+      [Check.new('runtime', @runtime.up?, @runtime.since, @runtime.last_error),
+       Check.new('pods', @runtime.reconciled?, nil, nil)]
     end
 
     def ready?
