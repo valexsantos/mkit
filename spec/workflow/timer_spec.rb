@@ -49,4 +49,11 @@ describe MKIt::Workflow::Timer do
     Timeout.timeout(2) { 2.times { calls.pop } }
     timer.stop
   end
+
+  it 'does nothing while the daemon is not ready: a workflow that waited for a runtime that was away did not time out' do
+    engine.expects(:expire).never
+    engine.expects(:retry_due).never
+    engine.expects(:wake_due).never
+    described_class.new(engine: engine, interval: 0.01, ready: -> { false }).ticker.tick
+  end
 end

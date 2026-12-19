@@ -79,7 +79,7 @@ module MKIt
           end
           sock
         rescue Errno::ENOENT, Errno::ECONNREFUSED, Errno::EACCES => e
-          raise Error, "cannot reach socket #{@socket}: #{e.message}"
+          raise RuntimeDown, "cannot reach socket #{@socket}: #{e.message}"
         end
 
         private
@@ -111,7 +111,7 @@ module MKIt
           raise_for(res) unless ok?(res)
           res.body
         rescue Errno::ENOENT, Errno::ECONNREFUSED, Errno::EACCES => e
-          raise Error, "cannot reach socket #{@socket}: #{e.message}"
+          raise RuntimeDown, "cannot reach socket #{@socket}: #{e.message}"
         rescue Net::ReadTimeout, Net::OpenTimeout => e
           raise Error, "timeout talking to #{@socket} (#{method.to_s.upcase} #{path}): #{e.message}"
         end

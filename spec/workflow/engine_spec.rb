@@ -207,4 +207,30 @@ describe MKIt::Workflow::Engine do
       assert_equal [running.id, comp.id].sort, queued.sort
     end
   end
+
+  describe 'when the runtime goes away' do
+    let(:down) { MKIt::Container::RuntimeDown.new('cannot reach socket') }
+
+    it 'does not retry, fail nor compensate: it leaves the workflow where it is for the job to come back' do
+      flow.define_singleton_method(:run_step) { |step, ctx| step.name == :b ? raise(MKIt::Container::RuntimeDown, 'gone') : super(step, ctx) }
+      run = WorkflowRun.create!(name: 'test', status: WorkflowRun::RUNNING, context: {})
+
+      assert_raises(MKIt::Container::RuntimeDown) { engine.advance(run.id) }
+      run.reload
+      assert_equal WorkflowRun::RUNNING, run.status
+      assert_equal 1, run.step_index
+      assert_equal 0, run.attempts
+      assert_equal [:a], flow.calls
+    end
+
+    it 'does not take a compensation that could not run for one that failed' do
+      flow.define_singleton_method(:undo_step) { |_step, _ctx| raise MKIt::Container::RuntimeDown, 'gone' }
+      run = WorkflowRun.create!(name: 'test', status: WorkflowRun::COMPENSATING, step_index: 0, context: {})
+
+      assert_raises(MKIt::Container::RuntimeDown) { engine.advance(run.id) }
+      run.reload
+      assert_equal WorkflowRun::COMPENSATING, run.status
+      refute run.compensation_failed
+    end
+  end
 end

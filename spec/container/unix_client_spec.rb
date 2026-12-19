@@ -106,6 +106,7 @@ describe MKIt::Container::Http::UnixClient do
   it 'raises Container::Error when the socket cannot be reached' do
     err = assert_raises(MKIt::Container::Error) { described_class.new(socket: '/nonexistent.sock').get('/x') }
     assert_match(/cannot reach socket/, err.message)
-    assert_raises(MKIt::Container::Error) { described_class.new(socket: '/nonexistent.sock').hijack('/x', {}) }
+    assert_kind_of MKIt::Container::RuntimeDown, err
+    assert_raises(MKIt::Container::RuntimeDown) { described_class.new(socket: '/nonexistent.sock').hijack('/x', {}) }
   end
 end

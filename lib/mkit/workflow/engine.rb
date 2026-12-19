@@ -3,6 +3,7 @@
 require 'mkit/app/model/workflow_run'
 require 'mkit/workflow/wait'
 require 'mkit/workflow/settings'
+require 'mkit/container/errors'
 
 module MKIt
   module Workflow
@@ -135,6 +136,8 @@ module MKIt
 
       # a step that gives up (Cancel) is undone quietly, any other error is a failure (retried, then undone)
       def step_raised(run, step, error)
+        raise error if error.is_a?(Container::RuntimeDown) # not a failure of the step: the job comes back to it
+
         error.is_a?(Cancel) ? cancelled(run, step, error) : step_failed(run, step, error)
       end
 
@@ -195,6 +198,8 @@ module MKIt
       # a compensation that fails does not stop the others
       def undo(run, step)
         definition(run).undo_step(step, run.context)
+      rescue Container::RuntimeDown
+        raise # the compensation was not tried: the job comes back to it
       rescue StandardError => e
         MKItLogger.error("workflow #{run.name}##{run.id} could not undo step #{step.name}: #{e.message}")
         run.compensation_failed = true

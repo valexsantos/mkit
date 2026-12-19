@@ -195,7 +195,8 @@ module MKIt
     MKIt::Interface.up
 
     System.register(:job_manager, memoize: true) do
-      MKIt::JobManager.new
+      MKIt::JobManager.new(ready: -> { System[:runtime_health].reconciled? },
+                           on_runtime_down: -> { System[:runtime_health].ticker.wake })
     end
     System.register(:job_janitor, memoize: true) do
       MKIt::JobJanitor.new(manager: System[:job_manager])
@@ -226,7 +227,8 @@ module MKIt
     end
     System.register(:workflow_timer, memoize: true) do
       MKIt::Workflow::Timer.new(engine: System[:workflow_engine],
-                                interval: MKIt::Workflow.settings.dig('timer_interval'))
+                                interval: MKIt::Workflow.settings.dig('timer_interval'),
+                                ready: -> { System[:runtime_health].reconciled? })
     end
     System.register(:workflow_janitor, memoize: true) do
       MKIt::Workflow::Janitor.new(retention: MKIt::Workflow.settings.dig('retention_days') * 24 * 3600)

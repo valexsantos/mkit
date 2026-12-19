@@ -80,8 +80,17 @@ describe MKIt::JobManager do
       @fail_on << topic
     end
 
+    # the runtime is away the first time the job runs
+    def runtime_down_once(topic)
+      @down_once = topic
+    end
+
     def do_the(job)
       @gates[job.topic]&.pop
+      if @down_once == job.topic
+        @down_once = nil
+        raise MKIt::Container::RuntimeDown, 'cannot reach socket'
+      end
       raise 'boom' if @fail_on.include?(job.topic)
 
       @ran << [job.topic, job.service_id]
@@ -90,8 +99,8 @@ describe MKIt::JobManager do
 
   let(:worker) { RecordingWorker.new }
 
-  def manager(threads: 2, interval: 60)
-    @manager = described_class.new(settings: MKIt::Jobs.settings('threads' => threads, 'interval' => interval))
+  def manager(threads: 2, interval: 60, **options)
+    @manager = described_class.new(settings: MKIt::Jobs.settings('threads' => threads, 'interval' => interval), **options)
     %w[first second third slow boom orphan].each { |topic| @manager.register_worker(worker, [topic]) }
     @manager
   end
@@ -217,5 +226,49 @@ describe MKIt::JobManager do
 
   it 'has one ticker for each thread, for the health of the daemon' do
     assert_equal ['job manager 1', 'job manager 2'], manager(threads: 2).tickers.map(&:name)
+  end
+
+  describe 'without the runtime' do
+    let(:ready) { [false] }
+
+    it 'does not run any job while the daemon is not ready, and runs them in order when it is' do
+      manager(ready: -> { ready.first }).start
+      publish('first', 1)
+      publish('second', 1)
+      sleep 0.3
+
+      assert_empty worker.ran
+      assert_equal %w[READY READY], MkitJob.order(:id).map(&:status)
+
+      ready[0] = true
+      @manager.wake
+      assert_equal [['first', '1'], ['second', '1']], ran(2)
+    end
+
+    it 'puts a job back in the queue, without counting an attempt, when the runtime goes away while it runs' do
+      worker.runtime_down_once('first')
+      asked = Queue.new
+      ready[0] = true
+      manager(ready: -> { ready.first }, on_runtime_down: -> { asked << :probe; ready[0] = false }).start
+      publish('first', 1)
+
+      Timeout.timeout(5) { asked.pop }
+      Timeout.timeout(2) { sleep 0.01 until MkitJob.where(topic: 'first').pluck(:status) == ['READY'] }
+      assert_nil MkitJob.find_by(topic: 'first').retries
+
+      ready[0] = true
+      @manager.wake
+      assert_equal [['first', '1']], ran(1)
+    end
+
+    it 'does not fail the job: FAILED is for a job that failed, not for one that could not run' do
+      worker.runtime_down_once('first')
+      ready[0] = true
+      manager(ready: -> { ready.first }, on_runtime_down: -> { ready[0] = false }).start
+      publish('first', 1)
+      sleep 0.4
+
+      refute_includes MkitJob.pluck(:status), 'FAILED'
+    end
   end
 end
