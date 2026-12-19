@@ -1,10 +1,11 @@
 # frozen_string_literal: true
 
 require 'mkit/app/helpers/service_list'
+require 'mkit/readiness'
 module MKIt
   module ServicesHelper
     def format_response(data)
-      MKIt::ServiceList.new(data.respond_to?(:each) ? data : [data]).to_s
+      MKIt::ServiceList.new(data.respond_to?(:each) ? data : [data], notice: MKIt::Readiness.current.notice).to_s
     end
 
     def find_by_id_or_name

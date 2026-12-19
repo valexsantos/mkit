@@ -67,6 +67,7 @@ describe ApiController do
   before do
     MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
     ApiController.set :runtime_cache, MKIt::TtlCache.new(ttl: 60)
+    MKIt::Readiness.stubs(:current).returns(stub(ready?: true, notice: nil, to_h: { 'ready' => true, 'waiting' => 0, 'checks' => [] }))
     @services = [service]
     Service.stubs(:all).returns(@services)
     Service.stubs(:find_by_id).returns(nil)
@@ -612,7 +613,7 @@ describe ApiController do
 
   describe 'ready' do
     it 'is 200 when the daemon can do its work' do
-      MKIt::Readiness.stubs(:of).returns(stub(ready?: true, to_h: { 'ready' => true, 'checks' => [] }))
+      MKIt::Readiness.stubs(:current).returns(stub(ready?: true, to_h: { 'ready' => true, 'checks' => [] }))
       authorized
       get '/api/v1/ready'
 
@@ -622,7 +623,7 @@ describe ApiController do
 
     it 'is 503 when the runtime is down, and says what is missing' do
       checks = [{ 'name' => 'runtime', 'ok' => false, 'since' => nil, 'error' => 'cannot reach socket' }]
-      MKIt::Readiness.stubs(:of).returns(stub(ready?: false, to_h: { 'ready' => false, 'checks' => checks }))
+      MKIt::Readiness.stubs(:current).returns(stub(ready?: false, to_h: { 'ready' => false, 'checks' => checks }))
       authorized
       get '/api/v1/ready'
 

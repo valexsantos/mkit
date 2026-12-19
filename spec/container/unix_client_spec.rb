@@ -97,6 +97,52 @@ describe MKIt::Container::Http::UnixClient do
     end
   end
 
+  it 'does not connect again by itself when the stream drops: the caller has to know' do
+    require 'socket'
+    require 'tmpdir'
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'd.sock')
+      server = UNIXServer.new(path)
+      accepted = 0
+      thread = Thread.new do
+        loop do
+          client = server.accept
+          accepted += 1
+          client.readpartial(4096)
+          # chunked answer cut in the middle: the connection drops
+          client.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{}\n\r\n")
+          client.close
+        end
+      end
+      begin
+        described_class.new(socket: path).stream('/events') { |_| nil }
+      rescue StandardError
+        nil
+      end
+      thread.kill
+
+      assert_equal 1, accepted
+    end
+  end
+
+  it 'says the runtime is away when it hangs up on a request (it is stopping)' do
+    require 'socket'
+    require 'tmpdir'
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'd.sock')
+      server = UNIXServer.new(path)
+      thread = Thread.new do
+        loop do
+          client = server.accept
+          client.readpartial(4096)
+          client.close
+        end
+      end
+      assert_raises(MKIt::Container::RuntimeDown) { described_class.new(socket: path).get_raw('/_ping') }
+      thread.kill
+    end
+  end
+
   it 'raises Container::Error when the stream request fails' do
     with_daemon({}) do |sock, _|
       assert_raises(MKIt::Container::Error) { described_class.new(socket: sock).stream('/events') {} }

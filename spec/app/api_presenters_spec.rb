@@ -44,6 +44,17 @@ describe MKIt::ApiPresenters do
                  opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1))
   end
 
+  describe 'what is not known' do
+    it 'tells the pod as UNKNOWN and not ready, and the service with no pod ready' do
+      h = described_class.service(service([pod]), now: NOW_P, known: false)
+
+      assert_equal 'UNKNOWN', h['status']
+      assert_equal 0, h['pods_ready']
+      assert_equal %w[UNKNOWN], h['pods'].map { |p| p['phase'] }.uniq
+      assert_equal [false], h['pods'].map { |p| p['ready'] }.uniq
+    end
+  end
+
   describe '.pod' do
     it 'has the state, the times and the ages in seconds' do
       assert_equal(

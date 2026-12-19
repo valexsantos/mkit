@@ -142,4 +142,19 @@ describe MKIt::RuntimeHealth do
       refute health.reconciled?
     end
   end
+
+  describe '#answers?' do
+    it 'asks the runtime without counting anything' do
+      alive = [false]
+      health = described_class.new(probe: -> { raise MKIt::Container::Error, 'gone' unless alive.first }, down_after: 1)
+      health.check
+
+      refute health.answers?
+      alive[0] = true
+
+      assert health.answers?
+      refute health.up?
+      assert_equal 0, health.epoch
+    end
+  end
 end

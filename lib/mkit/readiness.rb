@@ -8,13 +8,24 @@ module MKIt
   class Readiness
     Check = Struct.new(:name, :ok, :since, :error)
 
-    def self.of(system)
-      new(runtime: system[:runtime_health])
+    # the one of this daemon
+    def self.current
+      of(MKIt::System)
     end
 
-    # runtime: MKIt::RuntimeHealth
-    def initialize(runtime:)
+    def self.of(system)
+      new(runtime: system[:runtime_health], waiting: -> { MkitJob.where(status: 'READY').count })
+    end
+
+    # runtime: MKIt::RuntimeHealth; waiting: how many jobs are in the queue (they wait for the daemon to be ready)
+    def initialize(runtime:, waiting: -> { 0 })
       @runtime = runtime
+      @waiting = waiting
+    end
+
+    # how many requests are in the queue, waiting for the daemon to be ready (0 when it is: they run at once)
+    def waiting
+      ready? ? 0 : @waiting.call
     end
 
     def checks
@@ -27,12 +38,21 @@ module MKIt
     end
 
     def to_h
-      { 'ready' => ready?, 'checks' => checks.map { |c| check_h(c) } }
+      { 'ready' => ready?, 'waiting' => waiting, 'checks' => checks.map { |c| check_h(c) } }
     end
 
     def to_s
       width = checks.map { |c| c.name.length }.max
-      checks.map { |c| line(c, width) }.join("\n") << "\n"
+      lines = checks.map { |c| line(c, width) }
+      lines << "#{waiting} request(s) waiting" unless ready?
+      "#{lines.join("\n")}\n"
+    end
+
+    # the one line `mkit ps` and the dashboard say when what they show may not be so
+    def notice
+      return if ready?
+
+      "container runtime not ready: the state below is unknown. #{waiting} request(s) waiting"
     end
 
     private

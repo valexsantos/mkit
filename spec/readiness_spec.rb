@@ -45,4 +45,21 @@ describe MKIt::Readiness do
 
     assert described_class.of({ runtime_health: health }).ready?
   end
+
+  describe 'when requests wait' do
+    it 'counts the requests in the queue only while it is not ready' do
+      away = described_class.new(runtime: runtime(up: false), waiting: -> { 3 })
+      ready = described_class.new(runtime: runtime(up: true), waiting: -> { 3 })
+
+      assert_equal 3, away.to_h['waiting']
+      assert_equal 0, ready.to_h['waiting']
+      assert_match(/3 request\(s\) waiting/, away.to_s)
+    end
+
+    it 'has a notice for what shows the pods only while it is not ready' do
+      assert_nil described_class.new(runtime: runtime(up: true)).notice
+      assert_match(/state below is unknown\. 3 request\(s\) waiting/,
+                   described_class.new(runtime: runtime(up: false), waiting: -> { 3 }).notice)
+    end
+  end
 end

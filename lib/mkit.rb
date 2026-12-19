@@ -214,7 +214,8 @@ module MKIt
       MKIt::ContainerListener.new(runtime: System[:runtime_health])
     end
     System.register(:watchdog, memoize: true) do
-      MKIt::Watchdog::Monitor.new(ready: -> { System[:runtime_health].reconciled? })
+      MKIt::Watchdog::Monitor.new(ready: -> { System[:runtime_health].reconciled? },
+                                  runtime_answers: -> { System[:runtime_health].answers? })
     end
     System.register(:supervisor, memoize: true) do
       MKIt::Watchdog::Supervisor.new(ready: -> { System[:runtime_health].reconciled? })

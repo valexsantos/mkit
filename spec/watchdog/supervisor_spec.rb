@@ -84,6 +84,15 @@ describe MKIt::Watchdog::Supervisor do
       assert_equal 1, Pod.find_by(name: 'web').crash_count
     end
 
+    it 'stops the tick, with one warning, when the runtime is away: the other pods would fail the same way' do
+      pod
+      pod(name: 'api')
+      containers.expects(:find).once.raises(MKIt::Container::RuntimeDown, 'cannot reach socket')
+      MKItLogger.expects(:warn).once.with(regexp_matches(/runtime is away/))
+      MKItLogger.expects(:error).never
+      supervisor.tick(t0)
+    end
+
     it 'recreates a container that no longer exists' do
       pod
       containers.stubs(:find).returns(nil)

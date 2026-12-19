@@ -26,9 +26,10 @@ module MKIt
 
       # settings: see Watchdog::DEFAULTS (tick)
       def initialize(containers: Container::Registry.api.containers, checks: nil, pods: -> { live_pods },
-                     settings: Watchdog.settings, ready: -> { true })
+                     settings: Watchdog.settings, ready: -> { true }, runtime_answers: -> { true })
         @containers = containers
         @ready = ready
+        @runtime_answers = runtime_answers
         @settings = settings
         @checks = checks || { 'http' => HttpCheck.new, 'tcp' => TcpCheck.new, 'cmd' => CmdCheck.new(containers: containers) }
         @pods = pods
@@ -56,7 +57,17 @@ module MKIt
         pods = @pods.call.to_a
         forget_gone(pods)
         due = pods.flat_map { |pod| due_probes(pod, now) }
-        run(due).each { |pod, probe, tracker, result| apply(pod, probe, tracker, result, now) }
+        answers = nil
+        run(due).each do |pod, probe, tracker, result|
+          # a probe that fails says nothing of the pod while the runtime does not answer (the probes of the runtime have
+          # not yet said it is away): it is not counted, and runs again at the next tick
+          answers = @runtime_answers.call if answers.nil? && !result.ok?
+          next if !result.ok? && !answers
+
+          apply(pod, probe, tracker, result, now)
+        end
+      rescue Container::RuntimeDown => e
+        MKItLogger.warn("watchdog stopped, the container runtime is away: #{e.message}")
       end
 
       private
@@ -106,6 +117,8 @@ module MKIt
 
       def check(pod, probe)
         @checks.fetch(probe.probe_type).call(pod, probe)
+      rescue Container::RuntimeDown
+        raise
       rescue StandardError => e
         Result.fail("probe error: #{e.message}")
       end

@@ -167,7 +167,7 @@ main.stale { opacity: 0.55; }
   background: color-mix(in srgb, var(--tone, var(--muted)) 12%, transparent);
   border-radius: 4px;
 }
-#problem { margin: 0; border-radius: 0; }
+#problem, #runtime-down { margin: 0; border-radius: 0; }
 .empty { color: var(--ink-2); padding: 24px 0; }
 
 /* ---- tables ---- */

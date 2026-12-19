@@ -3,6 +3,8 @@
 require 'json'
 require 'yaml'
 require 'mkit/exceptions'
+require 'mkit/readiness'
+require 'mkit/app/helpers/api_presenters'
 require 'mkit/container/registry'
 require 'mkit/container/errors'
 
@@ -38,6 +40,15 @@ module MKIt
 
     def services
       Service.all.to_a
+    end
+
+    def readiness
+      MKIt::Readiness.current
+    end
+
+    # a service as the API says it: its state is UNKNOWN while the daemon is not ready (what it has may be stale)
+    def present(srv)
+      MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?)
     end
 
     # the YAML of a service in the body of the request (what `mkit create` reads from a file)

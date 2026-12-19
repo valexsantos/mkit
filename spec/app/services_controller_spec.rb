@@ -77,6 +77,7 @@ describe ServicesController do
   describe 'DELETE /services/:id/pods/:pod_id' do
     before do
       MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+      MKIt::Readiness.stubs(:current).returns(stub(ready?: true, notice: nil))
       header 'X-API-KEY', KEY
       Pod.delete_all
       Service.delete_all
@@ -120,6 +121,7 @@ describe ServicesController do
   describe 'PUT /services/:id/scale/:replicas' do
     before do
       MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+      MKIt::Readiness.stubs(:current).returns(stub(ready?: true, notice: nil))
       header 'X-API-KEY', KEY
       Pod.delete_all
       Service.delete_all

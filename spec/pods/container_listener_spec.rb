@@ -269,6 +269,14 @@ describe MKIt::ContainerListener do
       assert_equal 1, runtime.epoch
     end
 
+    it 'keeps trying when the probe itself fails (not the runtime: no thread to make), and opens the epoch when it answers' do
+      events.stubs(:each)
+      runtime.stubs(:check).raises(ThreadError, "can't alloc thread").then.returns(true)
+      run_epoch
+
+      assert_equal 2, runtime.epoch
+    end
+
     it 'a stream of an epoch that is over does not open another one' do
       events.stubs(:each)
       listener.send(:run_epoch, 1)

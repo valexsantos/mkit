@@ -167,7 +167,8 @@ runtime first.
 ```json
 {
   "mkit": { "version": "0.33.0", "started_at": "...", "uptime_seconds": 9005,
-            "health": { "healthy": true, "loops": [{ "name": "watchdog", "healthy": true, "last_tick_at": "...", "last_error": null }] } },
+            "health": { "healthy": true, "loops": [{ "name": "watchdog", "healthy": true, "last_tick_at": "...", "last_error": null }] },
+            "readiness": { "ready": true, "waiting": 0, "checks": [{ "name": "runtime", "ok": true, "since": "...", "error": null }] } },
   "services": { "total": 3, "by_status": { "RUNNING": 2, "STOPPED": 1 } },
   "pods": { "total": 6, "by_phase": { "RUNNING": 5, "RESTARTING": 1 } },
   "host": { "cpus": 4, "load": [1.2, 0.9, 0.6], "memory": { "total": 8589934592, "available": 5000000000, "used": 3589934592 } },
@@ -183,6 +184,9 @@ runtime first.
   }
 }
 ```
+- While the daemon is not ready (the container runtime is away, or its pods were not yet brought in line with it) what it
+  has of the services and pods may be stale, so their status and phase are `UNKNOWN` (here, in `/services` and in `mkit ps`)
+  and no pod is ready. `mkit.readiness.waiting` is how many requests wait in the queue; the dashboard says it in a banner.
 - `host.load` and `host.memory` are `null` when the machine has no `/proc` (not Linux).
 - `database` is where the daemon keeps its state. `volatile` is `true` for a file that does not survive a reboot (in
   `/tmp`, `/var/tmp`, `/dev/shm`, `/run`, or `:memory:`): every service, pod and address goes with it, and the dashboard

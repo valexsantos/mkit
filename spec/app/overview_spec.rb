@@ -35,6 +35,7 @@ describe MKIt::Overview do
   let(:images) { stub('images', list: [stub('image'), stub('image')]) }
   let(:host) { stub('host', snapshot: { 'cpus' => 2, 'load' => [0.1, 0.2, 0.3], 'memory' => nil }) }
   let(:health) { stub('health', to_h: { 'healthy' => true, 'loops' => [] }) }
+  let(:readiness) { stub('readiness', ready?: true, to_h: { 'ready' => true, 'waiting' => 0, 'checks' => [] }) }
   let(:database) { stub('database', to_h: { 'path' => '/var/lib/mkit/development.sqlite', 'volatile' => false }) }
   let(:cache) { MKIt::TtlCache.new(ttl: 60, clock: -> { NOW_OV }) }
   let(:services) do
@@ -44,7 +45,7 @@ describe MKIt::Overview do
 
   def overview(**over)
     described_class.new(**{ services: services, system: system, containers: containers, images: images, host: host, health: health, cache: cache, database: database,
-                            started_at: STARTED, runtime: 'docker', now: -> { NOW_OV } }.merge(over)).to_h
+                            started_at: STARTED, runtime: 'docker', readiness: readiness, now: -> { NOW_OV } }.merge(over)).to_h
   end
 
   it 'says which runtime mkit drives, also when the runtime does not answer' do
@@ -61,6 +62,15 @@ describe MKIt::Overview do
     assert_equal '2026-11-30T10:00:00Z', h['started_at']
     assert_equal 9005, h['uptime_seconds']
     assert_equal({ 'healthy' => true, 'loops' => [] }, h['health'])
+  end
+
+  it 'says whether the daemon is ready, and tells every state as unknown while it is not' do
+    away = stub('readiness', ready?: false, to_h: { 'ready' => false, 'waiting' => 2, 'checks' => [] })
+    h = overview(readiness: away)
+
+    assert_equal 2, h['mkit']['readiness']['waiting']
+    assert_equal({ 'UNKNOWN' => 3 }, h['services']['by_status'])
+    assert_equal({ 'UNKNOWN' => 3 }, h['pods']['by_phase'])
   end
 
   it 'has the database as it says itself' do
