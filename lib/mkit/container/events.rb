@@ -8,7 +8,9 @@ module MKIt
     class Events
       extend Abstract
 
-      # each { |event| }: blocks yielding Container::Event until the stream closes
+      # each(since: nil) { |event| }: blocks yielding Container::Event until the stream closes.
+      # since (a Time): the runtime replays the events from that moment on, so none is lost between knowing the
+      # state and the subscription being up.
       abstract_methods :each
     end
   end

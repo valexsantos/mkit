@@ -194,21 +194,25 @@ describe MKIt::ContainerListener do
   end
 
   describe 'event stream' do
-    it 'reconciles the pods before every subscription, at startup and after each reconnect' do
+    it 'subscribes from the moment before it reconciles: what happens in between is replayed, not lost' do
       calls = []
+      before = Time.now
       reconciler.stubs(:call).with { calls << :reconcile }
-      events.stubs(:each).with { calls << :subscribe }.raises(MKIt::Container::Error, 'gone')
+      events.stubs(:each).with { |since:| calls << [:subscribe, since] }.raises(MKIt::Container::Error, 'gone')
       listener.stubs(:sleep)
       thread = Thread.new { listener.send(:listen) }
       Timeout.timeout(2) { sleep 0.01 until calls.size >= 4 }
       thread.kill
-      assert_equal %i[reconcile subscribe reconcile subscribe], calls.first(4)
+      assert_equal %i[reconcile subscribe reconcile subscribe], calls.first(4).map { |c| Array(c).first }
+      since = calls[1].last
+      assert_operator since, :>=, before
+      assert_operator since, :<=, Time.now
     end
 
     it 'keeps listening when the reconciliation fails' do
       reconciler.stubs(:call).raises(StandardError, 'db locked')
       e = event(:container, :start)
-      events.stubs(:each).yields(e).then.raises(MKIt::Container::Error, 'gone')
+      events.stubs(:each).with { |**| true }.yields(e).then.raises(MKIt::Container::Error, 'gone')
       listener.stubs(:sleep)
       thread = Thread.new { listener.send(:listen) }
       queue = listener.instance_variable_get(:@queue)
@@ -218,7 +222,7 @@ describe MKIt::ContainerListener do
 
     it 'enqueues the events and reconnects when the stream ends' do
       e = event(:container, :start)
-      events.stubs(:each).yields(e).then.raises(MKIt::Container::Error, 'gone')
+      events.stubs(:each).with { |**| true }.yields(e).then.raises(MKIt::Container::Error, 'gone')
       described_class.send(:remove_const, :RECONNECT_DELAY)
       described_class.const_set(:RECONNECT_DELAY, 0)
       thread = Thread.new { listener.send(:listen) }

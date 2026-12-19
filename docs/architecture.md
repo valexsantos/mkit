@@ -195,7 +195,8 @@ Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFo
   `CreatePodSaga` logs why a container could not be created or started.
 * `PodReconciler` re-syncs every pod (container id, ip, state) with the runtime before each subscription to the event
   stream, that is on startup and after every reconnect, and publishes a single `update_proxy_config` per changed
-  service. It recovers the events lost while the stream was down.
+  service. It recovers the events lost while the stream was down. The subscription asks the runtime for the events
+  since just before the reconcile, so the ones that happen while it runs (or until the stream is up) are replayed.
 
 ## Watchdog (probes)
 

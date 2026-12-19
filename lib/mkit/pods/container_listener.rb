@@ -171,13 +171,16 @@ module MKIt
       @listener = Thread.new { listen }
     end
 
-    # Streams the runtime events; reconnects when the stream drops. The events lost while it was
-    # down (or before the daemon started) are recovered by reconciling the pods before each subscription.
+    # Streams the runtime events; reconnects when the stream drops. The events lost while it was down (or before the
+    # daemon started) are recovered by reconciling the pods. The subscription asks for the events since just before
+    # the reconcile: what happens while it reads the state, or until the stream is up (the runtime may only answer
+    # with the first event), is replayed instead of lost.
     def listen
       loop do
         begin
+          since = Time.now
           reconcile
-          @api.events.each { |event| enqueue event }
+          @api.events.each(since: since) { |event| enqueue event }
           MKItLogger.warn('container event stream closed, reconnecting')
         rescue StandardError => e
           MKItLogger.warn("container event stream error: #{e.message}, reconnecting")
