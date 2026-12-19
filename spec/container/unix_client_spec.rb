@@ -125,6 +125,24 @@ describe MKIt::Container::Http::UnixClient do
     end
   end
 
+  it 'says the runtime is away when it hangs up on a request (it is stopping)' do
+    require 'socket'
+    require 'tmpdir'
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'd.sock')
+      server = UNIXServer.new(path)
+      thread = Thread.new do
+        loop do
+          client = server.accept
+          client.readpartial(4096)
+          client.close
+        end
+      end
+      assert_raises(MKIt::Container::RuntimeDown) { described_class.new(socket: path).get_raw('/_ping') }
+      thread.kill
+    end
+  end
+
   it 'raises Container::Error when the stream request fails' do
     with_daemon({}) do |sock, _|
       assert_raises(MKIt::Container::Error) { described_class.new(socket: sock).stream('/events') {} }

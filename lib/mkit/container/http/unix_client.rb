@@ -13,6 +13,9 @@ module MKIt
       class UnixClient
         DEFAULT_READ_TIMEOUT = 60
 
+        # the socket is not there, refuses, or the runtime hangs up on a connection (it is stopping or restarting)
+        SOCKET_GONE = [Errno::ENOENT, Errno::ECONNREFUSED, Errno::EACCES, Errno::ECONNRESET, Errno::EPIPE, EOFError].freeze
+
         attr_reader :socket
 
         def initialize(socket:)
@@ -81,7 +84,7 @@ module MKIt
             raise Error.new("hijack failed: #{status.strip}", status: status.split[1].to_i)
           end
           sock
-        rescue Errno::ENOENT, Errno::ECONNREFUSED, Errno::EACCES => e
+        rescue *SOCKET_GONE => e
           raise RuntimeDown, "cannot reach socket #{@socket}: #{e.message}"
         end
 
@@ -113,7 +116,7 @@ module MKIt
 
           raise_for(res) unless ok?(res)
           res.body
-        rescue Errno::ENOENT, Errno::ECONNREFUSED, Errno::EACCES => e
+        rescue *SOCKET_GONE => e
           raise RuntimeDown, "cannot reach socket #{@socket}: #{e.message}"
         rescue Net::ReadTimeout, Net::OpenTimeout => e
           raise Error, "timeout talking to #{@socket} (#{method.to_s.upcase} #{path}): #{e.message}"
