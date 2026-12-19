@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/container/registry'
+require 'mkit/container/errors'
 require 'mkit/ticker'
 require 'mkit/watchdog/settings'
 require 'mkit/watchdog/backoff'
@@ -53,6 +54,9 @@ module MKIt
 
         @pods.call.each { |pod| supervise(pod, now) }
         @services.call.each { |service| repair(service) }
+      rescue Container::RuntimeDown => e
+        # the runtime went away in the middle (the probes have not said so yet): the other pods would fail the same way
+        MKItLogger.warn("supervisor stopped, the container runtime is away: #{e.message}")
       end
 
       private
@@ -64,6 +68,8 @@ module MKIt
         else
           revive(pod, now)
         end
+      rescue Container::RuntimeDown
+        raise
       rescue StandardError => e
         MKItLogger.error("supervisor could not handle pod #{pod.name}: #{e.message}")
       end
