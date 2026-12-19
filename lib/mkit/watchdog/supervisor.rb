@@ -22,8 +22,10 @@ module MKIt
       def initialize(containers: Container::Registry.api.containers, settings: Watchdog.settings,
                      pods: -> { Pod.where(desired_state: Pod::RUNNING) },
                      creating: ->(pod) { WorkflowRun.creating_pod?(pod.name) },
-                     services: -> { Service.where(desired_state: Service::RUNNING) })
+                     services: -> { Service.where(desired_state: Service::RUNNING) },
+                     ready: -> { true })
         @containers = containers
+        @ready = ready
         @settings = settings
         @backoff = Backoff.from(settings)
         @pods = pods
@@ -44,7 +46,11 @@ module MKIt
         ticker.stop
       end
 
+      # Does nothing while the daemon is not ready (the runtime is away, or the pods were not brought in line with it
+      # yet): what it knows of the pods is stale, and a pod that cannot be looked at is not a pod that is down.
       def tick(now = Time.now)
+        return unless @ready.call
+
         @pods.call.each { |pod| supervise(pod, now) }
         @services.call.each { |service| repair(service) }
       end

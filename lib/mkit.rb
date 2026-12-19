@@ -210,13 +210,13 @@ module MKIt
       MKIt::RuntimeHealth.new(probe: -> { MKIt::Container::Registry.api.system.ping })
     end
     System.register(:container_listener, memoize: true) do
-      MKIt::ContainerListener.new
+      MKIt::ContainerListener.new(runtime: System[:runtime_health])
     end
     System.register(:watchdog, memoize: true) do
-      MKIt::Watchdog::Monitor.new
+      MKIt::Watchdog::Monitor.new(ready: -> { System[:runtime_health].reconciled? })
     end
     System.register(:supervisor, memoize: true) do
-      MKIt::Watchdog::Supervisor.new
+      MKIt::Watchdog::Supervisor.new(ready: -> { System[:runtime_health].reconciled? })
     end
     System.register(:workflow_engine, memoize: true) do
       MKIt::Workflow::Engine.new(definitions: [MKIt::Workflow::CreatePodWorkflow.new,
@@ -237,8 +237,8 @@ module MKIt
     SagaManager.register_workers
     System[:job_manager].start
     System[:job_janitor].start
+    System[:container_listener].start # listens to the runtime health before it starts probing
     System[:runtime_health].start
-    System[:container_listener].start
     System[:watchdog].start
     System[:supervisor].start
     System[:workflow_timer].start

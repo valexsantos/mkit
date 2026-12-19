@@ -193,10 +193,14 @@ Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFo
   * the pod is **saved before** the job is published, the worker reads the ip from the database.
 * `container die` and `oom` log why the container ended (exit code, oom, runtime error, last output lines).
   `CreatePodSaga` logs why a container could not be created or started.
-* `PodReconciler` re-syncs every pod (container id, ip, state) with the runtime before each subscription to the event
-  stream, that is on startup and after every reconnect, and publishes a single `update_proxy_config` per changed
-  service. It recovers the events lost while the stream was down. The subscription asks the runtime for the events
-  since just before the reconcile, so the ones that happen while it runs (or until the stream is up) are replayed.
+* `PodReconciler` re-syncs every pod (container id, ip, state) with the runtime and publishes a single
+  `update_proxy_config` per changed service. It recovers the events lost while the runtime was away. It counts the pods
+  it could not read (`failures`).
+* The listener works by epochs of the runtime (see `RuntimeHealth` below), not in a blind loop: each time the runtime
+  comes up it asks for the events since just before it reconciles (so the ones that happen while it reads the state,
+  or until the stream is up, are replayed) and reconciles until every pod was read; only then the epoch is
+  `reconciled`. If the stream drops and the runtime still answers (a quick restart) a new epoch opens; if it does not,
+  the probes say it is down, and its coming back opens one.
 
 ## Watchdog (probes)
 
@@ -318,7 +322,10 @@ Alive is not ready. `MKIt::RuntimeHealth` (a loop of its own, listed in `mkit he
 (`/_ping`, 3s) every 5s: it is down after 2 failures in a row and up again at the first answer, and it starts down.
 Each time the runtime comes up a new epoch opens (a counter), and `on_up` / `on_down` tell who listens; what runs in an
 epoch checks `current?(epoch)` before taking its result as good. `GET /mkit/ready` (client: `mkit ready`) answers 503
-when the runtime is down, while the daemon stays alive (`/mkit/health` is 200) and keeps answering.
+when the runtime is down, while the daemon stays alive (`/mkit/health` is 200) and keeps answering. It is not ready
+either while the pods were not reconciled in the epoch (check `pods`). The supervisor and the watchdog do nothing
+while it is not ready: what they know of the pods may be stale, and a pod that cannot be looked at is not a pod that
+is down.
 
 Stop a pod through mkit (`mkit stop`): a `docker stop` made from outside is undone by the supervisor. Nothing is
 restarted while mkitd is down; after a host reboot the containers start when mkitd does.

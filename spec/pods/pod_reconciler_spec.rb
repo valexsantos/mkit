@@ -107,4 +107,24 @@ describe MKIt::PodReconciler do
     MkitJob.expects(:publish).with(topic: :update_proxy_config, service_id: 1)
     reconciler.call
   end
+
+  describe 'failures' do
+    it 'counts the pods it could not read from the runtime, so the caller knows the pods were not all reconciled' do
+      Pod.stubs(:all).returns([pod('a', service(1)), pod('b', service(1))])
+      containers.stubs(:find).with('a').raises(MKIt::Container::Error, 'cannot reach socket')
+      containers.stubs(:find).with('b').returns(info)
+      reconciler.call
+
+      assert_equal 1, reconciler.failures
+    end
+
+    it 'starts the count over on every call' do
+      Pod.stubs(:all).returns([pod('a', service(1))])
+      containers.stubs(:find).raises(MKIt::Container::Error, 'gone').then.returns(info)
+      reconciler.call
+      reconciler.call
+
+      assert_equal 0, reconciler.failures
+    end
+  end
 end
