@@ -86,6 +86,42 @@ describe MKIt::Watchdog::Monitor do
     end
   end
 
+  describe 'when the runtime does not answer' do
+    let(:answers) { [false] }
+    let(:monitor) do
+      described_class.new(containers: containers, checks: { 'http' => http, 'tcp' => tcp, 'cmd' => cmd }, pods: -> { pods },
+                          runtime_answers: -> { answers.first })
+    end
+
+    it 'does not count a failed probe against the pod (it may fail because the runtime is away), and runs it again' do
+      p1 = pod([probe('liveness', failure_threshold: 1)])
+      pods << p1
+      http.stubs(:call).returns(down)
+      MkitJob.expects(:publish).never
+      p1.expects(:apply_probe).never
+      monitor.tick(t0)
+      monitor.tick(t0 + 1)
+    end
+
+    it 'counts it again when the runtime answers' do
+      p1 = pod([probe('liveness', failure_threshold: 1)])
+      pods << p1
+      http.stubs(:call).returns(down)
+      answers[0] = true
+      MkitJob.expects(:publish).with(topic: :halt_pod, service_id: 9, pod_id: 1)
+      monitor.tick(t0)
+    end
+
+    it 'stops the tick with one warning when a command probe finds the runtime away' do
+      p1 = pod([probe('liveness', type: 'cmd', failure_threshold: 1)])
+      pods << p1
+      cmd.stubs(:call).raises(MKIt::Container::RuntimeDown, 'cannot reach socket')
+      MkitJob.expects(:publish).never
+      MKItLogger.expects(:warn).once.with(regexp_matches(/runtime is away/))
+      monitor.tick(t0)
+    end
+  end
+
   describe 'liveness' do
     it 'halts the pod after failure_threshold failures' do
       p1 = pod([probe('liveness')])

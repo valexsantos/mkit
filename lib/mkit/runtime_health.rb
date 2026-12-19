@@ -77,6 +77,15 @@ module MKIt
       false
     end
 
+    # Asks the runtime now, and only that: nothing is counted or changed. For who must not act on a failure before knowing
+    # whether the runtime is there (the probes have not yet said it is away).
+    def answers?
+      @probe.call
+      true
+    rescue Container::Error
+      false
+    end
+
     # The pods were brought in line with the runtime in this epoch (the reconcile is done). The result of an epoch that
     # is over does not count.
     def reconciled(epoch)

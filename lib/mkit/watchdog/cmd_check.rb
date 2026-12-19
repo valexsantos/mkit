@@ -17,6 +17,8 @@ module MKIt
         Result.pass
       rescue Timeout::Error
         Result.fail("command timed out after #{probe.timeout}s")
+      rescue Container::RuntimeDown
+        raise # the runtime is away: that is not the pod failing
       rescue Container::Error => e
         Result.fail("command failed: #{e.message}")
       end
