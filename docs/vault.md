@@ -66,6 +66,28 @@ created again).
 - A secret that changes in the vault is not noticed by the pods that run. To give them the new value, `mkit rollout`
   replaces them one at a time, without a cut.
 
+## The command line
+
+`mkit vault` reaches the vault through the daemon, with the same reference a service uses:
+
+```
+mkit vault set  vault://mkit/secret/db/api#PASS       # the value is asked for without echo, or read from the standard input
+echo -n 's3cret' | mkit vault set vault://mkit/secret/db/api#PASS
+mkit vault get  vault://mkit/secret/db/api            # the keys of the secret, never the values
+mkit vault get  vault://mkit/secret/db/api#PASS --show   # the value (without #PASS: every KEY=value)
+mkit vault ls   vault://mkit/secret/db                # what is under a path (a name that ends with / goes on)
+mkit vault rm   vault://mkit/secret/db/api#PASS       # a key; without #PASS the whole secret, all its versions
+mkit vault test mkit [vault://mkit/secret/db/api]     # the vault answers, the token is valid, what it can do on a path
+```
+
+- The value goes in the body of the request, never in the address or the arguments, so it is not in the history of the
+  shell nor in a log. `set` keeps the other keys of the secret.
+- MKIt does not decide what is allowed: the **policy of the token** does. A refusal is told as it is (`vault 'mkit': the
+  token cannot write secret/db/api (403)`). A token that only reads is a good choice for a daemon that does not need to
+  write; the secrets are then written by other means.
+- The mounts (`bao secrets enable -path=...`) are administration of the vault and are not in this command.
+- `mkit vault set` does not change the pods that run: `mkit rollout` gives them the new value.
+
 ## What to know
 
 - The value is an **environment variable** of the container: whoever can `inspect` the container or run `mkit exec` in the

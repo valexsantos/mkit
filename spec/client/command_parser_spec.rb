@@ -49,4 +49,31 @@ describe CommandParser do
       assert_raises(InvalidParametersException) { parser.parse(%w[scale]) }
     end
   end
+
+  describe 'vault' do
+    it 'takes the reference of set, get, ls and rm' do
+      %w[set get ls rm].each do |verb|
+        parsed = parser.parse(['vault', verb, 'vault://mkit/secret/db#PASS'])
+
+        assert_equal verb, parsed[:request][:verb]
+        assert_equal 'vault://mkit/secret/db#PASS', parsed[:data][:ref]
+      end
+    end
+
+    it 'shows the value only with --show' do
+      assert_equal 'true', parser.parse(%w[vault get vault://mkit/secret/db#PASS --show])[:data][:show]
+      assert_nil parser.parse(%w[vault get vault://mkit/secret/db#PASS])[:data][:show]
+    end
+
+    it 'takes the name of the vault, and a secret that is optional, in test' do
+      assert_equal({ name: 'mkit' }, parser.parse(%w[vault test mkit])[:data])
+      assert_equal 'vault://mkit/secret/db', parser.parse(%w[vault test mkit vault://mkit/secret/db])[:data][:ref]
+    end
+
+    it 'needs the reference, and a known form' do
+      assert_raises(InvalidParametersException) { parser.parse(%w[vault set]) }
+      assert_raises(InvalidParametersException) { parser.parse(%w[vault nope vault://mkit/secret/db#K]) }
+      assert_raises(InvalidParametersException) { parser.parse(%w[vault]) }
+    end
+  end
 end

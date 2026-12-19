@@ -106,7 +106,8 @@ class CommandParser
     fill_flag_and_options_args(args, argv, request, request_data)
     idx = 0
     args.each do |arg|
-      if arg[:type].to_sym == :value
+      # an optional value that was not given is not there (a mandatory one is reported by validate_command)
+      if arg[:type].to_sym == :value && !(argv[idx].nil? && arg[:mandatory] != true)
         request_data[arg[:name].to_sym] = argv[idx]
         fill_params_and_uri(arg, request)
       end
