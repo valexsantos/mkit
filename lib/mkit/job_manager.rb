@@ -2,6 +2,7 @@ require 'mkit/app/model/mkit_job'
 require 'mkit/jobs'
 require 'mkit/ticker'
 require 'mkit/utils'
+require 'mkit/container/errors'
 require 'set'
 
 module MKIt
@@ -19,7 +20,12 @@ module MKIt
     SETTLE_ATTEMPTS = 8
     SETTLE_PAUSE = 0.25
 
-    def initialize(settings: MKIt::Jobs.settings)
+    # ready: says whether the daemon can do its work (the runtime is there and the pods are in line with it); while it
+    #   is not, no job is taken from the queue, and the jobs that are there wait, in order. Every job needs the pods.
+    # on_runtime_down: told when a job found the runtime away (so that it is probed now)
+    def initialize(settings: MKIt::Jobs.settings, ready: -> { true }, on_runtime_down: -> {})
+      @ready = ready
+      @on_runtime_down = on_runtime_down
       @workers = {}
       @running = Set.new
       @mutex = Mutex.new
@@ -63,7 +69,7 @@ module MKIt
 
     # until nothing can run now
     def run_waiting
-      while (job = MkitJob.claim)
+      while @ready.call && (job = MkitJob.claim)
         running_job(job) { process(job) }
       end
     end
@@ -85,6 +91,11 @@ module MKIt
       settle { job.done! }
     rescue SystemExit, SignalException
       raise
+    rescue Container::RuntimeDown => e
+      # not a failure: it goes back, and runs when the daemon is ready again
+      MKItLogger.warn("job #{job.id} <#{job.topic}> could not run, the runtime is away (#{e.message}); it waits")
+      settle { job.back! }
+      @on_runtime_down.call
     rescue Exception => e # rubocop:disable Lint/RescueException
       settle { job.error! }
       MKItLogger.error e, e.message, e.backtrace.join("\n")

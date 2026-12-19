@@ -327,6 +327,14 @@ either while the pods were not reconciled in the epoch (check `pods`). The super
 while it is not ready: what they know of the pods may be stale, and a pod that cannot be looked at is not a pod that
 is down.
 
+The job manager takes no job from the queue while the daemon is not ready (every job needs the pods): the ones that
+are there, and the ones published meanwhile (a `scale` is accepted with 202), wait in order and run when it is ready
+again. The threads, the job janitor and the workflow timer go on (the timer does not expire nor wake workflows while
+not ready: one that waited for something that could not happen did not time out). A job that finds the runtime away
+while it runs (`Container::RuntimeDown`, raised when the socket cannot be reached) is not failed: it goes back to
+`READY` without counting an attempt and the runtime is probed at once. A workflow step (or a compensation) that raises
+it is not retried nor compensated: the error goes up to the job, which comes back to the workflow where it was.
+
 Stop a pod through mkit (`mkit stop`): a `docker stop` made from outside is undone by the supervisor. Nothing is
 restarted while mkitd is down; after a host reboot the containers start when mkitd does.
 

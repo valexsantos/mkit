@@ -83,6 +83,11 @@ class MkitJob < ActiveRecord::Base
     job
   end
 
+  # The job could not run now (the runtime is away): it waits in the queue as it was, without counting an attempt.
+  def back!
+    update!(status: 'READY', updated_at: Time.now)
+  end
+
   def error!
     self.status='FAILED'
     self.save
