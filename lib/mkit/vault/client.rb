@@ -138,9 +138,9 @@ module MKIt
       def answer(response, reference, action)
         case response.code.to_i
         when 200..299 then response.body.to_s.empty? ? {} : JSON.parse(response.body)
-        when 404 then raise NotFound, "#{prefix}: there is no secret at #{reference.location} (404)"
-        when 403 then raise Error, "#{prefix}: the token cannot #{action} #{reference.location} (403)"
-        else raise Error, "#{prefix}: #{reference.location} answered #{response.code}#{said(response)}"
+        when 404 then raise NotFound.new("#{prefix}: there is no secret at #{reference.location} (404)", status: 404)
+        when 403 then raise Error.new("#{prefix}: the token cannot #{action} #{reference.location} (403)", status: 403)
+        else raise Error.new("#{prefix}: #{reference.location} answered #{response.code}#{said(response)}", status: response.code.to_i)
         end
       rescue JSON::ParserError
         raise Error, "#{prefix}: #{reference.location} has an answer mkit does not understand"
