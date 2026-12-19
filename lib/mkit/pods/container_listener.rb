@@ -199,8 +199,17 @@ module MKIt
     def lost(epoch)
       while @runtime.current?(epoch)
         sleep(RECONNECT_DELAY)
-        break @runtime.new_epoch if @runtime.check
+        break @runtime.new_epoch if runtime_answers?
       end
+    end
+
+    # The probe can fail for what is not the runtime (no thread to make, a timeout): that is not an answer, and it must
+    # not end the thread that is the only one that brings the stream back.
+    def runtime_answers?
+      @runtime.check
+    rescue StandardError => e
+      MKItLogger.warn("could not probe the runtime: #{e.message}")
+      false
     end
 
     # Until every pod was read: the pods are in line with the runtime only then, and only if the epoch is still the one
