@@ -80,15 +80,23 @@ describe MKIt::JobManager do
       @fail_on << topic
     end
 
-    # the runtime is away the first time the job runs
-    def runtime_down_once(topic)
+    # the runtime is away the first time the job runs; `going_down` is what happens in that instant (the probes of the
+    # daemon would say it a little later, and another thread must not find the runtime up in between)
+    def runtime_down_once(topic, &going_down)
       @down_once = topic
+      @going_down = going_down
     end
+
+    # while this says so the runtime is away for every job (a thread that read `ready` just before it changed may still
+    # claim a job: with the runtime away it goes back, as in the daemon)
+    attr_writer :away
 
     def do_the(job)
       @gates[job.topic]&.pop
+      raise MKIt::Container::RuntimeDown, 'cannot reach socket' if @away&.call
       if @down_once == job.topic
         @down_once = nil
+        @going_down&.call
         raise MKIt::Container::RuntimeDown, 'cannot reach socket'
       end
       raise 'boom' if @fail_on.include?(job.topic)
@@ -246,10 +254,11 @@ describe MKIt::JobManager do
     end
 
     it 'puts a job back in the queue, without counting an attempt, when the runtime goes away while it runs' do
-      worker.runtime_down_once('first')
+      worker.runtime_down_once('first') { ready[0] = false }
+      worker.away = -> { !ready.first }
       asked = Queue.new
       ready[0] = true
-      manager(ready: -> { ready.first }, on_runtime_down: -> { asked << :probe; ready[0] = false }).start
+      manager(ready: -> { ready.first }, on_runtime_down: -> { asked << :probe }).start
       publish('first', 1)
 
       Timeout.timeout(5) { asked.pop }
@@ -262,9 +271,10 @@ describe MKIt::JobManager do
     end
 
     it 'does not fail the job: FAILED is for a job that failed, not for one that could not run' do
-      worker.runtime_down_once('first')
+      worker.runtime_down_once('first') { ready[0] = false }
+      worker.away = -> { !ready.first }
       ready[0] = true
-      manager(ready: -> { ready.first }, on_runtime_down: -> { ready[0] = false }).start
+      manager(ready: -> { ready.first }).start
       publish('first', 1)
       sleep 0.4
 
