@@ -3,6 +3,7 @@
 require 'shellwords'
 require 'mkit/ctypes'
 require 'mkit/pod_environment'
+require 'mkit/vault/resolver'
 
 module MKIt
   module Container
@@ -22,12 +23,14 @@ module MKIt
         @service.image
       end
 
-      # the variables of every pod (mkit.pod.environment) and then the ones of the service, which win
+      # the variables of every pod (mkit.pod.environment) and then the ones of the service, which win. The ones that
+      # are a reference to a vault are read now (Vault::Error when it cannot): the value is only in this call.
       def env
         own = (@service.service_config || [])
               .select { |c| c.ctype == MKIt::CType::ENVIRONMENT.to_s }
               .to_h { |c| [c.key.to_s, c.value.to_s] }
-        MKIt::PodEnvironment.for(service: @service, pod_name: @name).merge(own).map { |key, value| "#{key}=#{value}" }
+        variables = MKIt::PodEnvironment.for(service: @service, pod_name: @name).merge(own)
+        MKIt::Vault::Resolver.resolve(variables).map { |key, value| "#{key}=#{value}" }
       end
 
       def labels

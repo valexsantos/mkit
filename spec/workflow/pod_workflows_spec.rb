@@ -106,6 +106,18 @@ describe 'pod workflows' do
       flow.failed(context, MKIt::Container::Error.new('image not found'))
     end
 
+    it 'records a vault that could not be read as the cause, and logs it, with no value' do
+      pod = stub(container_spec: spec_for_p1, creation_error: nil)
+      Pod.stubs(:find_by_name).with('p1').returns(pod)
+      cause = MKIt::Vault::Error.new("vault 'mkit': the token cannot read secret/db (403) (variable DB_PASS)")
+      containers.stubs(:run).raises(cause)
+      MKItLogger.expects(:error).with(regexp_matches(/could not be started: vault 'mkit': the token cannot read secret\/db \(403\)/))
+
+      assert_raises(MKIt::Vault::Error) { run_all(flow) }
+      pod.expects(:update).with(creation_error: cause.message)
+      flow.failed(context, cause)
+    end
+
     it 'does not fail when the pod is gone' do
       Pod.stubs(:find_by_name).with('p1').returns(nil)
       flow.failed(context, StandardError.new('x'))

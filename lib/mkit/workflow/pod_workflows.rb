@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/container/registry'
+require 'mkit/vault/errors'
 require 'mkit/workflow/definition'
 require 'mkit/workflow/settings'
 
@@ -55,13 +56,13 @@ module MKIt
       # logs why the container could not be created or started, then lets the step fail
       def run(pod_name, spec)
         @containers.run(spec)
-      rescue Container::Error => e
+      rescue Container::Error, Vault::Error => e
         MKItLogger.error("pod #{pod_name} (#{spec.image}) could not be started: #{e.message}#{status_of(e)}")
         raise
       end
 
       def status_of(error)
-        error.status.nil? ? '' : " (status #{error.status})"
+        error.respond_to?(:status) && !error.status.nil? ? " (status #{error.status})" : ''
       end
     end
 

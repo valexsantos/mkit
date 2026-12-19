@@ -19,6 +19,7 @@ have the details, one subject each.
 |---|---|
 | [Service definition](service.md) | the YAML of a service in one page: ingress (HAProxy frontends and backends), resources, volumes, environment, and how to change one |
 | [Probes and the supervisor](probes.md) | startup, liveness and readiness checks, restarts, the phases of a pod |
+| [Secrets in a vault](vault.md) | `vault://` references in the environment of a service, the vaults of `mkit_config.yml`, and when the value is read |
 
 ## Operate
 
