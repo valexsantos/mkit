@@ -95,7 +95,10 @@ module MKIt
 
         @epoch += 1
       end
-      notify(@on_up, opened) if opened
+      return unless opened
+
+      MKItLogger.warn("container event stream lost while the runtime answers: new epoch #{opened}")
+      notify(@on_up, opened)
       opened
     end
 
@@ -111,7 +114,10 @@ module MKIt
         @last_error = nil
         @epoch += 1
       end
-      notify(@on_up, opened) if opened
+      return unless opened
+
+      MKItLogger.info("container runtime is up: epoch #{opened}")
+      notify(@on_up, opened)
     end
 
     def failed(error)
@@ -124,7 +130,10 @@ module MKIt
         @since = @clock.call
         @epoch
       end
-      notify(@on_down, closed) if closed
+      return unless closed
+
+      MKItLogger.warn("container runtime is away: #{error.message}")
+      notify(@on_down, closed)
     end
 
     def notify(listeners, epoch)
