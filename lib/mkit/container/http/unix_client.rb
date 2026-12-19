@@ -44,8 +44,11 @@ module MKIt
         end
 
         # Yields raw chunks as they arrive. Blocks until the connection closes.
+        # A stream that drops is the caller's to know: Net::HTTP would connect again by itself and repeat the request,
+        # with the same `since`, and the caller would never learn that the runtime was away.
         def stream_chunks(path, query = {}, &block)
           http = connection(read_timeout: nil)
+          http.max_retries = 0
           http.request(build(:get, path, query: query)) do |res|
             raise_for(res) unless res.is_a?(Net::HTTPSuccess)
             res.read_body(&block)
