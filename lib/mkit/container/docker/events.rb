@@ -14,8 +14,9 @@ module MKIt
           @mapper = mapper
         end
 
-        def each(&block)
-          @client.stream('/events') { |payload| block.call(@mapper.event(payload)) }
+        def each(since: nil, &block)
+          query = since ? { since: format('%.6f', since.to_f) } : {}
+          @client.stream('/events', query) { |payload| block.call(@mapper.event(payload)) }
         end
       end
     end
