@@ -88,6 +88,10 @@ was restarted, its `age` (since the pod was created) and `up` (since its contain
 running). A pod waiting to be restarted, or that could not be created, says so at the end of the line:
 `RESTARTING ... (restart in 12s)`, `FAILED ... (<cause>)`.
 
+While the container runtime is away, `mkit ps` says it in a line before the list and tells the states `UNKNOWN` (what the
+daemon has of the pods may be stale), with the number of requests waiting:
+`container runtime not ready: the state below is unknown. 2 request(s) waiting`.
+
 ### When the server does not answer
 
 A command that cannot reach the server says so in one line and exits with 1:

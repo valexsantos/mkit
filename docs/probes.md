@@ -141,6 +141,14 @@ The loops of `mkitd` (probes, supervisor, workflows, job manager) keep running e
 logged and the next tick runs. `mkit health` lists them with their last tick and last error. It answers an error when a
 loop is stuck or dead (no tick for three intervals plus a minute).
 
+## When the container runtime is away
+
+The probes and the supervisor stop while the daemon is not ready (the runtime does not answer, or the pods were not yet
+read again): the daemon is alive, and it takes up where it was when it is ready. A probe that fails while the runtime
+does not answer is not counted against the pod, so a runtime that goes away does not restart pods that are fine. The
+services and pods are `UNKNOWN` meanwhile. See [`mkit ready`](client.md) and the
+[architecture](architecture.md).
+
 ## See also
 
 [Rollouts](rollouts.md) · [Service definition](service.md) · [Server configuration](server-configuration.md)

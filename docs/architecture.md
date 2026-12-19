@@ -201,6 +201,10 @@ Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFo
   or until the stream is up, are replayed) and reconciles until every pod was read; only then the epoch is
   `reconciled`. If the stream drops and the runtime still answers (a quick restart) a new epoch opens; if it does not,
   the probes say it is down, and its coming back opens one.
+  The stream request does not retry by itself (`max_retries = 0` in `UnixClient#stream_chunks`): `Net::HTTP` repeats an
+  idempotent request when the connection drops, which sent `GET /events` again with the old `since`, hid the drop from the
+  listener (no epoch, no reconcile) and replayed old events. A probe of the runtime that fails for another reason (no
+  thread to make, a timeout) is logged and tried again: it must not end the thread that brings the stream back.
 
 ## Watchdog (probes)
 
@@ -326,6 +330,15 @@ when the runtime is down, while the daemon stays alive (`/mkit/health` is 200) a
 either while the pods were not reconciled in the epoch (check `pods`). The supervisor and the watchdog do nothing
 while it is not ready: what they know of the pods may be stale, and a pod that cannot be looked at is not a pod that
 is down.
+
+`RuntimeHealth` logs each change: `container runtime is up: epoch N`, `container runtime is away: <why>` and `container
+event stream lost while the runtime answers: new epoch N`. `Container::RuntimeDown` is raised when the socket cannot be
+reached (missing, refused) and also when the runtime hangs up on a request (reset, broken pipe, end of file): it is
+stopping or restarting. The tick of the supervisor and of the watchdog that finds it away in the middle stops with one
+warning, instead of one error per pod. The watchdog does not count a probe that fails against its pod while the runtime
+does not answer (`RuntimeHealth#answers?` asks, without counting or changing the state): in the seconds before the
+probes declare it away, a failed `cmd` probe (or any other) would otherwise halt a healthy pod when the runtime came back.
+While it is not ready the services and the pods are told `UNKNOWN` (API, `mkit ps`, dashboard), with the requests waiting.
 
 The job manager takes no job from the queue while the daemon is not ready (every job needs the pods): the ones that
 are there, and the ones published meanwhile (a `scale` is accepted with 202), wait in order and run when it is ready
