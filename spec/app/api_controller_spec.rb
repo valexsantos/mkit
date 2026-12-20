@@ -605,7 +605,7 @@ describe ApiController do
       let(:runtime) { stub('runtime', system: system, containers: containers) }
 
       def running_pod(name, container)
-        ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil, container)
+        ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil, 0, container)
       end
 
       before do
