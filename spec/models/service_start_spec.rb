@@ -8,6 +8,7 @@ require 'mkit/app/model/mkit_job'
 require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/018_service_termination'
 require_relative '../../db/migrate/020_service_desired_state'
+require_relative '../../db/migrate/022_service_autoscale'
 require_relative '../../db/migrate/013_create_workflow_runs'
 require_relative '../../db/migrate/014_workflow_run_attempts'
 require_relative '../../db/migrate/016_pod_startup_ok'
@@ -46,6 +47,8 @@ PodCreationError.new.up
 PodDraining.new.up
 ServiceTermination.new.up
 ServiceDesiredState.new.up
+ServiceAutoscale.new.up
+Service.reset_column_information
 CreateWorkflowRuns.new.up
 WorkflowRunAttempts.new.up
 

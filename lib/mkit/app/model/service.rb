@@ -188,7 +188,7 @@ class Service < ActiveRecord::Base
     return self.settle_replicas if stale.empty?
     return if self.replacing?(stale)
 
-    if self.active_pods.size - stale.size >= self.min_replicas
+    if self.active_pods.size - stale.size >= self.replicas
       stale.each(&:destroy) # nothing to replace: the service shrank
     else
       self.replace_pod(stale.first)
@@ -388,6 +388,11 @@ class Service < ActiveRecord::Base
     self.resource&.min_replicas || 1
   end
 
+  # The pods the service keeps: what was asked for (`mkit scale`, or the autoscaler), else its min_replicas.
+  def replicas
+    self.desired_replicas || self.min_replicas
+  end
+
   # Pods are missing or in excess and none is of an older version (the rollout has its own steps for those): the
   # supervisor asks for the replicas to be settled. A hint only: Service#rollout_next, run in the line of the jobs of
   # the service, decides again.
@@ -398,14 +403,14 @@ class Service < ActiveRecord::Base
     pods.none? { |p| p.version.to_i < self.version.to_i } && (missing_pods.positive? || excess_pods.positive?)
   end
 
-  # pods needed to reach min_replicas
+  # pods needed to reach the replicas
   def missing_pods
-    [min_replicas - self.active_pods.size, 0].max
+    [replicas - self.active_pods.size, 0].max
   end
 
-  # pods in excess of min_replicas (the service was scaled down)
+  # pods in excess of the replicas (the service was scaled down)
   def excess_pods
-    [self.active_pods.size - min_replicas, 0].max
+    [self.active_pods.size - replicas, 0].max
   end
 
   # Creates `count` pods and publishes the saga that creates (and starts) their containers.

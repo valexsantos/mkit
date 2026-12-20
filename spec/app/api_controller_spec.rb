@@ -34,7 +34,9 @@ describe ApiController do
   end
   ApiVolume = Struct.new(:name, :ctype)
   ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas,
-                          :resource)
+                          :resource) do
+    def replicas = min_replicas
+  end
   ApiResource = Struct.new(:memory_limits, :max_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
   Ingress = Struct.new(:frontends) unless defined?(Ingress)

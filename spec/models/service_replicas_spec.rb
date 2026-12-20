@@ -14,6 +14,7 @@ require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/018_service_termination'
 require_relative '../../db/migrate/019_pod_draining'
 require_relative '../../db/migrate/020_service_desired_state'
+require_relative '../../db/migrate/022_service_autoscale'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -48,7 +49,9 @@ PodCreationError.new.up
 PodDraining.new.up
 ServiceTermination.new.up
 ServiceDesiredState.new.up
+ServiceAutoscale.new.up
 WorkflowRun.reset_column_information
+Service.reset_column_information
 
 # the pod of a service is found by its name or id, and the replicas that are missing are told
 describe Service do
@@ -94,6 +97,28 @@ describe Service do
     run = WorkflowRun.new(name: workflow, service_id: service.id, status: status)
     run.context = { 'old_pod_id' => pod.id }
     run.save!
+  end
+
+  describe '#replicas' do
+    it 'is the min when there is no desired' do
+      assert_equal 2, service.replicas
+    end
+
+    it 'is the desired when it is set, and the pods missing are counted against it' do
+      service.update_column(:desired_replicas, 4)
+      add_pod('aaaaaaaaaaaa')
+      add_pod('bbbbbbbbbbbb')
+
+      assert_equal 4, service.replicas
+      assert_equal 2, service.missing_pods
+    end
+
+    it 'counts the pods in excess above the desired, not above the min' do
+      service.update_column(:desired_replicas, 1)
+      3.times { |i| add_pod("pod#{i}") }
+
+      assert_equal 2, service.excess_pods
+    end
   end
 
   describe '#replicas_off?' do
