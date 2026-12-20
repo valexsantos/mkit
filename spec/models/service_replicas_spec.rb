@@ -242,38 +242,87 @@ describe Service do
     end
   end
 
+  describe '#check_scale' do
+    let(:resource) { Struct.new(:min_replicas, :max_replicas).new(2, 4) }
+
+    before { service.stubs(:resource).returns(resource) }
+
+    def refused(request) = assert_raises(MKIt::InvalidConfigurationException) { service.check_scale(request) }
+
+    it 'accepts a number between the bounds, and bounds that keep their order' do
+      service.check_scale(replicas: 3)
+      service.check_scale(min_replicas: 1, max_replicas: 8)
+      service.check_scale(replicas: 6, max_replicas: 6)
+    end
+
+    it 'refuses a number outside the bounds (the new ones when they come with it)' do
+      assert_match(/replicas \(6\) must be between min_replicas \(2\) and max_replicas \(4\)/, refused(replicas: 6).message)
+      assert_match(/must be between/, refused(replicas: 1).message)
+      assert_match(/must be between/, refused(replicas: 2, min_replicas: 3).message)
+    end
+
+    it 'refuses a min above the max, mixing the new value with the current one' do
+      assert_match(/min_replicas \(5\) must be less or equal than max_replicas \(4\)/, refused(min_replicas: 5).message)
+      assert_match(/must be less or equal/, refused(max_replicas: 1).message)
+    end
+  end
+
   describe '#scale!' do
-    it 'only saves the number: the supervisor settles the replicas, with no new version' do
-      resource = mock('resource')
+    let(:resource) { Struct.new(:min_replicas, :max_replicas) { def bounds!(min, max) = (self.min_replicas, self.max_replicas = min, max) }.new(2, 4) }
+
+    before do
       service.stubs(:resource).returns(resource)
-      resource.expects(:scale).with(3, nil)
+      service.update_column(:hpa_enabled, true)
+    end
+
+    it 'sets the desired replicas and turns the autoscaler off, with no new version and nothing else done now' do
       service.expects(:rollout_next).never
       service.expects(:spawn_pods).never
       MkitJob.expects(:publish).never
 
-      service.scale!(3)
-      assert_equal 2, service.reload.version
+      service.scale!(replicas: 3)
+      service.reload
+
+      assert_equal 3, service.desired_replicas
+      refute service.hpa_enabled
+      assert_equal [2, 4], [resource.min_replicas, resource.max_replicas]
+      assert_equal 2, service.version
     end
 
-    it 'saves the max with it when it is given' do
-      resource = mock('resource')
-      service.stubs(:resource).returns(resource)
-      resource.expects(:scale).with(2, 6)
+    it 'changes only the bounds when it is given only them: the autoscaler and the desired stay' do
+      service.update_column(:desired_replicas, 3)
+      service.scale!(min_replicas: 3, max_replicas: 6)
+      service.reload
 
-      service.scale!(2, 6)
+      assert_equal [3, 6], [resource.min_replicas, resource.max_replicas]
+      assert_equal 3, service.desired_replicas
+      assert service.hpa_enabled
+    end
+
+    it 'brings the desired back inside bounds that moved past it' do
+      service.update_column(:desired_replicas, 4)
+      service.scale!(max_replicas: 3)
+
+      assert_equal 3, service.reload.desired_replicas
+    end
+
+    it 'saves nothing when it is refused' do
+      assert_raises(MKIt::InvalidConfigurationException) { service.scale!(replicas: 9) }
+
+      assert_equal [2, 4], [resource.min_replicas, resource.max_replicas]
+      assert_nil service.reload.desired_replicas
+      assert service.hpa_enabled
     end
 
     it 'is what makes the replicas off, for the supervisor to find' do
       add_pod('aaaaaaaaaaaa')
       add_pod('bbbbbbbbbbbb')
-      resource = Struct.new(:min_replicas) { def scale(n, _max = nil) = self.min_replicas = n }.new(2)
-      service.stubs(:resource).returns(resource)
       refute service.replicas_off?
 
-      service.scale!(3)
+      service.scale!(replicas: 3)
       assert service.replicas_off?
-      service.scale!(1)
-      assert service.replicas_off?
+      service.scale!(replicas: 2)
+      refute service.replicas_off?
     end
   end
 

@@ -18,7 +18,7 @@ module MKIt
       when :rollout_service
         srv.rollout!
       when :scale_service
-        srv.scale!(job.data['replicas'], job.data['max_replicas'])
+        srv.scale!(**job.data.slice('replicas', 'min_replicas', 'max_replicas').transform_keys(&:to_sym))
       when :update_service
         MKItLogger.info("#{self.class} <#{job.topic}> <<TODO>> job #{job.inspect}....")
       when :delete_service

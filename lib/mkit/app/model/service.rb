@@ -167,11 +167,33 @@ class Service < ActiveRecord::Base
     rollout_next
   end
 
-  # A new number of pods (min_replicas, and max_replicas when given), with no new version. Only the number is saved:
-  # the supervisor finds the replicas off and the pods that are missing are created and the ones in excess retired, one
-  # at a time (a service that is stopped has them settled when it starts).
-  def scale!(replicas, max_replicas = nil)
-    self.resource.scale(replicas, max_replicas)
+  # What `mkit scale` asked for ({ replicas:, min_replicas:, max_replicas: }, what was given), checked against the bounds
+  # as they will be: 1 <= min <= max, and the replicas inside them. Raises InvalidConfigurationException.
+  def check_scale(request)
+    min = request[:min_replicas] || self.resource.min_replicas
+    max = request[:max_replicas] || self.resource.max_replicas
+    raise_bad_configuration "min_replicas (#{min}) must be less or equal than max_replicas (#{max})" if min > max
+
+    replicas = request[:replicas]
+    return if replicas.nil? || replicas.between?(min, max)
+
+    raise_bad_configuration "replicas (#{replicas}) must be between min_replicas (#{min}) and max_replicas (#{max})"
+  end
+
+  # A new number of pods and/or new bounds, with no new version: only the numbers are saved, the supervisor finds the
+  # replicas off and the pods missing are created and the ones in excess retired, one at a time (a service that is stopped
+  # has them settled when it starts). A number of pods is the operator taking over: the autoscaler goes off. The desired
+  # replicas stay inside the bounds.
+  def scale!(replicas: nil, min_replicas: nil, max_replicas: nil)
+    check_scale(replicas: replicas, min_replicas: min_replicas, max_replicas: max_replicas)
+    transaction do
+      self.resource.bounds!(min_replicas || self.resource.min_replicas, max_replicas || self.resource.max_replicas)
+      if replicas
+        update_columns(desired_replicas: replicas, hpa_enabled: false)
+      elsif desired_replicas
+        update_column(:desired_replicas, desired_replicas.clamp(self.resource.min_replicas, self.resource.max_replicas))
+      end
+    end
   end
 
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
