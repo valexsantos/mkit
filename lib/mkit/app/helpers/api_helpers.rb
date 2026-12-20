@@ -62,11 +62,13 @@ module MKIt
     end
 
     # the number of replicas in the body ({"replicas": 3}); a body that is not that is not a number of replicas either
-    def scale_replicas
+    # [replicas, max_replicas] of the body ({ "replicas": 3, "max_replicas": 5 }, the max is optional)
+    def scale_range
       body = JSON.parse(request.body.read.to_s)
-      Resource.replicas(body.is_a?(Hash) ? body['replicas'] : nil)
+      body = {} unless body.is_a?(Hash)
+      Resource.scale_range(body['replicas'], body['max_replicas'])
     rescue JSON::ParserError
-      Resource.replicas(nil)
+      Resource.scale_range(nil)
     end
 
     def find_service

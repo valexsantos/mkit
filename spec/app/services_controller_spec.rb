@@ -137,6 +137,21 @@ describe ServicesController do
       assert_equal "ID  NAME\n", last_response.body
     end
 
+    it 'publishes the max with the number when it is asked for' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { replicas: 2, max_replicas: 6 })
+      put '/services/web/scale/2?max_replicas=6'
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'refuses a max below the number: 400, nothing published' do
+      MkitJob.expects(:publish).never
+      put '/services/web/scale/3?max_replicas=2'
+
+      assert_equal 400, last_response.status
+      assert_match(/max_replicas \(2\) must be bigger or equal than the replicas asked \(3\)/, last_response.body)
+    end
+
     it 'refuses a number that is not 1 or more, publishing nothing' do
       MkitJob.expects(:publish).never
       put '/services/web/scale/0'

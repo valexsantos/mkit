@@ -36,11 +36,27 @@ class Resource < ActiveRecord::Base
 
   # a number of replicas asked for at runtime (`mkit scale`): a whole number, 1 or more (to stop a service, stop it)
   def self.replicas(value)
+    whole_number(value, 'replicas')
+  end
+
+  # what `mkit scale <replicas> [max_replicas]` asks for: [replicas, max_replicas] (max_replicas nil when it was not given)
+  def self.scale_range(replicas, max_replicas = nil)
+    min = replicas(replicas)
+    return [min, nil] if max_replicas.nil? || max_replicas.to_s.empty?
+
+    max = whole_number(max_replicas, 'max_replicas')
+    raise_bad_configuration "max_replicas (#{max}) must be bigger or equal than the replicas asked (#{min})" if max < min
+
+    [min, max]
+  end
+
+  def self.whole_number(value, name)
     number = value.is_a?(Integer) ? value : Integer(value.to_s, exception: false)
-    raise_bad_configuration "replicas must be a whole number, 1 or more" unless number && number >= 1
+    raise_bad_configuration "#{name} must be a whole number, 1 or more" unless number && number >= 1
 
     number
   end
+  private_class_method :whole_number
 
   def self.validate(yaml)
     unless yaml.nil?
@@ -96,9 +112,10 @@ class Resource < ActiveRecord::Base
   end
   private_class_method :validate_amounts, :amount_of, :format_of, :validate_requests_within_limits
 
-  # a fixed number of replicas: min and max are the same (there is no autoscaling to use the range)
-  def scale(replicas)
-    update!(min_replicas: replicas, max_replicas: replicas)
+  # `replicas` is the new min_replicas (the pods the service has, and the least an autoscaler may leave it). The max
+  # stays where it was, unless it is below the new min: then it goes up to it. A max may be given with it.
+  def scale(replicas, max_replicas = nil)
+    update!(min_replicas: replicas, max_replicas: max_replicas || [self.max_replicas, replicas].max)
   end
 
   def to_h(options = {})

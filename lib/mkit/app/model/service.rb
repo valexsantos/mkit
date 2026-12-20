@@ -167,11 +167,11 @@ class Service < ActiveRecord::Base
     rollout_next
   end
 
-  # A new number of pods (min = max), with no new version. Only the number is saved: the supervisor finds the replicas
-  # off and the pods that are missing are created and the ones in excess retired, one at a time (a service that is
-  # stopped has them settled when it starts).
-  def scale!(replicas)
-    self.resource.scale(replicas)
+  # A new number of pods (min_replicas, and max_replicas when given), with no new version. Only the number is saved:
+  # the supervisor finds the replicas off and the pods that are missing are created and the ones in excess retired, one
+  # at a time (a service that is stopped has them settled when it starts).
+  def scale!(replicas, max_replicas = nil)
+    self.resource.scale(replicas, max_replicas)
   end
 
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an

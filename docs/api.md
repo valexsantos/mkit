@@ -60,7 +60,7 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `PUT /api/v1/services/:id/stop` | stop it: `202` |
 | `PUT /api/v1/services/:id/restart` | stop and start it: `202` |
 | `DELETE /api/v1/services/:id/pods/:pod_id` | remove a pod without losing requests: a new pod comes first and the old one leaves with the drain ([`mkit rm-pod`](rollouts.md#mkit-rm-pod)). `?graceful=false` kills it now (no drain, no time to exit, it does not come back) and the service gets a new pod in its place. `:pod_id` is the id or the name: `202` with the service, or `404` |
-| `PUT /api/v1/services/:id/scale` | a new number of pods, `{"replicas": 3}` (a whole number, 1 or more), with no new version ([`mkit scale`](rollouts.md#mkit-scale)): `202`, or `400` for another value |
+| `PUT /api/v1/services/:id/scale` | a new number of pods, `{"replicas": 3}` or `{"replicas": 3, "max_replicas": 5}` (whole numbers, 1 or more, the max not below the replicas), with no new version ([`mkit scale`](rollouts.md#mkit-scale)): `202`, or `400` for another value |
 | `PUT /api/v1/services/:id/rollout` | replace its pods by new ones, one at a time and without a cut (`mkit rollout`): `202` |
 | `GET /api/v1/containers` | the containers of the runtime, running or not |
 | `GET /api/v1/images` | the images of the runtime |

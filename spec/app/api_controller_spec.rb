@@ -772,6 +772,23 @@ describe ApiController do
       assert_equal 202, last_response.status
     end
 
+    it 'scales it with a max when the body has one' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: 1, data: { replicas: 2, max_replicas: 6 })
+      authorized
+      put '/api/v1/services/1/scale', { replicas: 2, max_replicas: 6 }.to_json
+
+      assert_equal 202, last_response.status
+    end
+
+    it 'refuses a max below the replicas: 400, nothing published' do
+      MkitJob.expects(:publish).never
+      authorized
+      put '/api/v1/services/1/scale', { replicas: 3, max_replicas: 2 }.to_json
+
+      assert_equal 400, last_response.status
+      assert_match(/max_replicas \(2\)/, body['error']['message'])
+    end
+
     [0, -2, 'x', 2.5, nil].each do |replicas|
       it "refuses to scale to #{replicas.inspect}: 400, nothing published" do
         MkitJob.expects(:publish).never

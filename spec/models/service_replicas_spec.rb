@@ -221,7 +221,7 @@ describe Service do
     it 'only saves the number: the supervisor settles the replicas, with no new version' do
       resource = mock('resource')
       service.stubs(:resource).returns(resource)
-      resource.expects(:scale).with(3)
+      resource.expects(:scale).with(3, nil)
       service.expects(:rollout_next).never
       service.expects(:spawn_pods).never
       MkitJob.expects(:publish).never
@@ -230,10 +230,18 @@ describe Service do
       assert_equal 2, service.reload.version
     end
 
+    it 'saves the max with it when it is given' do
+      resource = mock('resource')
+      service.stubs(:resource).returns(resource)
+      resource.expects(:scale).with(2, 6)
+
+      service.scale!(2, 6)
+    end
+
     it 'is what makes the replicas off, for the supervisor to find' do
       add_pod('aaaaaaaaaaaa')
       add_pod('bbbbbbbbbbbb')
-      resource = Struct.new(:min_replicas) { def scale(n) = self.min_replicas = n }.new(2)
+      resource = Struct.new(:min_replicas) { def scale(n, _max = nil) = self.min_replicas = n }.new(2)
       service.stubs(:resource).returns(resource)
       refute service.replicas_off?
 

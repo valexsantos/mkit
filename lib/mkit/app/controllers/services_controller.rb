@@ -135,12 +135,12 @@ class ServicesController < MKIt::Server
     format_response(srv)
   end
 
-  # a new number of pods, with no new version
+  # a new number of pods, with no new version (and a max with ?max_replicas=5)
   # curl -X PUT localhost:4567/services/1/scale/3
   put '/services/:id/scale/:replicas' do
     srv = find_by_id_or_name
-    replicas = Resource.replicas(params[:replicas])
-    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas })
+    replicas, max_replicas = Resource.scale_range(params[:replicas], params[:max_replicas])
+    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas, max_replicas: max_replicas }.compact)
     format_response(srv)
   end
 
