@@ -36,6 +36,12 @@ groups:
         for: 10m
         annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} has used almost a full CPU for 10 minutes" }
 
+      # near 1 the pod uses all the CPU its limit lets it, and is held back by it
+      - alert: MKItPodCpuSaturated
+        expr: mkit_pod_cpu_saturation_ratio > 0.95
+        for: 5m
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} is held back by its CPU limit" }
+
       - alert: MKItJobStuck
         expr: mkit_oldest_processing_job_seconds > 600
         annotations: { summary: "A job has been processing for more than 10 minutes: its service waits for it" }

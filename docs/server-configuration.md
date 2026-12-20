@@ -162,7 +162,7 @@ mkit:
 
 ### Collector
 
-What reads the CPU and memory of the running pods into memory, for [`GET /metrics`](metrics.md) and for what scales a service:
+What reads the CPU and memory of the running pods into memory, for [`GET /metrics`](metrics.md#what-the-pods-use):
 
 ```yaml
 mkit:

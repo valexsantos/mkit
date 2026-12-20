@@ -940,6 +940,90 @@
           ]
         }
       }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Service CPU over its request",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_service_cpu_utilization_ratio{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "description": "The CPU the pods of a service use over what they requested: 1 is all of it (what an autoscaler works with)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Pod CPU against its limit",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_pod_cpu_saturation_ratio{service=~\"$service\"}",
+          "legendFormat": "{{service}} / {{pod}}"
+        }
+      ],
+      "description": "The CPU in use over the CPU limit: near 1 the pod is held back by the limit",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ],
   "templating": {

@@ -85,8 +85,10 @@ module MKIt
     # the container runtime may be down: that is a 503 of the endpoint that needs it. A 409 of the runtime is a
     # conflict (something is still using what was asked to go), and says so in its own words.
     # what the runtime says of itself, nil when it does not answer (for what must not fail because of it)
+    # what the runtime says of itself is worked out by the runtime when asked, and Podman takes a second to say it: a
+    # scrape every few seconds must not wait for it (the same cache as the overview)
     def runtime_info
-      MKIt::ApiPresenters.system(runtime.system.info)
+      MKIt::ApiPresenters.system(settings.runtime_cache.fetch(:system_info) { runtime.system.info })
     rescue MKIt::Container::Error
       nil
     end

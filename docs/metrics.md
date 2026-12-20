@@ -34,6 +34,13 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_pod_cpu_usage_seconds_total` | `service`, `pod` | the CPU the container of a pod has used, in seconds (a counter: `rate()` of it is the cores in use) |
 | `mkit_pod_memory_usage_bytes` | `service`, `pod` | the memory the container holds, without the cache the kernel can take back |
 | `mkit_pod_memory_limit_bytes` | `service`, `pod` | the memory limit of the service of the pod; a service without one has none, and the pod has no sample |
+| `mkit_pod_memory_request_bytes` | `service`, `pod` | the memory the service of the pod requests |
+| `mkit_pod_cpu_request_cores`, `mkit_pod_cpu_limit_cores` | `service`, `pod` | the CPU the service of the pod requests and the limit of it, in cores (`500m` is 0.5); a pod without one has no sample |
+| `mkit_pod_cpu_saturation_ratio` | `service`, `pod` | the CPU in use over the CPU limit; near 1 the pod is held back by the limit. No sample without a limit or before two readings |
+| `mkit_pod_cpu_periods_total`, `mkit_pod_cpu_throttled_periods_total`, `mkit_pod_cpu_throttled_seconds_total` | `service`, `pod` | the CPU throttling, only with [`collector.throttling: cgroup`](#cpu-throttling) |
+| `mkit_service_cpu_utilization_ratio` | `service` | the CPU its pods use over what they requested (1 is all of it); the pods that have no rate yet do not count, and a service that requested no CPU has none |
+| `mkit_service_replicas` | `service`, `kind` (`min`, `max`) | the least and the most pods of a service ([`mkit scale`](rollouts.md#mkit-scale)) |
+| `mkit_collector_age_seconds` | | seconds since the pods were read for the numbers above |
 | `mkit_loop_healthy` | `loop` | 1 when a loop of the daemon is ticking, 0 when it is stuck |
 | `mkit_loop_last_tick_timestamp_seconds` | `loop` | when it last ticked |
 | `mkit_jobs` | `status` | jobs by status |
@@ -44,6 +51,29 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_runtime_up` | | 1 when the container runtime answers (the next ones are left out when it does not) |
 | `mkit_runtime_containers` | `state` (`running`, `other`) | containers of the runtime |
 | `mkit_runtime_images` | | images of the runtime |
+
+## What the pods use
+
+The CPU and memory of the pods are not asked of the runtime at each scrape: a collector of the daemon reads them every
+`collector.interval` seconds (15) and keeps the last `collector.window` of them in memory (see
+[the configuration](server-configuration.md#collector)), and `/metrics` says what it holds. What it holds is gone with the daemon,
+the history is Prometheus's. A pod it could not read (gone, the runtime did not answer) has no sample, and what is older than
+three intervals is not said, so `mkit_collector_age_seconds` is never far behind what the numbers are.
+
+The CPU in use of a pod (`mkit_pod_cpu_saturation_ratio`, `mkit_service_cpu_utilization_ratio`) is its CPU over the last
+`collector.rate_window` seconds (60), so a peak shorter than that is spread out.
+
+### CPU throttling
+
+A pod with a CPU limit is held back when it asks for more. The API of the runtime says `throttling_data` for it, but it is zero on
+Podman 4.9 and cannot be trusted, so it is not used. Two ways to know:
+
+- `collector.throttling: calculated` (the default): nothing is read, and `mkit_pod_cpu_saturation_ratio` (the CPU in use over the limit) says
+  it: near 1 the pod is held back.
+- `collector.throttling: cgroup`: the collector reads the `cpu.stat` of the cgroup of each container, and the three counters above say the
+  periods of the quota, the ones the container was held back in and for how long
+  (`rate(mkit_pod_cpu_throttled_periods_total[5m]) / rate(mkit_pod_cpu_periods_total[5m])` is the share of time held back). It needs mkitd on
+  the host of the runtime, cgroup v2 and the permission to read `/sys/fs/cgroup` (mkitd runs as root).
 
 Two alerts that come to mind:
 

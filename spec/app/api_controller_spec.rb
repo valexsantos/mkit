@@ -603,6 +603,14 @@ describe ApiController do
       collector.stubs(:utilization).returns(nil)
     end
 
+    it 'does not ask the runtime about itself at every scrape (Podman takes a second to say it)' do
+      system.expects(:info).once.returns(info)
+      2.times { get '/metrics' }
+
+      assert_equal 200, last_response.status
+      assert_includes last_response.body, "mkit_runtime_up 1\n"
+    end
+
     let(:system) { stub('system') }
 
     describe 'the pods' do
