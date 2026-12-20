@@ -15,6 +15,7 @@ require_relative '../../db/migrate/018_service_termination'
 require_relative '../../db/migrate/019_pod_draining'
 require_relative '../../db/migrate/020_service_desired_state'
 require_relative '../../db/migrate/022_service_autoscale'
+require_relative '../../db/migrate/023_service_autoscale_config'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -50,6 +51,7 @@ PodDraining.new.up
 ServiceTermination.new.up
 ServiceDesiredState.new.up
 ServiceAutoscale.new.up
+ServiceAutoscaleConfig.new.up
 WorkflowRun.reset_column_information
 Service.reset_column_information
 

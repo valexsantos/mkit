@@ -1,6 +1,7 @@
 require 'mkit/app/model/volume'
 require 'mkit/app/model/ingress'
 require 'mkit/app/model/resource'
+require 'mkit/hpa/autoscale'
 require 'mkit/app/model/probe'
 require 'mkit/app/model/service_port'
 require 'mkit/app/model/service_config'
@@ -91,10 +92,12 @@ class Service < ActiveRecord::Base
 
   def configure(config)
     self.configure_termination(config) # first: a bad value must not leave the service half configured
+    autoscale = self.parse_autoscale(config)
     self.image = config['image'] if config['image'] != self.image
     self.command = config['command'] if config['command'] != self.command
 
     self.resource = Resource.create(config['resources'])
+    self.configure_autoscale(autoscale)
     self.configure_probes(config)
 
     # docker network
@@ -117,6 +120,35 @@ class Service < ActiveRecord::Base
     self.volume.each { | volume |
       volume.deploy
     }
+  end
+
+  # The `autoscale` block of the definition (optional) as an MKIt::HPA::Autoscale; it is a share of the CPU the pods
+  # request, so it is read with that.
+  def parse_autoscale(config)
+    MKIt::HPA::Autoscale.parse(config['autoscale'], requests_cpu: config.dig('resources', 'requests', 'cpu'))
+  end
+
+  # Keeps the block, after the resources (the bounds are theirs). A definition says how a service may be autoscaled,
+  # never that it is: the autoscaler stays as it was (off for a new service) and turns off with the block. Its desired
+  # replicas go on only while it is on, inside the new bounds; otherwise the service is back to its min_replicas.
+  def configure_autoscale(autoscale)
+    self.autoscale_target = autoscale&.target
+    self.autoscale_scale_up_window = autoscale&.scale_up_window
+    self.autoscale_scale_down_window = autoscale&.scale_down_window
+    self.hpa_enabled = false if autoscale.nil?
+    keep = self.hpa_enabled && self.desired_replicas
+    self.desired_replicas = keep ? self.desired_replicas.clamp(self.resource.min_replicas, self.resource.max_replicas) : nil
+    self.save if self.persisted?
+  end
+
+  def autoscale
+    return nil if self.autoscale_target.nil?
+
+    MKIt::HPA::Autoscale.new(self.autoscale_target, self.autoscale_scale_up_window, self.autoscale_scale_down_window)
+  end
+
+  def autoscaled?
+    !self.autoscale_target.nil?
   end
 
   # drain_seconds / termination_grace_seconds (optional: without them the configured values apply)
@@ -506,6 +538,7 @@ class Service < ActiveRecord::Base
 
     srv['ingress'] = self.ingress.to_h(options)
     srv['resources'] = self.resource.to_h
+    srv['autoscale'] = autoscale_to_h if self.autoscaled?
     srv['probes'] = self.probes.to_h { |p| [p.kind, p.to_h] } unless self.probes.empty?
 
     srv['volumes'] = []
@@ -515,6 +548,11 @@ class Service < ActiveRecord::Base
       srv['environment'][c.key] = "#{c.value}"
     }
     yaml
+  end
+
+  def autoscale_to_h
+    { 'target' => autoscale.target, 'scale_up' => { 'window' => autoscale.scale_up_window },
+      'scale_down' => { 'window' => autoscale.scale_down_window } }
   end
 
   def as_json(options = {})
