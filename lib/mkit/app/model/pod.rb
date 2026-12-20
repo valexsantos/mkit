@@ -47,6 +47,7 @@ class Pod < ActiveRecord::Base
     was_ready = self.ready
     self.live = info&.running? && self.liveness_ok ? true : false
     self.ready = self.live && !self.ip.to_s.empty? && self.startup_ok && self.readiness_ok && !self.draining
+    self.ready_at = self.ready ? (self.ready_at || Time.now) : nil
     self.save if self.changed?
     was_ready != self.ready
   end

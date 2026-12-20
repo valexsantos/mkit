@@ -15,6 +15,7 @@ require_relative '../../db/migrate/014_workflow_run_attempts'
 require_relative '../../db/migrate/016_pod_startup_ok'
 require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/019_pod_draining'
+require_relative '../../db/migrate/024_pod_ready_at'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -46,6 +47,7 @@ PodDesiredState.new.up
 PodStartupOk.new.up
 PodCreationError.new.up
 PodDraining.new.up
+PodReadyAt.new.up
 ServiceTermination.new.up
 ServiceDesiredState.new.up
 ServiceAutoscale.new.up

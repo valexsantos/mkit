@@ -11,6 +11,7 @@ require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
 require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/019_pod_draining'
+require_relative '../../db/migrate/024_pod_ready_at'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -24,6 +25,7 @@ PodDesiredState.new.up
 PodStartupOk.new.up
 PodCreationError.new.up
 PodDraining.new.up
+PodReadyAt.new.up
 
 describe MKIt::Watchdog::Supervisor do
   let(:t0) { Time.utc(2026, 11, 30, 10, 0, 0) }

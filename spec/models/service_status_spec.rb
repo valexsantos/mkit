@@ -13,6 +13,7 @@ require_relative '../../db/migrate/016_pod_startup_ok'
 require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/018_service_termination'
 require_relative '../../db/migrate/019_pod_draining'
+require_relative '../../db/migrate/024_pod_ready_at'
 require_relative '../../db/migrate/020_service_desired_state'
 require_relative '../../db/migrate/022_service_autoscale'
 require_relative '../../db/migrate/023_service_autoscale_config'
@@ -49,6 +50,7 @@ PodDesiredState.new.up
 PodStartupOk.new.up
 PodCreationError.new.up
 PodDraining.new.up
+PodReadyAt.new.up
 ServiceTermination.new.up
 ServiceDesiredState.new.up
 ServiceAutoscale.new.up

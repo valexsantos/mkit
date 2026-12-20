@@ -24,11 +24,11 @@ module MKIt
 
     # a live pod to read, with what its service asks for (nil: nothing)
     Target = Struct.new(:service, :pod, :container, :cpu_request_cores, :cpu_limit_cores, :memory_request_bytes,
-                        :memory_limit_bytes, keyword_init: true)
+                        :memory_limit_bytes, :ready_at, keyword_init: true)
     # what the pod uses: cpu_seconds is a counter, cpu_cores its rate over the rate window (nil without two readings)
     Reading = Struct.new(:service, :pod, :container, :cpu_seconds, :memory_bytes, :cpu_cores, :cpu_request_cores,
                          :cpu_limit_cores, :memory_request_bytes, :memory_limit_bytes, :periods, :throttled_periods,
-                         :throttled_seconds, keyword_init: true)
+                         :throttled_seconds, :ready_at, keyword_init: true)
     Sample = Struct.new(:at, :stats)
 
     # a reading is current for this many intervals
@@ -87,9 +87,12 @@ module MKIt
     end
 
     # the CPU the pods of a service use over what they requested (1.0: all of it); only the pods that have a rate and a
-    # request count. nil when none does: a percentage of nothing.
-    def utilization(service)
-      counted = readings.select { |r| r.service == service && r.cpu_cores && r.cpu_request_cores }
+    # request count. nil when none does: a percentage of nothing. ready_since (a Time): only the pods that were ready by
+    # then count (a pod that just started has not settled), and one that is not ready does not.
+    def utilization(service, ready_since: nil)
+      counted = readings.select do |r|
+        r.service == service && r.cpu_cores && r.cpu_request_cores && (ready_since.nil? || (r.ready_at && r.ready_at <= ready_since))
+      end
       requested = counted.sum(&:cpu_request_cores)
       requested.positive? ? counted.sum(&:cpu_cores) / requested : nil
     end
@@ -102,7 +105,8 @@ module MKIt
         srv.pod.select(&:live?).reject { |pod| pod.pod_id.to_s.empty? }.map do |pod|
           Target.new(service: srv.name, pod: pod.name, container: pod.pod_id,
                      cpu_request_cores: cores(resource&.cpu_requests), cpu_limit_cores: cores(resource&.cpu_limits),
-                     memory_request_bytes: bytes(resource&.memory_requests), memory_limit_bytes: bytes(resource&.memory_limits))
+                     memory_request_bytes: bytes(resource&.memory_requests), memory_limit_bytes: bytes(resource&.memory_limits),
+                     ready_at: pod.ready_at)
         end
       end
     end

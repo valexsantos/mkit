@@ -12,6 +12,7 @@ require_relative '../../db/migrate/015_pod_desired_state'
 require_relative '../../db/migrate/016_pod_startup_ok'
 require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/019_pod_draining'
+require_relative '../../db/migrate/024_pod_ready_at'
 
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
@@ -29,6 +30,7 @@ PodDesiredState.new.up
 PodStartupOk.new.up
 PodCreationError.new.up
 PodDraining.new.up
+PodReadyAt.new.up
 
 # live / ready are always part of the pod state, with or without probes
 describe Pod do
@@ -50,6 +52,28 @@ describe Pod do
   end
 
   describe '#sync_state' do
+    it 'notes since when the pod is ready, and keeps it while it is' do
+      freeze_time = Time.at(1_000)
+      Time.stubs(:now).returns(freeze_time)
+      pod.sync_state(info(running: true))
+      assert_equal freeze_time, pod.reload.ready_at
+
+      Time.stubs(:now).returns(freeze_time + 60)
+      pod.sync_state(info(running: true))
+      assert_equal freeze_time, pod.reload.ready_at
+    end
+
+    it 'forgets it when the pod stops being ready, and notes the new time when it is again' do
+      Time.stubs(:now).returns(Time.at(1_000))
+      pod.sync_state(info(running: true))
+      pod.sync_state(info(running: false))
+      assert_nil pod.reload.ready_at
+
+      Time.stubs(:now).returns(Time.at(2_000))
+      pod.sync_state(info(running: true))
+      assert_equal Time.at(2_000), pod.reload.ready_at
+    end
+
     it 'is live and ready when the container runs and the pod has an ip' do
       pod.sync_state(info(running: true))
       assert pod.live?
