@@ -21,6 +21,7 @@ def up
   use ServicesController
   use MkitJobsController
   use MkitController
+  use VaultController
 
   # sinatra::base ignores in parameters
   # set it here or via configure...

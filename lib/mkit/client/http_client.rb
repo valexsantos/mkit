@@ -44,6 +44,7 @@ module MKIt
       req = nil
       uri = request[:uri]
       request[:file] = request_data[:file]
+      body = request_data[:body]
 
       unless request[:params].nil? || request[:params].empty?
         uri = uri + '?' + request[:params].map { |k| "#{k}=#{request_data[k]}" }.join('&')
@@ -58,6 +59,7 @@ module MKIt
       when :put
         req = Net::HTTP::Put.new(uri)
         attach_file(req, request[:file])
+        attach_text(req, body)
       when :patch
         req = Net::HTTP::Patch.new(uri)
       when :get
@@ -71,6 +73,14 @@ module MKIt
       raise MKIt::RequestFailed.from(response) if response.is_a?(Net::HTTPClientError) || response.is_a?(Net::HTTPServerError)
 
       response.body
+    end
+
+    # a body that is the text itself (the value of `mkit vault set`), not a file of a form
+    def attach_text(req, text)
+      return if text.nil?
+
+      req.body = text
+      req['Content-Type'] = 'text/plain'
     end
 
     def attach_file(req, file)

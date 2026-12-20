@@ -16,6 +16,7 @@ require 'mkit/client/mkitd_client'
 require 'mkit/client/connection_failed'
 require 'mkit/client/request_failed'
 require 'mkit/client/command_exited'
+require 'mkit/client/vault_command'
 require 'mkit/config/permissions'
 require 'mkit/version'
 
@@ -153,6 +154,12 @@ class MKItClient
       request_data[:id] = id
       request(request, request_data)
     end
+  end
+
+  # mkit vault <set|get|ls|rm|test> ...: see MKIt::VaultCommand
+  def vault(request, request_data = {})
+    http_request, data = MKIt::VaultCommand.new.build(request[:verb], request_data)
+    request(http_request, data)
   end
 
   def profile(request, request_data = {})

@@ -376,6 +376,85 @@
       request:
         verb: get
         uri: "/mkit/proxy/status"
+- cmd: vault
+  usage:
+    - "<set|get|ls|rm|test> <vault://name/mount/path#key>"
+  help: the secrets of a vault, by the same reference a service uses (the vaults are in mkitd's mkit_config.yml)
+  options:
+    - cmd: set
+      help: writes a value (asked without echo, or read from the standard input) in the key of the reference
+      usage:
+        - "<vault://name/mount/path#key>"
+      request:
+        verb: set
+      args:
+        - name: ref
+          help:
+            - ref
+            - "vault://<vault>/<mount>/<path>#<key>"
+          mandatory: true
+    - cmd: get
+      help: the keys of a secret; the value of the key (or every value of the secret) with --show
+      usage:
+        - "<vault://name/mount/path[#key]> [--show]"
+      request:
+        verb: get
+      args:
+        - name: ref
+          help:
+            - ref
+            - "vault://<vault>/<mount>/<path>[#<key>]"
+          mandatory: true
+        - name: show
+          help:
+            - --show
+            - show the value
+          mandatory: false
+          param: "true"
+          type: flag
+          switch:
+            - "--show"
+    - cmd: ls
+      help: what is under a path (a name that ends with / goes on)
+      usage:
+        - "<vault://name/mount/path>"
+      request:
+        verb: ls
+      args:
+        - name: ref
+          help:
+            - ref
+            - "vault://<vault>/<mount>/<path>"
+          mandatory: true
+    - cmd: rm
+      help: removes a key, or the whole secret when the reference has no key
+      usage:
+        - "<vault://name/mount/path[#key]>"
+      request:
+        verb: rm
+      args:
+        - name: ref
+          help:
+            - ref
+            - "vault://<vault>/<mount>/<path>[#<key>]"
+          mandatory: true
+    - cmd: test
+      help: says whether the vault answers and the token is valid (and what it can do on a path)
+      usage:
+        - "<name> [vault://name/mount/path]"
+      request:
+        verb: test
+      args:
+        - name: name
+          help:
+            - name
+            - the name of the vault in mkit_config.yml
+          mandatory: true
+        - name: ref
+          help:
+            - ref
+            - "a secret to ask the capabilities of the token on"
+          mandatory: false
 - cmd: profile
   usage:
     - "<[set <profile>]|[show]>"
