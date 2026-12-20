@@ -39,7 +39,8 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_pod_cpu_saturation_ratio` | `service`, `pod` | the CPU in use over the CPU limit; near 1 the pod is held back by the limit. No sample without a limit or before two readings |
 | `mkit_pod_cpu_periods_total`, `mkit_pod_cpu_throttled_periods_total`, `mkit_pod_cpu_throttled_seconds_total` | `service`, `pod` | the CPU throttling, for a pod with a CPU limit ([how](#cpu-throttling)) |
 | `mkit_service_cpu_utilization_ratio` | `service` | the CPU its pods use over what they requested (1 is all of it); the pods that have no rate yet do not count, and a service that requested no CPU has none |
-| `mkit_service_replicas` | `service`, `kind` (`min`, `max`) | the least and the most pods of a service ([`mkit scale`](rollouts.md#mkit-scale)) |
+| `mkit_service_replicas` | `service`, `kind` (`min`, `max`, `desired`) | the least and the most pods of a service, and the ones it keeps (`desired`: [`mkit scale`](rollouts.md#mkit-scale), or the [autoscaler](autoscaling.md)) |
+| `mkit_service_hpa_enabled` | `service` | 1 when the [autoscaler](autoscaling.md) of a service is on, 0 when it is off; only the services that have an `autoscale` block |
 | `mkit_collector_age_seconds` | | seconds since the pods were read for the numbers above |
 | `mkit_loop_healthy` | `loop` | 1 when a loop of the daemon is ticking, 0 when it is stuck |
 | `mkit_loop_last_tick_timestamp_seconds` | `loop` | when it last ticked |

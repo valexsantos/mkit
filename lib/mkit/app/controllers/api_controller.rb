@@ -74,7 +74,8 @@ class ApiController < MKIt::Server
       health: MKIt::Health.of(MKIt::System).to_h, database: MKIt::DatabaseStatus.current.to_h,
       runtime: runtime_info, uptime: (now - settings.started_at).to_i,
       readings: collector.readings, age: collector.age,
-      utilization: srvs.to_h { |srv| [srv.name, collector.utilization(srv.name)] }, replicas: replicas_of(srvs)
+      utilization: srvs.to_h { |srv| [srv.name, collector.utilization(srv.name)] }, replicas: replicas_of(srvs),
+      hpa: hpa_of(srvs)
     ).to_s
   end
 

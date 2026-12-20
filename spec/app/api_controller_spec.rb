@@ -39,6 +39,8 @@ describe ApiController do
 
     def check_scale(_request) = nil
 
+    def autoscaled? = false
+
     def hpa_status(utilization:) = { 'configured' => true, 'enabled' => true, 'utilization' => utilization && (utilization * 100) }
 
     def enable_hpa! = nil
@@ -722,6 +724,7 @@ describe ApiController do
           assert_includes last_response.body, %(mkit_service_cpu_utilization_ratio{service="web"} 0.6\n)
           assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="min"} 2\n)
           assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="max"} 5\n)
+          assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="desired"} 2\n)
         end
       end
 

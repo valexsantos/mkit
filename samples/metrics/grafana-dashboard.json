@@ -1130,7 +1130,7 @@
     {
       "id": 24,
       "type": "timeseries",
-      "title": "Pods of a service: least, most and ready",
+      "title": "Pods of a service: least, most, desired and ready",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1161,7 +1161,7 @@
           "legendFormat": "{{service}} ready"
         }
       ],
-      "description": "The least and the most pods a service may have (mkit scale), and the ones that are ready",
+      "description": "The least and the most pods a service may have, the ones it keeps (desired: mkit scale, or the autoscaler), and the ones that are ready",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -1207,6 +1207,50 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Autoscaler of a service (1 on, 0 off)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 76,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_service_hpa_enabled{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "description": "Whether the autoscaler of the services that have an autoscale block is on (mkit hpa)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },

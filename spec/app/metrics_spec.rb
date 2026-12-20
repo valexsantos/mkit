@@ -91,6 +91,16 @@ describe MKIt::Metrics do
       refute_includes text, 'mkit_service_cpu_utilization_ratio{service="db"'
     end
 
+    it 'says the pods a service keeps, and whether its autoscaler is on (only for the services that have one)' do
+      text = metrics(replicas: { 'web' => { min: 2, max: 5, desired: 3 } }, hpa: { 'web' => 1, 'api' => 0 })
+
+      assert_includes text, %(mkit_service_replicas{service="web",kind="desired"} 3\n)
+      assert_includes text, "# TYPE mkit_service_hpa_enabled gauge\n"
+      assert_includes text, %(mkit_service_hpa_enabled{service="web"} 1\n)
+      assert_includes text, %(mkit_service_hpa_enabled{service="api"} 0\n)
+      refute_includes text, 'mkit_service_hpa_enabled{service="db"'
+    end
+
     it 'says the least and the most of pods of each service' do
       text = metrics(replicas: { 'web' => { min: 2, max: 5 }, 'db' => { min: 1, max: nil } })
 

@@ -51,9 +51,14 @@ module MKIt
       MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?)
     end
 
-    # { service name => { min:, max: } }: the pods a service has at least, and at most (see `mkit scale`)
+    # { service name => { min:, max:, desired: } }: the pods a service has at least, at most, and keeps (see `mkit scale`)
     def replicas_of(srvs)
-      srvs.to_h { |srv| [srv.name, { min: srv.min_replicas, max: srv.resource&.max_replicas }] }
+      srvs.to_h { |srv| [srv.name, { min: srv.min_replicas, max: srv.resource&.max_replicas, desired: srv.replicas }] }
+    end
+
+    # { service name => 1 or 0 } for the services that have an autoscale block: whether its autoscaler is on
+    def hpa_of(srvs)
+      srvs.select(&:autoscaled?).to_h { |srv| [srv.name, srv.hpa_enabled ? 1 : 0] }
     end
 
     # the YAML of a service in the body of the request (what `mkit create` reads from a file)
