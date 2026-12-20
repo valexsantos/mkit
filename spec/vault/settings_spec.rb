@@ -15,7 +15,33 @@ describe MKIt::Vault::Settings do
     assert_equal 2, settings.kv_version
     assert_equal 5, settings.timeout
     assert_nil settings.ca_file
+    assert_equal false, settings.insecure
     assert_equal 'mkit', settings.name
+  end
+
+  it 'accepts insecure: true and refuses what is not a boolean' do
+    section['mkit']['insecure'] = true
+
+    assert described_class.for('mkit', section: section).insecure
+
+    section['mkit']['insecure'] = 'yes'
+    error = assert_raises(MKIt::Vault::Error) { described_class.for('mkit', section: section) }
+    assert_match(/insecure must be true or false/, error.message)
+  end
+
+  it 'reads the section of the file again each time (a change needs no restart)' do
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'mkit_config.yml')
+      File.write(file, { 'mkit' => { 'vault' => { 'mkit' => { 'address' => 'http://a:8200', 'token' => 't' } } } }.to_yaml)
+      MKIt::Config.load_yml!(file, env: {})
+
+      assert_equal 'http://a:8200', described_class.for('mkit').address
+
+      File.write(file, { 'mkit' => { 'vault' => { 'mkit' => { 'address' => 'https://b:8200', 'token' => 't', 'insecure' => true } } } }.to_yaml)
+      settings = described_class.for('mkit')
+
+      assert_equal ['https://b:8200', true], [settings.address, settings.insecure]
+    end
   end
 
   it 'takes what the vault says over the defaults' do

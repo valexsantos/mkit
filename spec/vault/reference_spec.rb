@@ -42,4 +42,15 @@ describe MKIt::Vault::Reference do
     assert_equal 'vault://mkit/secret/db', ref.to_s
     assert_raises(MKIt::Vault::Error) { described_class.parse('vault://mkit/secret', require_key: false) }
   end
+
+  it 'takes the mount alone, or a path that ends with /, as a folder when it lists' do
+    mount = described_class.parse('vault://mkit/secret', require_key: false, folder: true)
+    mount_slash = described_class.parse('vault://mkit/secret/', require_key: false, folder: true)
+    path = described_class.parse('vault://mkit/secret/db/', require_key: false, folder: true)
+
+    assert_equal ['secret', '', 'secret/'], [mount.mount, mount.path, mount.location]
+    assert_equal '', mount_slash.path
+    assert_equal ['db', 'secret/db'], [path.path, path.location]
+    assert_raises(MKIt::Vault::Error) { described_class.parse('vault://mkit', require_key: false, folder: true) }
+  end
 end

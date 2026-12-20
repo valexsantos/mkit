@@ -89,6 +89,12 @@ describe MKIt::Config::Env do
                                   'my_vault' => { 'token_file' => '/run/t', 'timeout' => 9 } } }, result)
     end
 
+    it 'reads insecure as a boolean' do
+      result = resolve({ 'MKIT_VAULT_MKIT_INSECURE' => 'true' }).to_h
+
+      assert_equal({ 'vault' => { 'mkit' => { 'insecure' => true } } }, result)
+    end
+
     it 'keeps the token a string' do
       assert_equal({ 'vault' => { 'a' => { 'token' => '12345' } } }, resolve({ 'MKIT_VAULT_A_TOKEN' => '12345' }).to_h)
     end

@@ -140,6 +140,13 @@ describe VaultController do
 
       assert_equal "api\nweb\nold/\n", last_response.body
     end
+
+    it 'lists the mount alone' do
+      client.expects(:list).with { |reference| reference.mount == 'secret' && reference.path.empty? }.returns(['db/'])
+      get '/mkit/vault/list', ref: 'vault://mkit/secret'
+
+      assert_equal "db/\n", last_response.body
+    end
   end
 
   describe 'GET /mkit/vault/test/:name' do

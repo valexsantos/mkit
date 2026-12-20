@@ -40,7 +40,7 @@ module MKIt
 
     # the fields of a vault of the `vault` section: the kind of value each one holds
     VAULT_FIELDS = { 'address' => :text, 'kv_version' => :leaf, 'token' => :text, 'token_file' => :text,
-                     'ca_file' => :text, 'timeout' => :leaf }.freeze
+                     'ca_file' => :text, 'timeout' => :leaf, 'insecure' => :leaf }.freeze
 
     # The MKIT_* variables of the environment as the hash they stand for in the `mkit` section of the file:
     # MKIT_MY_NETWORK_IP=10.1.0.1 is { 'my_network' => { 'ip' => '10.1.0.1' } }.

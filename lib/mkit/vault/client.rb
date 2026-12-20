@@ -54,8 +54,7 @@ module MKIt
 
       # what is under a path: the secrets, and the paths that go on (they end with /). [] when there is nothing.
       def list(reference)
-        base = @settings.kv_version == 2 ? "/v1/#{reference.mount}/metadata/#{reference.path}" : data_path(reference)
-        request(Net::HTTP::Get, "#{base}?list=true", reference, 'list').dig('data', 'keys') || []
+        request(Net::HTTP::Get, "#{list_path(reference)}?list=true", reference, 'list').dig('data', 'keys') || []
       rescue NotFound
         []
       end
@@ -109,6 +108,12 @@ module MKIt
       end
 
       # KV v2 has /data/ between the mount and the path
+      # the folder, with the / the vault wants after a mount (and nothing more when the path is empty)
+      def list_path(reference)
+        base = @settings.kv_version == 2 ? "/v1/#{reference.mount}/metadata/" : "/v1/#{reference.mount}/"
+        "#{base}#{reference.path}"
+      end
+
       def data_path(reference)
         @settings.kv_version == 2 ? "/v1/#{reference.mount}/data/#{reference.path}" : "/v1/#{reference.mount}/#{reference.path}"
       end
@@ -132,6 +137,7 @@ module MKIt
         http.open_timeout = http.read_timeout = @settings.timeout
         http.use_ssl = uri.scheme == 'https'
         http.ca_file = @settings.ca_file if http.use_ssl? && @settings.ca_file
+        http.verify_mode = OpenSSL::SSL::VERIFY_NONE if http.use_ssl? && @settings.insecure
         http
       end
 
