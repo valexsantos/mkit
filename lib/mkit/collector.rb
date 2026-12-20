@@ -170,13 +170,15 @@ module MKIt
 
     def keep(container, sample, now)
       series = (@samples[container] ||= [])
-      series.clear if series.any? && counter_went_down?(series.last, sample)
+      series.clear if series.any? && counter_went_down?(series, sample)
       series << sample
       series.shift while series.first.at < now - @settings.dig('window')
     end
 
-    def counter_went_down?(last, sample)
-      last.stats.cpu_seconds && sample.stats.cpu_seconds && sample.stats.cpu_seconds < last.stats.cpu_seconds
+    # compared with the last reading that had a CPU (one with the memory alone may sit between)
+    def counter_went_down?(series, sample)
+      last = series.reverse_each.find { |kept| kept.stats.cpu_seconds }
+      last && sample.stats.cpu_seconds && sample.stats.cpu_seconds < last.stats.cpu_seconds
     end
 
     def reading_of(target)
@@ -196,7 +198,8 @@ module MKIt
       first = series.find { |sample| sample.at >= latest.at - @settings.dig('rate_window') }
       return nil if first.equal?(latest) || first.stats.cpu_seconds.nil? || latest.stats.cpu_seconds.nil?
 
-      (latest.stats.cpu_seconds - first.stats.cpu_seconds) / (latest.at - first.at)
+      used = latest.stats.cpu_seconds - first.stats.cpu_seconds
+      used.negative? ? nil : used / (latest.at - first.at)
     end
   end
 end

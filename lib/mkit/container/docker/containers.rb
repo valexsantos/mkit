@@ -28,6 +28,8 @@ module MKIt
           @mapper = mapper
           @throttling = throttling
           @cgroup_root = cgroup_root
+          @warned = {}
+          @warn_lock = Mutex.new
         end
 
         # Equivalent of `docker run -d`.
@@ -145,7 +147,12 @@ module MKIt
         def with_throttling(stats, id)
           path = cgroup_path(id)
           throttling = path && Container::CpuStat.read(File.join(@cgroup_root, path, 'cpu.stat'))
-          throttling ? Stats.new(**stats.to_h, **throttling) : stats
+          return Stats.new(**stats.to_h, **throttling) if throttling
+
+          warn_once(:unreadable, 'collector.throttling is cgroup, but the cgroup of a container could not be read (the daemon ' \
+                                 'is not on the host of the runtime, it has no permission, or the host has cgroup v1): ' \
+                                 'the CPU throttling is left out')
+          stats
         end
 
         # what the daemon says of its cgroups, asked until it answers and then kept; nothing but v2 with a known driver
@@ -154,15 +161,14 @@ module MKIt
           return false unless %w[systemd cgroupfs].include?(@cgroup_driver)
           return true if @cgroup_version.to_s == '2'
 
-          warn_once_about_cgroups(@cgroup_version)
+          warn_once(:version, "the CPU throttling is read from cgroup v2, the runtime has v#{@cgroup_version}: it is left out")
           false
         end
 
-        def warn_once_about_cgroups(version)
-          return if @warned
-
-          @warned = true
-          MKItLogger.warn("the CPU throttling is read from cgroup v2, the runtime has v#{version}: it is left out")
+        # one line of the log for a thing that would be said at every reading of every pod (the readings run together)
+        def warn_once(key, message)
+          first = @warn_lock.synchronize { @warned[key] ? false : (@warned[key] = true) }
+          MKItLogger.warn(message) if first
         end
 
         def inspect_raw(id)

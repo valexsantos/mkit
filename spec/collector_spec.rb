@@ -104,6 +104,17 @@ describe MKIt::Collector do
       assert_nil reading('web-1').cpu_cores
     end
 
+    it 'is never negative, even with a reading that has no CPU between a high counter and a low one' do
+      containers.uses('c1', cpu_seconds: 10.0)
+      tick(0)
+      containers.uses('c1', cpu_seconds: nil, memory_bytes: 5)
+      tick(15)
+      containers.uses('c1', cpu_seconds: 2.0)
+      tick(15)
+
+      assert_nil reading('web-1').cpu_cores
+    end
+
     it 'only looks at the last rate_window seconds' do
       containers.uses('c1', cpu_seconds: 0.0)
       tick(0)

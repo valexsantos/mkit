@@ -125,6 +125,34 @@ describe 'the cgroup of a container' do
       refute_nil stats.cpu_seconds
     end
 
+    it 'says once, not at every reading, that it could not read the cgroup (the daemon is not on the host of the runtime, or cgroup v1)' do
+      client.stubs(:get).with('/containers/abc/stats', { stream: false, 'one-shot': true }).returns(stats_payload)
+      client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json')
+            .returns('State' => { 'CgroupPath' => '/machine.slice/libpod-gone.scope' })
+      MKItLogger.expects(:warn).once
+      containers = MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root)
+
+      3.times { containers.stats('abc') }
+    end
+
+    it 'says it as well when the runtime does not say the cgroup' do
+      client.stubs(:get).with('/containers/abc/stats', { stream: false, 'one-shot': true }).returns(stats_payload)
+      client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json').returns(nil)
+      MKItLogger.expects(:warn).once
+      containers = MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root)
+
+      2.times { containers.stats('abc') }
+    end
+
+    it 'does not say it when the throttling was read' do
+      client.stubs(:get).with('/containers/abc/stats', { stream: false, 'one-shot': true }).returns(stats_payload)
+      client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json')
+            .returns('State' => { 'CgroupPath' => '/machine.slice/libpod-x.scope' })
+      MKItLogger.expects(:warn).never
+
+      MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root).stats('abc')
+    end
+
     it 'has no throttling when the cgroup cannot be read' do
       asks_for_the_stats
       client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json')

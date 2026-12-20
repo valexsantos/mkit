@@ -25,7 +25,9 @@ module MKIt
 
     def self.validate_windows(settings)
       interval, window, rate = %w[interval window rate_window].map { |key| settings.dig(key) }
-      fail_with('rate_window', "must be at least the interval (#{interval}) to have two readings in it") if rate < interval
+      # the readings are a little more than an interval apart (the loop waits after each one), so a window of one
+      # interval would never have two
+      fail_with('rate_window', "must be at least two intervals (#{interval * 2}) to have two readings in it") if rate < interval * 2
       fail_with('window', "must be at least two intervals (#{interval * 2})") if window < interval * 2
       fail_with('rate_window', "must not be longer than the window (#{window}) the readings are kept for") if rate > window
     end

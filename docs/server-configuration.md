@@ -169,7 +169,7 @@ mkit:
   collector:
     interval: 15            # seconds between the readings of the pods
     window: 120             # seconds of readings kept for each container (memory only: nothing is written to the database)
-    rate_window: 60         # seconds the CPU in use is averaged over: a peak shorter than this is spread out
+    rate_window: 60         # about this many seconds the CPU in use is averaged over (two intervals at least): a shorter peak is spread out
     throttling: calculated  # where the CPU throttling comes from: calculated, or cgroup (see metrics)
 ```
 

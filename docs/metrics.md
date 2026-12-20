@@ -60,8 +60,9 @@ The CPU and memory of the pods are not asked of the runtime at each scrape: a co
 the history is Prometheus's. A pod it could not read (gone, the runtime did not answer) has no sample, and what is older than
 three intervals is not said, so `mkit_collector_age_seconds` is never far behind what the numbers are.
 
-The CPU in use of a pod (`mkit_pod_cpu_saturation_ratio`, `mkit_service_cpu_utilization_ratio`) is its CPU over the last
-`collector.rate_window` seconds (60), so a peak shorter than that is spread out.
+The CPU in use of a pod (`mkit_pod_cpu_saturation_ratio`, `mkit_service_cpu_utilization_ratio`) is its CPU over about the last
+`collector.rate_window` seconds (60: the readings in it, which are a little more than an interval apart), so a peak shorter than
+that is spread out.
 
 ### CPU throttling
 

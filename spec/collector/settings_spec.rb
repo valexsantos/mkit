@@ -31,6 +31,16 @@ describe 'MKIt::Collector.settings' do
     assert_match(/rate_window/, error.message)
   end
 
+  it 'refuses a rate window of one interval: the readings are a little more than an interval apart, so it never has two' do
+    error = assert_raises(MKIt::InvalidConfigurationException) { settings({ 'interval' => 15, 'rate_window' => 15 }) }
+
+    assert_match(/two intervals/, error.message)
+  end
+
+  it 'takes a rate window of two intervals' do
+    assert_equal 30, settings({ 'interval' => 15, 'rate_window' => 30 }).dig('rate_window')
+  end
+
   it 'refuses a rate window longer than the samples it keeps' do
     assert_raises(MKIt::InvalidConfigurationException) { settings({ 'window' => 60, 'rate_window' => 90 }) }
   end
