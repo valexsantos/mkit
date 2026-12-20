@@ -196,6 +196,9 @@ The containers of a service get its `environment` plus the variables of every po
 service wins. The environment of a container is fixed when it is created: [`mkit rollout`](rollouts.md#mkit-rollout)
 gives new values to the pods that are running.
 
+A value can be a reference to a secret of a vault (`DB_PASS: vault://mkit/secret/db/api#PASS`): the container gets the
+secret, and the definition keeps only the reference. See [secrets in a vault](vault.md).
+
 ## How a pod leaves
 
 `drain_seconds` and `termination_grace_seconds` set how a pod leaves when it is replaced or removed. They are integers of

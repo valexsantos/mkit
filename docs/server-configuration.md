@@ -214,6 +214,20 @@ valid one (letters, digits and `_`, not starting with a digit). There is no esca
 
 The `environment` of a **service** is not expanded: there a `$` is just a `$`.
 
+### Vault
+
+The vaults a service may refer to (`vault://<name>/...`): one block per name, with `address`, a `token` or `token_file`,
+and optionally `kv_version` (1 or 2, default 2), `ca_file` and `timeout` (seconds, default 5). See [secrets in a
+vault](vault.md). There is none by default.
+
+```yaml
+mkit:
+  vault:
+    mkit:
+      address: http://127.0.0.1:8200
+      token_file: /etc/mkit/vault.token
+```
+
 ### The certificate
 
 The first time it runs, `mkitd` makes a self-signed certificate (`mkit.crt`, with `mkit.key`, and `mkit.pem` for HAProxy) that is
@@ -247,6 +261,7 @@ joined by `_`:
 | `MKIT_POD_TERMINATION_GRACE_SECONDS=30` | `pod.termination_grace_seconds` |
 | `MKIT_WORKFLOW_STEPS_CREATE_POD_RUN_CONTAINER_RETRIES=2` | `workflow.steps.create_pod.run_container.retries` |
 | `MKIT_POD_ENVIRONMENT_OTEL_EXPORTER_OTLP_ENDPOINT=http://otel:4317` | `pod.environment.OTEL_EXPORTER_OTLP_ENDPOINT` |
+| `MKIT_VAULT_MKIT_ADDRESS=http://v:8200` | `vault.mkit.address` (the name of the vault is what comes before the field) |
 | `MKIT_CLIENTS=id1,id2` | `clients` (a list of ids, which replaces the list of the file) |
 
 - **Precedence:** environment, then the file, then the defaults. A key the environment does not set keeps what the file says.

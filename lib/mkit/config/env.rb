@@ -11,6 +11,7 @@ module MKIt
     #   :list  `clients`: comma separated ids
     #   :free  a map whose keys are free text (pod.environment)
     #   :steps workflow.steps: the names come from the workflow definitions
+    #   :vaults vault: a map of vaults (free names), each with the fields of VAULT_FIELDS
     # A new key of the configuration needs an entry here (a spec checks config/mkit_config.yml).
     KEYS = {
       'name' => :text,
@@ -33,8 +34,13 @@ module MKIt
       'jobs' => { 'interval' => :leaf, 'threads' => :leaf },
       'pod' => { 'drain_seconds' => :leaf, 'termination_grace_seconds' => :leaf, 'environment' => :free },
       'tls' => { 'names' => :leaf, 'validity_days' => :leaf },
+      'vault' => :vaults,
       'clients' => :list
     }.freeze
+
+    # the fields of a vault of the `vault` section: the kind of value each one holds
+    VAULT_FIELDS = { 'address' => :text, 'kv_version' => :leaf, 'token' => :text, 'token_file' => :text,
+                     'ca_file' => :text, 'timeout' => :leaf }.freeze
 
     # The MKIT_* variables of the environment as the hash they stand for in the `mkit` section of the file:
     # MKIT_MY_NETWORK_IP=10.1.0.1 is { 'my_network' => { 'ip' => '10.1.0.1' } }.
@@ -93,7 +99,7 @@ module MKIt
 
       # a section, a free map and workflow.steps hold keys; the others are the value
       def holder?(node)
-        node.is_a?(Hash) || %i[free steps].include?(node)
+        node.is_a?(Hash) || %i[free steps vaults].include?(node)
       end
 
       def descend(node, rest, path)
@@ -104,7 +110,18 @@ module MKIt
         case node
         when Hash then readings(rest, node, path)
         when :free then [[path + [rest.join('_')], :text]]
+        when :vaults then vault_readings(rest.map(&:downcase), path)
         else step_readings(rest.map(&:downcase), path)
+        end
+      end
+
+      # vault.<name>.<field>: the field is the end of the variable (it may have a `_`), the rest is the name of the vault
+      def vault_readings(rest, path)
+        VAULT_FIELDS.filter_map do |field, kind|
+          words = field.split('_')
+          next if rest.size <= words.size || rest.last(words.size) != words
+
+          [path + [rest.first(rest.size - words.size).join('_'), field], kind]
         end
       end
 

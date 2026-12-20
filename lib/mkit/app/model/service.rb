@@ -11,6 +11,7 @@ require 'mkit/container/registry'
 require 'mkit/mkit_interface'
 require 'mkit/status'
 require 'mkit/termination'
+require 'mkit/vault/resolver'
 require 'mkit/utils'
 require 'mkit/ctypes'
 require 'mkit/app/model/pool'
@@ -46,6 +47,7 @@ class Service < ActiveRecord::Base
   # others when the transaction commits, so two services created together could get the same address or name.
   def self.create(yaml)
     config = yaml["service"]
+    MKIt::Vault::Resolver.validate(config['environment']) # before anything is reserved or saved
     Pool.reserving do
       raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config['name']).nil?
 
@@ -138,6 +140,7 @@ class Service < ActiveRecord::Base
   end
 
   def update!(yaml)
+    MKIt::Vault::Resolver.validate(yaml['service']['environment']) # before anything is saved
     ActiveRecord::Base.transaction do
       config = yaml["service"]
       raise MKIt::ServiceNameMismatch.new unless config['name'] == self.name
