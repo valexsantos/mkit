@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'mkit/app/helpers/metrics'
+require 'mkit/collector'
 
 describe MKIt::Metrics do
   let(:pod) { { 'name' => 'web-1', 'phase' => 'RUNNING', 'restarts' => 2 } }
@@ -23,33 +24,90 @@ describe MKIt::Metrics do
   end
 
   describe 'what each pod uses' do
+    def reading(**values)
+      MKIt::Collector::Reading.new(**{ service: 'web', pod: 'web-1', container: 'c1', cpu_seconds: 12.5, memory_bytes: 4096 }.merge(values))
+    end
+
     let(:readings) do
-      [{ service: 'web', pod: 'web-1', cpu_seconds: 12.5, memory_bytes: 4096, memory_limit_bytes: 134_217_728 },
-       { service: 'db', pod: 'db-1', cpu_seconds: 0.25, memory_bytes: 8192, memory_limit_bytes: nil }]
+      [reading(cpu_cores: 0.2, cpu_request_cores: 0.25, cpu_limit_cores: 0.5, memory_request_bytes: 1024, memory_limit_bytes: 134_217_728),
+       reading(service: 'db', pod: 'db-1', cpu_seconds: 0.25, memory_bytes: 8192)]
     end
 
     it 'says the CPU as a counter and the memory as gauges, by service and pod' do
-      text = metrics(pod_stats: readings)
+      text = metrics(readings: readings)
 
       assert_includes text, "# TYPE mkit_pod_cpu_usage_seconds_total counter\n"
       assert_includes text, %(mkit_pod_cpu_usage_seconds_total{service="web",pod="web-1"} 12.5\n)
       assert_includes text, "# TYPE mkit_pod_memory_usage_bytes gauge\n"
       assert_includes text, %(mkit_pod_memory_usage_bytes{service="db",pod="db-1"} 8192\n)
-      assert_includes text, "# TYPE mkit_pod_memory_limit_bytes gauge\n"
     end
 
-    it 'says the limit only of the pods whose service has one' do
-      text = metrics(pod_stats: readings)
+    it 'says what the service asks for, only for the pods whose service asks it' do
+      text = metrics(readings: readings)
 
+      assert_includes text, %(mkit_pod_cpu_request_cores{service="web",pod="web-1"} 0.25\n)
+      assert_includes text, %(mkit_pod_cpu_limit_cores{service="web",pod="web-1"} 0.5\n)
+      assert_includes text, %(mkit_pod_memory_request_bytes{service="web",pod="web-1"} 1024\n)
       assert_includes text, %(mkit_pod_memory_limit_bytes{service="web",pod="web-1"} 134217728\n)
+      refute_includes text, 'mkit_pod_cpu_limit_cores{service="db"'
       refute_includes text, 'mkit_pod_memory_limit_bytes{service="db"'
+    end
+
+    it 'says the CPU in use against its limit (1 is held back by it), where there is a limit and a rate' do
+      text = metrics(readings: readings)
+
+      assert_includes text, %(mkit_pod_cpu_saturation_ratio{service="web",pod="web-1"} 0.4\n)
+      refute_includes text, 'mkit_pod_cpu_saturation_ratio{service="db"'
+    end
+
+    it 'says the throttling only when it was read (the cgroup), as counters' do
+      text = metrics(readings: [reading(periods: 82, throttled_periods: 81, throttled_seconds: 1.5), reading(pod: 'web-2')])
+
+      assert_includes text, "# TYPE mkit_pod_cpu_throttled_periods_total counter\n"
+      assert_includes text, %(mkit_pod_cpu_periods_total{service="web",pod="web-1"} 82\n)
+      assert_includes text, %(mkit_pod_cpu_throttled_periods_total{service="web",pod="web-1"} 81\n)
+      assert_includes text, %(mkit_pod_cpu_throttled_seconds_total{service="web",pod="web-1"} 1.5\n)
+      refute_includes text, 'cpu_periods_total{service="web",pod="web-2"'
+    end
+
+    it 'says nothing of the throttling when no pod has it' do
+      refute_match(/throttled|cpu_periods/, metrics(readings: readings))
     end
 
     it 'says nothing of it when no pod was read (the runtime is down, or nothing runs)' do
       text = metrics
 
-      refute_includes text, 'mkit_pod_cpu_usage'
+      refute_includes text, 'mkit_pod_cpu'
       refute_includes text, 'mkit_pod_memory'
+    end
+  end
+
+  describe 'what a service uses, and how it may grow' do
+    it 'says the CPU of a service over what it requested' do
+      text = metrics(utilization: { 'web' => 0.6, 'db' => nil })
+
+      assert_includes text, "# TYPE mkit_service_cpu_utilization_ratio gauge\n"
+      assert_includes text, %(mkit_service_cpu_utilization_ratio{service="web"} 0.6\n)
+      refute_includes text, 'mkit_service_cpu_utilization_ratio{service="db"'
+    end
+
+    it 'says the least and the most of pods of each service' do
+      text = metrics(replicas: { 'web' => { min: 2, max: 5 }, 'db' => { min: 1, max: nil } })
+
+      assert_includes text, %(mkit_service_replicas{service="web",kind="min"} 2\n)
+      assert_includes text, %(mkit_service_replicas{service="web",kind="max"} 5\n)
+      assert_includes text, %(mkit_service_replicas{service="db",kind="min"} 1\n)
+      refute_includes text, 'mkit_service_replicas{service="db",kind="max"'
+    end
+  end
+
+  describe 'how old what it says is' do
+    it 'says the seconds since the pods were read' do
+      assert_includes metrics(age: 3.5), "mkit_collector_age_seconds 3.5\n"
+    end
+
+    it 'says nothing before the first reading' do
+      refute_includes metrics, 'mkit_collector_age_seconds'
     end
   end
 

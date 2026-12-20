@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'mkit/collector'
 require 'rack/test'
 require 'sinatra/base'
 require 'json'
@@ -34,7 +35,7 @@ describe ApiController do
   ApiVolume = Struct.new(:name, :ctype)
   ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas,
                           :resource)
-  ApiResource = Struct.new(:memory_limits)
+  ApiResource = Struct.new(:memory_limits, :max_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
   Ingress = Struct.new(:frontends) unless defined?(Ingress)
 
@@ -585,6 +586,8 @@ describe ApiController do
   end
 
   describe 'metrics' do
+    let(:readings) { [] }
+    let(:collector) { stub('collector', readings: readings, age: nil) }
     let(:info) do
       MKIt::Container::SystemInfo.new(name: 'h', version: '29', api_version: '1.57', os: 'L', kernel: '5', driver: 'overlay2',
                                       root_dir: '/d', cpus: 1, memory: 1, containers_total: 2, containers_running: 1, images: 1)
@@ -596,86 +599,64 @@ describe ApiController do
       MKIt::DatabaseStatus.stubs(:current).returns(stub(to_h: { 'bytes' => 10, 'jobs' => {} }))
       runtime = stub('runtime', system: system)
       MKIt::Container::Registry.stubs(:api).returns(runtime)
+      MKIt::System.stubs(:[]).with(:collector).returns(collector)
+      collector.stubs(:utilization).returns(nil)
     end
 
     let(:system) { stub('system') }
 
     describe 'the pods' do
-      let(:containers) { mock('containers') }
-      let(:runtime) { stub('runtime', system: system, containers: containers) }
-
-      def running_pod(name, container)
-        ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil, 0, container)
+      let(:runtime) { stub('runtime', system: system) }
+      def reading(**values)
+        MKIt::Collector::Reading.new(**{ service: 'web', pod: 'web-1', container: 'c1', cpu_seconds: 3.5,
+                                         memory_bytes: 2048 }.merge(values))
       end
 
       before do
         MKIt::Container::Registry.stubs(:api).returns(runtime)
-        # a reader of its own: the one of the class keeps what it read for a few seconds, across the specs
-        ApiController.set :pod_stats, MKIt::PodStats.new(containers: MKIt::RuntimeContainers.new, ttl: 0)
         system.stubs(:info).returns(info)
+        collector.stubs(:age).returns(4.0)
       end
 
-      it 'says the CPU and memory of the pods that run, with the limit of the service' do
-        pods = [running_pod('web-1', 'c1')]
-        MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 1, 'load' => nil, 'memory' => nil }))
-        Service.stubs(:all).returns([service(pods: pods).tap { |s| s.resource = ApiResource.new('128m') }])
-        containers.expects(:stats).with('c1').returns(MKIt::Container::Stats.new(cpu_seconds: 3.5, memory_bytes: 2048))
-        get '/metrics'
+      describe 'with the collector having read them' do
+        let(:readings) { [reading(cpu_request_cores: 0.25, memory_limit_bytes: 134_217_728), reading(pod: 'web-2', cpu_seconds: 1.0)] }
 
-        assert_equal 200, last_response.status
-        assert_includes last_response.body, %(mkit_pod_cpu_usage_seconds_total{service="web",pod="web-1"} 3.5\n)
-        assert_includes last_response.body, %(mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 2048\n)
-        assert_includes last_response.body, %(mkit_pod_memory_limit_bytes{service="web",pod="web-1"} 134217728\n)
+        it 'says what the collector read, without asking the runtime for it' do
+          Service.stubs(:all).returns([service])
+          get '/metrics'
+
+          assert_equal 200, last_response.status
+          assert_includes last_response.body, %(mkit_pod_cpu_usage_seconds_total{service="web",pod="web-1"} 3.5\n)
+          assert_includes last_response.body, %(mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 2048\n)
+          assert_includes last_response.body, %(mkit_pod_cpu_request_cores{service="web",pod="web-1"} 0.25\n)
+          assert_includes last_response.body, %(mkit_pod_memory_limit_bytes{service="web",pod="web-1"} 134217728\n)
+          assert_includes last_response.body, "mkit_collector_age_seconds 4.0\n"
+        end
+
+        it 'says the CPU utilization of each service, and the pods it may have' do
+          Service.stubs(:all).returns([service.tap { |s| s.resource = ApiResource.new('128m', 5)
+                                      s.min_replicas = 2 }])
+          collector.stubs(:utilization).with('web').returns(0.6)
+          get '/metrics'
+
+          assert_includes last_response.body, %(mkit_service_cpu_utilization_ratio{service="web"} 0.6\n)
+          assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="min"} 2\n)
+          assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="max"} 5\n)
+        end
       end
 
-      it 'has no limit for a service that has none, and still says the usage' do
-        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'c1')])])
-        containers.stubs(:stats).returns(MKIt::Container::Stats.new(cpu_seconds: 1.0, memory_bytes: 10))
-        get '/metrics'
+      describe 'with the collector having read none (the runtime is down, or nothing runs)' do
+        it 'answers without the pods' do
+          Service.stubs(:all).returns([service])
+          system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
+          collector.stubs(:age).returns(nil)
+          get '/metrics'
 
-        assert_includes last_response.body, 'mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 10'
-        refute_includes last_response.body, 'mkit_pod_memory_limit_bytes'
-      end
-
-      it 'has no limit for a service whose limit is 0m (the runtime reads 0 as no limit)' do
-        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'c1')]).tap { |s| s.resource = ApiResource.new('0m') }])
-        containers.stubs(:stats).returns(MKIt::Container::Stats.new(cpu_seconds: 1.0, memory_bytes: 10))
-        get '/metrics'
-
-        assert_includes last_response.body, 'mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 10'
-        refute_includes last_response.body, 'mkit_pod_memory_limit_bytes'
-      end
-
-      it 'does not ask for a pod that does not run or has no container yet' do
-        stopped = running_pod('web-2', 'c2').tap { |p| p.live = false }
-        Service.stubs(:all).returns([service(pods: [stopped, running_pod('web-3', nil)])])
-        containers.expects(:stats).never
-        get '/metrics'
-
-        assert_equal 200, last_response.status
-        refute_includes last_response.body, 'mkit_pod_cpu_usage'
-      end
-
-      it 'leaves out a pod whose container is gone and says the others' do
-        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'gone'), running_pod('web-2', 'c2')])])
-        containers.stubs(:stats).with('gone').returns(nil)
-        containers.stubs(:stats).with('c2').returns(MKIt::Container::Stats.new(cpu_seconds: 1.0, memory_bytes: 10))
-        get '/metrics'
-
-        assert_equal 200, last_response.status
-        refute_includes last_response.body, 'pod="web-1"} 10'
-        assert_includes last_response.body, 'mkit_pod_memory_usage_bytes{service="web",pod="web-2"} 10'
-      end
-
-      it 'answers without the pods when the runtime does not answer' do
-        Service.stubs(:all).returns([service(pods: [running_pod('web-1', 'c1')])])
-        system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
-        containers.expects(:stats).never
-        get '/metrics'
-
-        assert_equal 200, last_response.status
-        assert_includes last_response.body, "mkit_runtime_up 0\n"
-        refute_includes last_response.body, 'mkit_pod_cpu_usage'
+          assert_equal 200, last_response.status
+          assert_includes last_response.body, "mkit_runtime_up 0\n"
+          refute_includes last_response.body, 'mkit_pod_cpu_usage'
+          refute_includes last_response.body, 'mkit_collector_age'
+        end
       end
     end
 

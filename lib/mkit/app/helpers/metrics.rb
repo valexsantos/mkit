@@ -10,11 +10,16 @@ module MKIt
     CONTENT_TYPE = 'text/plain; version=0.0.4; charset=utf-8'
 
     # services: [ApiPresenters.service]; host, health, database: the hashes of the overview; runtime:
-    # ApiPresenters.system, nil when the runtime does not answer; uptime in seconds; pod_stats: what MKIt::PodStats#read gave
+    # ApiPresenters.system, nil when the runtime does not answer; uptime in seconds. What the pods use comes from the
+    # collector (MKIt::Collector): readings are its Readings, age the seconds since it read, utilization the CPU in use
+    # over the requested of each service ({ name => ratio or nil }), replicas { name => { min:, max: } }.
     # rubocop:disable Metrics/ParameterLists -- each one is a different source of the picture, injected to be tested
-    def initialize(services:, host:, health:, database:, runtime:, uptime:, pod_stats: [])
+    def initialize(services:, host:, health:, database:, runtime:, uptime:, readings: [], age: nil, utilization: {}, replicas: {})
       @services = services
-      @pod_stats = pod_stats
+      @readings = readings
+      @age = age
+      @utilization = utilization
+      @replicas = replicas
       @host = host
       @health = health
       @database = database
@@ -30,6 +35,10 @@ module MKIt
       services
       pods
       pod_usage
+      pod_resources
+      pod_throttling
+      service_scale
+      collector
       loops
       jobs
       host
@@ -69,13 +78,46 @@ module MKIt
 
     # what the container of each pod uses; the samples that are nil (no limit, nothing read) are not said
     def pod_usage
-      by_pod = ->(key) { @pod_stats.map { |reading| [{ service: reading[:service], pod: reading[:pod] }, reading[key]] } }
       family('mkit_pod_cpu_usage_seconds_total', 'counter', 'CPU time the container of a pod has used, in seconds.',
-             by_pod.call(:cpu_seconds))
+             by_pod(&:cpu_seconds))
       gauge('pod_memory_usage_bytes', 'Memory the container of a pod holds, without the cache the kernel can take back.',
-            by_pod.call(:memory_bytes))
+            by_pod(&:memory_bytes))
+    end
+
+    # what the service of a pod asks for, and how much of the CPU limit the pod is using (1: held back by it)
+    def pod_resources
+      gauge('pod_cpu_request_cores', 'CPU the service of a pod requests, in cores.', by_pod(&:cpu_request_cores))
+      gauge('pod_cpu_limit_cores', 'CPU limit of the service of a pod, in cores (a service without one has none).',
+            by_pod(&:cpu_limit_cores))
+      gauge('pod_cpu_saturation_ratio', 'CPU in use over the CPU limit of a pod: near 1 it is held back by the limit.',
+            by_pod { |r| r.cpu_cores && r.cpu_limit_cores && r.cpu_cores / r.cpu_limit_cores })
+      gauge('pod_memory_request_bytes', 'Memory the service of a pod requests.', by_pod(&:memory_request_bytes))
       gauge('pod_memory_limit_bytes', 'Memory limit of the service of a pod (a pod of a service without one has none).',
-            by_pod.call(:memory_limit_bytes))
+            by_pod(&:memory_limit_bytes))
+    end
+
+    # read from the cgroup of the container (collector.throttling: cgroup); the runtime API says zero for it
+    def pod_throttling
+      family('mkit_pod_cpu_periods_total', 'counter', 'Periods of the CPU quota of a pod.', by_pod(&:periods))
+      family('mkit_pod_cpu_throttled_periods_total', 'counter', 'Periods of the CPU quota in which a pod was held back.',
+             by_pod(&:throttled_periods))
+      family('mkit_pod_cpu_throttled_seconds_total', 'counter', 'Seconds a pod was held back by its CPU limit.',
+             by_pod(&:throttled_seconds))
+    end
+
+    def by_pod
+      @readings.map { |reading| [{ service: reading.service, pod: reading.pod }, yield(reading)] }
+    end
+
+    def service_scale
+      gauge('service_cpu_utilization_ratio', 'CPU the pods of a service use over what they requested (1: all of it).',
+            @utilization.map { |service, ratio| [{ service: service }, ratio] })
+      gauge('service_replicas', 'Least and most pods of a service.',
+            @replicas.flat_map { |service, range| range.map { |kind, value| [{ service: service, kind: kind }, value] } })
+    end
+
+    def collector
+      gauge('collector_age_seconds', 'Seconds since the pods were read for these numbers.', [[{}, @age&.round(3)]])
     end
 
     def loops

@@ -16,7 +16,6 @@ require 'mkit/app/helpers/prune'
 require 'mkit/app/helpers/overview'
 require 'mkit/app/helpers/database_status'
 require 'mkit/app/helpers/metrics'
-require 'mkit/app/helpers/pod_stats'
 
 # The JSON API (see docs/api.md). It sits behind the same X-API-KEY filter as the rest of the server; only its own
 # paths (/api/v1/...) answer errors as JSON, the text endpoints of the other controllers keep their format.
@@ -28,8 +27,6 @@ class ApiController < MKIt::Server
   # what the container runtime says of itself and what it stores is worked out by the runtime when asked, and can take
   # seconds: kept for a while
   set :runtime_cache, MKIt::TtlCache.new(ttl: 30)
-  # what the containers of the pods use, kept for a few seconds so that a scrape does not ask the runtime for each one
-  set :pod_stats, MKIt::PodStats.new(containers: MKIt::RuntimeContainers.new, ttl: 10, timeout: 2)
 
   helpers MKIt::ApiHelpers
 
@@ -67,12 +64,13 @@ class ApiController < MKIt::Server
   get '/metrics' do
     content_type MKIt::Metrics::CONTENT_TYPE
     srvs = services
-    runtime = runtime_info
+    collector = MKIt::System[:collector]
     MKIt::Metrics.new(
       services: srvs.map { |srv| MKIt::ApiPresenters.service(srv, now: now) }, host: MKIt::Host.new.snapshot,
       health: MKIt::Health.of(MKIt::System).to_h, database: MKIt::DatabaseStatus.current.to_h,
-      runtime: runtime, uptime: (now - settings.started_at).to_i,
-      pod_stats: runtime ? settings.pod_stats.read(pods_to_measure(srvs)) : []
+      runtime: runtime_info, uptime: (now - settings.started_at).to_i,
+      readings: collector.readings, age: collector.age,
+      utilization: srvs.to_h { |srv| [srv.name, collector.utilization(srv.name)] }, replicas: replicas_of(srvs)
     ).to_s
   end
 

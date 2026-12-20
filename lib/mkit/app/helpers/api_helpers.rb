@@ -51,20 +51,9 @@ module MKIt
       MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?)
     end
 
-    # the pods that run, with the container to ask for what they use and the memory limit of their service (nil: none)
-    def pods_to_measure(srvs)
-      srvs.flat_map do |srv|
-        limit = memory_limit_bytes(srv)
-        srv.pod.select(&:live?).map do |pod|
-          { service: srv.name, pod: pod.name, container: pod.pod_id, memory_limit_bytes: limit }
-        end
-      end
-    end
-
-    # the limit is written "512m", "512Mi" or "1Gi" (see Quantity)
-    def memory_limit_bytes(srv)
-      mib = MKIt::Quantity.mebibytes(srv.resource&.memory_limits)
-      mib * 1024 * 1024 if mib&.positive? # 0 is no limit for the runtime
+    # { service name => { min:, max: } }: the pods a service has at least, and at most (see `mkit scale`)
+    def replicas_of(srvs)
+      srvs.to_h { |srv| [srv.name, { min: srv.min_replicas, max: srv.resource&.max_replicas }] }
     end
 
     # the YAML of a service in the body of the request (what `mkit create` reads from a file)
