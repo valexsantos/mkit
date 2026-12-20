@@ -91,12 +91,14 @@ mkit vault test mkit [vault://mkit/secret/db/api]     # the vault answers, the t
 
 ## OpenBao as a service of mkit
 
-[`samples/vault/openbao.yml`](../samples/vault/openbao.yml) runs OpenBao as a service, with its data (integrated
+[`samples/vault/openbao.yml`](../samples/vault/openbao.yml) runs OpenBao as a service (its configuration is
+[`openbao.hcl`](../samples/vault/openbao.hcl), a file on the host), with its data (integrated
 storage, `raft`) in a managed volume: the secrets survive a restart and a new version of the pod. Unlike `-dev` mode,
 which keeps everything in memory, a server that starts is **sealed**: initialize it once and unseal it after every
-restart (or configure an auto-unseal seal in the `BAO_LOCAL_CONFIG` of the sample).
+restart (or configure an auto-unseal seal in the `openbao.hcl` of the sample).
 
 ```
+sudo install -D -m 644 samples/vault/openbao.hcl /etc/mkit/openbao/openbao.hcl   # its configuration
 mkit create samples/vault/openbao.yml
 bao operator init -key-shares=1 -key-threshold=1    # once: keep the unseal key and the root token
 bao operator unseal                                 # after every restart
