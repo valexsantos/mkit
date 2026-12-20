@@ -13,9 +13,12 @@ service:
   resources:
     max_replicas: 1
     min_replicas: 1
-  limits:
-    cpu: 1000m
-    ram: 1Gi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
   ingress:
     frontend:
     - name: frontend-5432

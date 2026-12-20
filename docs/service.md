@@ -129,30 +129,38 @@ A configuration is rejected when:
 
 ## Resources
 
-The optional `resources` section sets the number of pods and their cpu/memory limits.
+The optional `resources` section sets the number of pods, what each one asks for (`requests`) and what it may not pass (`limits`).
 
 ```yaml
 resources:
   min_replicas: 1      # default 1. Pods are reachable on the internal DNS as '<service_name>.internal'
   max_replicas: 1      # default: min_replicas
-  limits:
+  requests:            # what a pod needs: a weight when the host is short of cpu, a soft limit of memory
+    cpu: 100m
+    memory: 128Mi
+  limits:              # what a pod may not pass
     cpu: 250m          # 1000m is one cpu core
-    memory: 250m       # MiB
-    memory_swap: 250m  # memory + swap, MiB
+    memory: 256Mi      # 256m (MiB, as it always was), 256Mi or 1Gi
+    memory_swap: 256Mi # memory + swap
 ```
 
 | Field | Default | Description |
 |---|---|---|
 | `min_replicas` | `1` | pods created for the service |
 | `max_replicas` | `min_replicas` | upper bound for replicas. Nothing uses it yet: a service has `min_replicas` pods ([`mkit scale`](rollouts.md#mkit-scale) sets both) |
+| `requests.cpu` | none | what a pod needs of cpu, in millicores. It becomes the cpu weight of the container (`cpu-shares`, 1000m is 1024): it counts when the host is short of cpu, and a pod may use more than it asks, up to its limit. It is not a reservation |
+| `requests.memory` | none | what a pod needs of memory (`256m`, `256Mi` or `1Gi`). It becomes the soft limit of the container (`memory-reservation`): the kernel leaves the pod that much when the host runs out of memory. It must not pass `limits.memory` |
 | `limits.cpu` | none | cpu limit in millicores |
-| `limits.memory` | none | memory limit in MiB |
-| `limits.memory_swap` | none | memory plus swap limit in MiB |
+| `limits.memory` | none | memory limit (`256m`, `256Mi` or `1Gi`) |
+| `limits.memory_swap` | none | memory plus swap limit (same format) |
 
 ### Resource rules
 
 * `min_replicas` and `max_replicas` must be `>= 1` and `min_replicas <= max_replicas`.
-* each limit must match `\d+m` (a number followed by `m`, e.g. `250m`). Plain numbers (`500`) are rejected.
+* a cpu (limit or request) is `\d+m`, e.g. `250m`. A memory is `\d+m` (MiB, the way it was always written), `\d+Mi` or `\d+Gi`.
+  Plain numbers (`500`) are rejected.
+* `limits` and `requests` accept only the keys of the table (`ram` or `memroy` is a `400`, not something ignored), and a
+  request must not pass its limit.
 * `mkit scale` changes the replicas of a running service with no new version. The definition you update later says its own
   `min_replicas`, and that is the number the service has after the update.
 * without limits the container runs unconstrained.
