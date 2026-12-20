@@ -18,9 +18,9 @@ module MKIt
       module Api
         # mapper, containers and networks: what a runtime that speaks this API differently swaps (see Podman::Api)
         def self.build(socket: nil, mapper: Mapper, containers: Containers, networks: Networks,
-                       default_socket: DEFAULT_SOCKET)
+                       default_socket: DEFAULT_SOCKET, throttling: :calculated)
           client = Http::UnixClient.new(socket: socket || default_socket)
-          Container::Api.new(containers: containers.new(client, mapper: mapper),
+          Container::Api.new(containers: containers.new(client, mapper: mapper, throttling: throttling),
                              networks: networks.new(client, mapper: mapper),
                              volumes: Volumes.new(client, mapper: mapper), events: Events.new(client, mapper: mapper),
                              images: Images.new(client, mapper: mapper), system: System.new(client, mapper: mapper))

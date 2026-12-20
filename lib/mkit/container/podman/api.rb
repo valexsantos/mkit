@@ -13,9 +13,9 @@ module MKIt
 
       # Container runtime backed by the Docker compatible API of Podman.
       module Api
-        def self.build(socket: nil)
+        def self.build(socket: nil, throttling: :calculated)
           Docker::Api.build(socket: socket, mapper: Mapper, containers: Containers,
-                           networks: Networks, default_socket: DEFAULT_SOCKET)
+                           networks: Networks, default_socket: DEFAULT_SOCKET, throttling: throttling)
         end
       end
     end
