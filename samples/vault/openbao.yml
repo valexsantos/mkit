@@ -1,7 +1,7 @@
 ---
 # OpenBao as the vault of mkit (see docs/vault.md). The data lives in the volume: it survives a restart or a new
 # version of the pod. A started server is sealed: initialize it once (bao operator init) and unseal it after every
-# restart (bao operator unseal), or use an auto-unseal seal in openbao.hcl.
+# restart (bao operator unseal), or let it unseal itself (the seal block of openbao.hcl, see docs/vault.md).
 # Before creating it: copy openbao.hcl to /etc/mkit/openbao/ on the host.
 service:
   name: openbao

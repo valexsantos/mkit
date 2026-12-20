@@ -95,7 +95,7 @@ mkit vault test mkit [vault://mkit/secret/db/api]     # the vault answers, the t
 [`openbao.hcl`](../samples/vault/openbao.hcl), a file on the host), with its data (integrated
 storage, `raft`) in a managed volume: the secrets survive a restart and a new version of the pod. Unlike `-dev` mode,
 which keeps everything in memory, a server that starts is **sealed**: initialize it once and unseal it after every
-restart (or configure an auto-unseal seal in the `openbao.hcl` of the sample).
+restart (or [unseal it by itself](#unseal-by-itself)).
 
 ```
 sudo install -D -m 644 samples/vault/openbao.hcl /etc/mkit/openbao/openbao.hcl   # its configuration
@@ -106,6 +106,33 @@ bao operator unseal                                 # after every restart
 
 The sample listens on plain http inside the mkit network; put TLS in front, or in the listener, before a vault leaves a
 trusted network (`ca_file`, or `insecure: true` for a certificate of your own that is not trusted).
+
+### Unseal by itself
+
+A restart leaves the server sealed until someone unseals it, and the services that refer to the vault are `FAILED` meanwhile.
+The `static` seal makes OpenBao unseal itself at start, with a key kept in a file (the `seal` block, commented, at the end
+of [`openbao.hcl`](../samples/vault/openbao.hcl)):
+
+```hcl
+seal "static" {
+  current_key_id = "k1"
+  current_key    = "file:///openbao/config/unseal.key"
+}
+```
+
+```
+sudo sh -c 'openssl rand -hex 32 | tr -d "\n" > /etc/mkit/openbao/unseal.key'   # no newline at the end
+```
+
+- A new vault: `init` with `-recovery-shares=1 -recovery-threshold=1` (there are no unseal keys any more, only recovery keys).
+- A vault that is already initialized: add the block, `mkit restart openbao` (it starts sealed, in migration), and unseal it
+  once with its old key and the migration flag (`bao operator unseal -migrate`, or `"migrate": true` in `sys/unseal`). The
+  old unseal key becomes the recovery key. The secrets are kept.
+- Keep a copy of `unseal.key` somewhere else: without it the data cannot be read. The file must be readable by the user of the
+  container. The key is on the same host as the data, so it protects a copy of the volume, not an attacker on the host; for
+  that use a `transit` or a KMS seal (OpenBao documents them).
+- Everything in `/etc/mkit/openbao` is read as configuration: do not leave copies of `openbao.hcl` there (two `seal` blocks
+  are refused).
 
 ## What to know
 
