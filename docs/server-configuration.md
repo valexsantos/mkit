@@ -160,6 +160,23 @@ mkit:
     threads: 4            # jobs that run at the same time: of different services. The jobs of one service run in turn
 ```
 
+### Collector
+
+What reads the CPU and memory of the running pods into memory, for [`GET /metrics`](metrics.md) and for what scales a service:
+
+```yaml
+mkit:
+  collector:
+    interval: 15            # seconds between the readings of the pods
+    window: 120             # seconds of readings kept for each container (memory only: nothing is written to the database)
+    rate_window: 60         # seconds the CPU in use is averaged over: a peak shorter than this is spread out
+    throttling: calculated  # where the CPU throttling comes from: calculated, or cgroup (see metrics)
+```
+
+The throttling is not read from the API of the runtime: it says zero for it on Podman. `calculated` leaves it out and the
+CPU against the limit says as much; `cgroup` reads it from the cgroup of each container, so mkitd has to run on the host of
+the runtime, with cgroup v2.
+
 ### Pod
 
 What every pod gets, and how it leaves ([rollouts](rollouts.md#how-a-pod-leaves)):
