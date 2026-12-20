@@ -1024,6 +1024,201 @@
           "mode": "multi"
         }
       }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Pod CPU: usage, request and limit",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rate(mkit_pod_cpu_usage_seconds_total{service=~\"$service\"}[$__rate_interval])",
+          "legendFormat": "usage {{service}} / {{pod}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_pod_cpu_request_cores{service=~\"$service\"}",
+          "legendFormat": "request {{service}} / {{pod}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_pod_cpu_limit_cores{service=~\"$service\"}",
+          "legendFormat": "limit {{service}} / {{pod}}"
+        }
+      ],
+      "description": "Cores in use against what the service requested and its limit (a pod without a request or a limit has no line for it)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Pod CPU held back by its limit",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rate(mkit_pod_cpu_throttled_periods_total{service=~\"$service\"}[$__rate_interval]) / rate(mkit_pod_cpu_periods_total{service=~\"$service\"}[$__rate_interval])",
+          "legendFormat": "{{service}} / {{pod}}"
+        }
+      ],
+      "description": "The share of the time a pod was held back by its CPU limit (a pod without a limit has no line)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Pods of a service: least, most and ready",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_service_replicas{service=~\"$service\"}",
+          "legendFormat": "{{service}} {{kind}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_service_pods_ready{service=~\"$service\"}",
+          "legendFormat": "{{service}} ready"
+        }
+      ],
+      "description": "The least and the most pods a service may have (mkit scale), and the ones that are ready",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Age of the readings of the pods",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_collector_age_seconds",
+          "legendFormat": "age"
+        }
+      ],
+      "description": "Seconds since the daemon read the CPU and memory of the pods: it should stay near the interval of the collector (15)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ],
   "templating": {

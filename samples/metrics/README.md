@@ -20,7 +20,7 @@ Prometheus scrapes the daemon and keeps the alerts; Grafana already has Promethe
 | [alerts.yml](alerts.yml) | the rules Prometheus loads: daemon down, loop stuck, runtime down, pods not ready or restarting, pod memory near its limit, pod CPU high, job stuck |
 | [grafana-service.yml](grafana-service.yml) | Grafana as a service of MKIt, with the provisioning below, probes on `/api/health` and a volume for its data |
 | [grafana-provisioning](grafana-provisioning) | the data source (the Prometheus service) and the place the dashboard is read from |
-| [grafana-dashboard.json](grafana-dashboard.json) | the daemon: services, pods, restarts, CPU and memory of each pod (with a filter by service), jobs, database, host and runtime |
+| [grafana-dashboard.json](grafana-dashboard.json) | the daemon: services, pods, restarts, jobs, database, host and runtime; and for each pod (with a filter by service) its CPU and memory against what the service requested and its limit, how much it is held back, the CPU of a service over its request, and its least and most pods |
 | [otel-collector.yml](otel-collector.yml) | for pods that send OpenTelemetry: they push OTLP to a collector and Prometheus reads it. Not needed for the rest |
 
 To use other addresses (another `my_network.ip`, a daemon that listens elsewhere, a certificate to verify), the comments of `prometheus.yml` say what to change.
