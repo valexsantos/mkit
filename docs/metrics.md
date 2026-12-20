@@ -37,7 +37,7 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_pod_memory_request_bytes` | `service`, `pod` | the memory the service of the pod requests |
 | `mkit_pod_cpu_request_cores`, `mkit_pod_cpu_limit_cores` | `service`, `pod` | the CPU the service of the pod requests and the limit of it, in cores (`500m` is 0.5); a pod without one has no sample |
 | `mkit_pod_cpu_saturation_ratio` | `service`, `pod` | the CPU in use over the CPU limit; near 1 the pod is held back by the limit. No sample without a limit or before two readings |
-| `mkit_pod_cpu_periods_total`, `mkit_pod_cpu_throttled_periods_total`, `mkit_pod_cpu_throttled_seconds_total` | `service`, `pod` | the CPU throttling, only with [`collector.throttling: cgroup`](#cpu-throttling) |
+| `mkit_pod_cpu_periods_total`, `mkit_pod_cpu_throttled_periods_total`, `mkit_pod_cpu_throttled_seconds_total` | `service`, `pod` | the CPU throttling, for a pod with a CPU limit ([how](#cpu-throttling)) |
 | `mkit_service_cpu_utilization_ratio` | `service` | the CPU its pods use over what they requested (1 is all of it); the pods that have no rate yet do not count, and a service that requested no CPU has none |
 | `mkit_service_replicas` | `service`, `kind` (`min`, `max`) | the least and the most pods of a service ([`mkit scale`](rollouts.md#mkit-scale)) |
 | `mkit_collector_age_seconds` | | seconds since the pods were read for the numbers above |
@@ -66,15 +66,17 @@ that is spread out.
 
 ### CPU throttling
 
-A pod with a CPU limit is held back when it asks for more. The API of the runtime says `throttling_data` for it, but it is zero on
-Podman 4.9 and cannot be trusted, so it is not used. Two ways to know:
+A pod with a CPU limit is held back when it asks for more, and the three counters above say how often. Where they come from depends on
+the runtime, and there is nothing to configure:
 
-- `collector.throttling: calculated` (the default): nothing is read, and `mkit_pod_cpu_saturation_ratio` (the CPU in use over the limit) says
-  it: near 1 the pod is held back.
-- `collector.throttling: cgroup`: the collector reads the `cpu.stat` of the cgroup of each container, and the three counters above say the
-  periods of the quota, the ones the container was held back in and for how long
-  (`rate(mkit_pod_cpu_throttled_periods_total[5m]) / rate(mkit_pod_cpu_periods_total[5m])` is the share of time held back). It needs mkitd on
-  the host of the runtime, cgroup v2 and the permission to read `/sys/fs/cgroup` (mkitd runs as root).
+- **Docker** counts it and says it in its API.
+- **Podman** says zero for it in its API (4.9.3), with a limit or without one, so it is not used: mkitd reads it from the `cpu.stat` of
+  the cgroup of each container. That needs cgroup v2 and permission on `/sys/fs/cgroup` (mkitd runs as root, on the host of the
+  runtime). When it cannot, the log says so once and the counters are left out.
+
+A pod with no CPU limit has no quota, so no counters. `rate(mkit_pod_cpu_throttled_periods_total[5m]) /
+rate(mkit_pod_cpu_periods_total[5m])` is the share of time a pod was held back. `mkit_pod_cpu_saturation_ratio` says the same without
+them (the CPU in use over the limit: near 1 it is held back), on any runtime.
 
 Two alerts that come to mind:
 

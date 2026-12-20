@@ -8,10 +8,16 @@ module MKIt
     module CpuStat
       MICROSECONDS = 1_000_000.0
 
-      # the text of a cpu.stat; a value the file does not have (no CPU quota) is nil
+      NONE = { periods: nil, throttled_periods: nil, throttled_seconds: nil }.freeze
+
+      # the text of a cpu.stat; a value the file does not have is nil, and so is all of it for a cgroup with no CPU quota
+      # (it has no periods: there is nothing to be held back from)
       def self.parse(text)
         values = text.to_s.each_line.to_h { |line| line.split }
-        { periods: integer(values['nr_periods']), throttled_periods: integer(values['nr_throttled']),
+        periods = integer(values['nr_periods'])
+        return NONE.dup if periods.nil? || periods.zero?
+
+        { periods: periods, throttled_periods: integer(values['nr_throttled']),
           throttled_seconds: values['throttled_usec'] && Integer(values['throttled_usec']) / MICROSECONDS }
       end
 

@@ -54,7 +54,16 @@ module MKIt
         def stats(payload)
           memory = payload['memory_stats'] || {}
           Stats.new(cpu_seconds: nanoseconds_to_seconds(payload.dig('cpu_stats', 'cpu_usage', 'total_usage')),
-                    memory_bytes: working_set(memory))
+                    memory_bytes: working_set(memory), **throttling(payload))
+        end
+
+        # What the daemon counted of the CPU quota of the container; none for one without a quota (no periods).
+        def throttling(payload)
+          data = payload.dig('cpu_stats', 'throttling_data')
+          return {} if data.nil? || data['periods'].to_i.zero?
+
+          { periods: data['periods'], throttled_periods: data['throttled_periods'],
+            throttled_seconds: nanoseconds_to_seconds(data['throttled_time']) }
         end
 
         # an item of GET /networks, or GET /networks/{name} (which is the only one that says the containers)

@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'mkit/container/docker/containers'
 require 'mkit/container/podman/containers'
+require 'mkit/container/podman/mapper'
 
 # What a container uses now: the payloads are the ones the real daemons answered (spec/fixtures, make capture-fixtures)
 { 'docker' => [MKIt::Container::Docker::Containers, DockerFixtures],
@@ -11,6 +12,9 @@ require 'mkit/container/podman/containers'
     let(:client) { mock('client') }
     let(:containers) { klass.new(client) }
     let(:payload) { fixtures.listing('container_stats') }
+
+    # Podman also asks libpod where the cgroup of the container is (for its throttling, see cgroup_spec): none here
+    before { client.stubs(:get).with(regexp_matches(%r{/libpod/containers/})).returns(nil) if runtime == 'podman' }
 
     def asks_for_the_stats_of(id)
       client.expects(:get).with("/containers/#{id}/stats", { stream: false, 'one-shot': true })
@@ -71,11 +75,37 @@ describe MKIt::Container::Docker::Mapper do
       assert_in_delta 2.5, stats('usage' => 1).cpu_seconds, 1e-9
     end
 
+    def with_throttling(data)
+      { 'cpu_stats' => { 'cpu_usage' => { 'total_usage' => 1 }, 'throttling_data' => data } }
+    end
+
+    it 'has the throttling the daemon counted, the time held back in seconds (Docker fills it)' do
+      reading = described_class.stats(with_throttling('periods' => 85, 'throttled_periods' => 84, 'throttled_time' => 5_734_010_000))
+
+      assert_equal [85, 84, 5.73401], [reading.periods, reading.throttled_periods, reading.throttled_seconds]
+    end
+
+    it 'has none for a container with no CPU quota (no periods)' do
+      reading = described_class.stats(with_throttling('periods' => 0, 'throttled_periods' => 0, 'throttled_time' => 0))
+
+      assert_equal [nil, nil, nil], [reading.periods, reading.throttled_periods, reading.throttled_seconds]
+    end
+
     it 'leaves out what the runtime did not say (nil, not zero)' do
       reading = described_class.stats({})
 
       assert_nil reading.cpu_seconds
       assert_nil reading.memory_bytes
     end
+  end
+end
+
+describe MKIt::Container::Podman::Mapper do
+  it 'does not take the throttling of the API: Podman says zero for it, with or without a quota' do
+    payload = { 'cpu_stats' => { 'cpu_usage' => { 'total_usage' => 1 },
+                                 'throttling_data' => { 'periods' => 85, 'throttled_periods' => 84, 'throttled_time' => 5_734_010_000 } } }
+    reading = described_class.stats(payload)
+
+    assert_equal [nil, nil, nil], [reading.periods, reading.throttled_periods, reading.throttled_seconds]
   end
 end

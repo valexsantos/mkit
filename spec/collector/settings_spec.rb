@@ -12,13 +12,13 @@ describe 'MKIt::Collector.settings' do
   it 'has the defaults when the file says nothing' do
     s = settings({})
 
-    assert_equal [15, 120, 60, 'calculated'], %w[interval window rate_window throttling].map { |key| s.dig(key) }
+    assert_equal [15, 120, 60], %w[interval window rate_window].map { |key| s.dig(key) }
   end
 
   it 'takes what the file says over the defaults, and keeps the rest' do
-    s = settings({ 'interval' => 5, 'window' => 60, 'rate_window' => 20, 'throttling' => 'cgroup' })
+    s = settings({ 'interval' => 5, 'window' => 60, 'rate_window' => 20 })
 
-    assert_equal [5, 60, 20, 'cgroup'], %w[interval window rate_window throttling].map { |key| s.dig(key) }
+    assert_equal [5, 60, 20], %w[interval window rate_window].map { |key| s.dig(key) }
   end
 
   it 'refuses an interval that is not a whole number of seconds' do
@@ -49,15 +49,9 @@ describe 'MKIt::Collector.settings' do
     assert_raises(MKIt::InvalidConfigurationException) { settings({ 'interval' => 15, 'window' => 20, 'rate_window' => 15 }) }
   end
 
-  it 'refuses a throttling that is neither calculated nor cgroup' do
-    error = assert_raises(MKIt::InvalidConfigurationException) { settings({ 'throttling' => 'both' }) }
-
-    assert_match(/throttling/, error.message)
-  end
-
   it 'is set by the environment' do
-    env = MKIt::Config::Env.new({ 'MKIT_COLLECTOR_THROTTLING' => 'cgroup', 'MKIT_COLLECTOR_RATE_WINDOW' => '30' }).to_h
+    env = MKIt::Config::Env.new({ 'MKIT_COLLECTOR_INTERVAL' => '5', 'MKIT_COLLECTOR_RATE_WINDOW' => '30' }).to_h
 
-    assert_equal({ 'collector' => { 'throttling' => 'cgroup', 'rate_window' => 30 } }, env)
+    assert_equal({ 'collector' => { 'interval' => 5, 'rate_window' => 30 } }, env)
   end
 end

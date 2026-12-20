@@ -9,17 +9,13 @@ module MKIt
   #  - interval:    seconds between the readings of the pods
   #  - window:      seconds of readings kept for each container
   #  - rate_window: seconds the CPU rate is worked out over (it needs two readings in it)
-  #  - throttling:  where the CPU throttling comes from: `calculated` (the CPU against its limit, no more is read) or
-  #                 `cgroup` (the cgroup of the container, which the daemon must be able to read: same host, cgroup v2)
   class Collector
-    THROTTLING = %w[calculated cgroup].freeze
-    DEFAULTS = { 'interval' => 15, 'window' => 120, 'rate_window' => 60, 'throttling' => 'calculated' }.freeze
+    DEFAULTS = { 'interval' => 15, 'window' => 120, 'rate_window' => 60 }.freeze
 
     def self.settings(section = Config.section('collector'))
       settings = Settings.new(DEFAULTS, section)
       %w[interval window rate_window].each { |key| settings.require_integer([key], 1) }
       validate_windows(settings)
-      validate_throttling(settings)
       settings
     end
 
@@ -32,15 +28,9 @@ module MKIt
       fail_with('rate_window', "must not be longer than the window (#{window}) the readings are kept for") if rate > window
     end
 
-    def self.validate_throttling(settings)
-      return if THROTTLING.include?(settings.dig('throttling'))
-
-      fail_with('throttling', "must be one of #{THROTTLING.join(', ')}, not #{settings.dig('throttling').inspect}")
-    end
-
     def self.fail_with(key, message)
       raise InvalidConfigurationException, "MKIt :: Invalid Configuration :: collector.#{key} #{message}"
     end
-    private_class_method :validate_windows, :validate_throttling, :fail_with
+    private_class_method :validate_windows, :fail_with
   end
 end

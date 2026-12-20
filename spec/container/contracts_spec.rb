@@ -6,7 +6,7 @@ require 'mkit/container/podman/api'
 
 # Every runtime implementation must provide the whole contract.
 CONTRACTS = {
-  MKIt::Container::Containers => %i[run start stop remove find list exec logs log_path follow_logs attach_exec stats cgroup_path],
+  MKIt::Container::Containers => %i[run start stop remove find list exec logs log_path follow_logs attach_exec stats],
   MKIt::Container::Networks => %i[create find list detail attach detach remove exists?],
   MKIt::Container::Volumes => %i[create find list remove],
   MKIt::Container::Events => %i[each],

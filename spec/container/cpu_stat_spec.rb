@@ -31,6 +31,12 @@ describe MKIt::Container::CpuStat do
     assert_equal({ periods: nil, throttled_periods: nil, throttled_seconds: nil }, MKIt::Container::CpuStat.parse(only_usage))
   end
 
+  it 'says nothing for a cgroup with no CPU quota: its periods are zero, there is nothing to be held back from' do
+    no_quota = "usage_usec 10\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\n"
+
+    assert_equal({ periods: nil, throttled_periods: nil, throttled_seconds: nil }, MKIt::Container::CpuStat.parse(no_quota))
+  end
+
   it 'reads the file of a cgroup' do
     Dir.mktmpdir do |dir|
       File.write(File.join(dir, 'cpu.stat'), text)

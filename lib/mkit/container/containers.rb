@@ -21,9 +21,8 @@ module MKIt
       # attach_exec(id, cmd, detached:, tty:): starts an interactive exec, returns a bidirectional IO that also answers
       #   exit_code (Container::ExecSession). Without a tty the stream is multiplexed: stdout and stderr apart (StreamDemux)
       # stats(id): Container::Stats of the container now, nil when the container does not exist
-      # cgroup_path(id): the directory of the cgroup (v2) of the container under the cgroup root, nil when it cannot be told
       abstract_methods :run, :start, :stop, :remove, :find, :list, :exec, :logs, :log_path,
-                       :follow_logs, :attach_exec, :stats, :cgroup_path
+                       :follow_logs, :attach_exec, :stats
     end
   end
 end

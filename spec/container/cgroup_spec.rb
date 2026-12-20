@@ -6,63 +6,11 @@ require 'fileutils'
 require 'mkit/container/docker/containers'
 require 'mkit/container/podman/containers'
 
-# The throttling of a container is in its cgroup: the runtime says where, and `stats` reads it when the daemon was told to
-describe 'the cgroup of a container' do
+# Podman says zero for the throttling in its API: it is in the cgroup of the container, which libpod says where is, and `stats` reads it
+describe 'the cgroup of a Podman container' do
   let(:client) { mock('client') }
-  let(:full_id) { 'f' * 64 }
-  let(:stats_payload) { DockerFixtures.listing('container_stats') }
+  let(:stats_payload) { PodmanFixtures.listing('container_stats') }
   let(:cpu_stat) { "usage_usec 10\nnr_periods 82\nnr_throttled 81\nthrottled_usec 1535527\n" }
-
-  describe 'Docker' do
-    def docker(**options)
-      MKIt::Container::Docker::Containers.new(client, **options)
-    end
-
-    def runtime_says(driver:, version:)
-      client.stubs(:get).with('/info').returns('CgroupDriver' => driver, 'CgroupVersion' => version)
-      client.stubs(:get).with('/containers/abc/json').returns('Id' => full_id)
-    end
-
-    it 'is a scope of system.slice with the systemd driver' do
-      runtime_says(driver: 'systemd', version: '2')
-
-      assert_equal "/system.slice/docker-#{full_id}.scope", docker.cgroup_path('abc')
-    end
-
-    it 'is a directory of docker with the cgroupfs driver' do
-      runtime_says(driver: 'cgroupfs', version: '2')
-
-      assert_equal "/docker/#{full_id}", docker.cgroup_path('abc')
-    end
-
-    it 'is nil on cgroup v1, and says so once' do
-      runtime_says(driver: 'systemd', version: '1')
-      MKItLogger.expects(:warn).once
-
-      assert_nil docker.cgroup_path('abc')
-    end
-
-    it 'does not ask the runtime again what it said of its cgroups' do
-      client.expects(:get).with('/info').once.returns('CgroupDriver' => 'systemd', 'CgroupVersion' => '2')
-      client.stubs(:get).with('/containers/abc/json').returns('Id' => full_id)
-      containers = docker
-
-      2.times { containers.cgroup_path('abc') }
-    end
-
-    it 'is nil for a container that does not exist' do
-      client.stubs(:get).with('/info').returns('CgroupDriver' => 'systemd', 'CgroupVersion' => '2')
-      client.stubs(:get).with('/containers/gone/json').returns(nil)
-
-      assert_nil docker.cgroup_path('gone')
-    end
-
-    it 'is nil when the runtime does not say its cgroups' do
-      client.stubs(:get).with('/info').returns({})
-
-      assert_nil docker.cgroup_path('abc')
-    end
-  end
 
   describe 'Podman' do
     def podman(**options)
@@ -102,24 +50,16 @@ describe 'the cgroup of a container' do
       client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json')
             .returns('State' => { 'CgroupPath' => '/machine.slice/libpod-x.scope' })
 
-      stats = MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root).stats('abc')
+      stats = MKIt::Container::Podman::Containers.new(client, cgroup_root: @root).stats('abc')
 
       assert_equal [82, 81, 1.535527], [stats.periods, stats.throttled_periods, stats.throttled_seconds]
-    end
-
-    it 'does not look at the cgroup when it is told to calculate' do
-      asks_for_the_stats
-
-      stats = MKIt::Container::Podman::Containers.new(client, throttling: :calculated, cgroup_root: @root).stats('abc')
-
-      assert_equal [nil, nil, nil], [stats.periods, stats.throttled_periods, stats.throttled_seconds]
     end
 
     it 'has no throttling when the runtime does not say the cgroup, and the CPU and memory all the same' do
       asks_for_the_stats
       client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json').returns(nil)
 
-      stats = MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root).stats('abc')
+      stats = MKIt::Container::Podman::Containers.new(client, cgroup_root: @root).stats('abc')
 
       assert_nil stats.periods
       refute_nil stats.cpu_seconds
@@ -130,7 +70,7 @@ describe 'the cgroup of a container' do
       client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json')
             .returns('State' => { 'CgroupPath' => '/machine.slice/libpod-gone.scope' })
       MKItLogger.expects(:warn).once
-      containers = MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root)
+      containers = MKIt::Container::Podman::Containers.new(client, cgroup_root: @root)
 
       3.times { containers.stats('abc') }
     end
@@ -139,7 +79,7 @@ describe 'the cgroup of a container' do
       client.stubs(:get).with('/containers/abc/stats', { stream: false, 'one-shot': true }).returns(stats_payload)
       client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json').returns(nil)
       MKItLogger.expects(:warn).once
-      containers = MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root)
+      containers = MKIt::Container::Podman::Containers.new(client, cgroup_root: @root)
 
       2.times { containers.stats('abc') }
     end
@@ -150,7 +90,7 @@ describe 'the cgroup of a container' do
             .returns('State' => { 'CgroupPath' => '/machine.slice/libpod-x.scope' })
       MKItLogger.expects(:warn).never
 
-      MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root).stats('abc')
+      MKIt::Container::Podman::Containers.new(client, cgroup_root: @root).stats('abc')
     end
 
     it 'has no throttling when the cgroup cannot be read' do
@@ -158,7 +98,7 @@ describe 'the cgroup of a container' do
       client.stubs(:get).with('/v4.0.0/libpod/containers/abc/json')
             .returns('State' => { 'CgroupPath' => '/machine.slice/libpod-gone.scope' })
 
-      stats = MKIt::Container::Podman::Containers.new(client, throttling: :cgroup, cgroup_root: @root).stats('abc')
+      stats = MKIt::Container::Podman::Containers.new(client, cgroup_root: @root).stats('abc')
 
       assert_nil stats.throttled_periods
     end

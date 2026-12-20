@@ -10,13 +10,13 @@ module MKIt
       DEFAULT_RUNTIME = 'docker'
 
       BUILDERS = {
-        'docker' => ->(socket, throttling) { Docker::Api.build(socket: socket, throttling: throttling) },
-        'podman' => ->(socket, throttling) { Podman::Api.build(socket: socket, throttling: throttling) }
+        'docker' => ->(socket) { Docker::Api.build(socket: socket) },
+        'podman' => ->(socket) { Podman::Api.build(socket: socket) }
       }.freeze
 
       class << self
         def api
-          @api ||= build(nil, nil, :calculated)
+          @api ||= build(nil, nil)
         end
 
         # the name of the configured runtime (docker when none is configured)
@@ -24,25 +24,23 @@ module MKIt
           @runtime || DEFAULT_RUNTIME
         end
 
-        # Selects the runtime (and its socket) used by .api. throttling: :cgroup makes it read the CPU throttling of a
-        # container from its cgroup (see Containers#stats).
-        def configure(runtime: nil, socket: nil, throttling: :calculated)
-          @api = build(runtime, socket, throttling)
+        # Selects the runtime (and its socket) used by .api.
+        def configure(runtime: nil, socket: nil)
+          @api = build(runtime, socket)
         end
 
-        # Reads mkit.container.{runtime,socket} and mkit.collector.throttling.
+        # Reads mkit.container.{runtime,socket}.
         def configure_from(config)
           container = config['container']
-          configure(runtime: container&.dig('runtime'), socket: container&.dig('socket'),
-                    throttling: config.dig('collector', 'throttling').to_s == 'cgroup' ? :cgroup : :calculated)
+          configure(runtime: container&.dig('runtime'), socket: container&.dig('socket'))
         end
 
         private
 
-        def build(runtime, socket, throttling)
+        def build(runtime, socket)
           name = (runtime || DEFAULT_RUNTIME).to_s
           builder = BUILDERS[name] or raise Error, "unsupported container runtime '#{name}'"
-          api = builder.call(socket, throttling)
+          api = builder.call(socket)
           @runtime = name
           api
         end

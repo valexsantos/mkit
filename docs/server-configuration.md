@@ -170,12 +170,9 @@ mkit:
     interval: 15            # seconds between the readings of the pods
     window: 120             # seconds of readings kept for each container (memory only: nothing is written to the database)
     rate_window: 60         # about this many seconds the CPU in use is averaged over (two intervals at least): a shorter peak is spread out
-    throttling: calculated  # where the CPU throttling comes from: calculated, or cgroup (see metrics)
 ```
 
-The throttling is not read from the API of the runtime: it says zero for it on Podman. `calculated` leaves it out and the
-CPU against the limit says as much; `cgroup` reads it from the cgroup of each container, so mkitd has to run on the host of
-the runtime, with cgroup v2.
+Where the CPU throttling comes from depends on the runtime ([metrics](metrics.md#cpu-throttling)): there is nothing to set.
 
 ### Pod
 

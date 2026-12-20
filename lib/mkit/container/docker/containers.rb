@@ -7,7 +7,6 @@ require 'mkit/container/errors'
 require 'mkit/container/docker/payload'
 require 'mkit/container/docker/mapper'
 require 'mkit/container/docker/stream_demux'
-require 'mkit/container/cpu_stat'
 require 'mkit/container/exec_session'
 require 'mkit/container/utf8_buffer'
 
@@ -18,18 +17,10 @@ module MKIt
       class Containers < Container::Containers
         PULL_TIMEOUT = 600
 
-        CGROUP_ROOT = '/sys/fs/cgroup'
-
-        # throttling: :cgroup makes `stats` read the CPU throttling of the container from its cgroup (under cgroup_root),
-        # :calculated leaves it out (the runtime API says zero for it on Podman, see Container::CpuStat)
-        def initialize(client, mapper: Mapper, throttling: :calculated, cgroup_root: CGROUP_ROOT)
+        def initialize(client, mapper: Mapper)
           super()
           @client = client
           @mapper = mapper
-          @throttling = throttling
-          @cgroup_root = cgroup_root
-          @warned = {}
-          @warn_lock = Mutex.new
         end
 
         # Equivalent of `docker run -d`.
@@ -69,22 +60,7 @@ module MKIt
         # One reading (`one-shot`): without it the daemon samples for a second to give the CPU of a stream.
         def stats(id)
           payload = @client.get("/containers/#{id}/stats", { stream: false, 'one-shot': true })
-          return nil if payload.nil?
-
-          stats = @mapper.stats(payload)
-          @throttling == :cgroup ? with_throttling(stats, id) : stats
-        end
-
-        # Where the cgroup of the container is. Docker does not say it: it is made from the cgroup driver of the daemon
-        # (a scope of system.slice with systemd, a directory of docker with cgroupfs) and the id of the container.
-        # Only cgroup v2.
-        def cgroup_path(id)
-          return nil unless cgroup_v2?
-
-          full_id = inspect_raw(id)&.dig('Id')
-          return nil if full_id.nil?
-
-          @cgroup_driver == 'systemd' ? "/system.slice/docker-#{full_id}.scope" : "/docker/#{full_id}"
+          payload.nil? ? nil : @mapper.stats(payload)
         end
 
         def exec(id, cmd)
@@ -142,33 +118,6 @@ module MKIt
             text = decoder.flush
             yield text unless text.empty?
           end
-        end
-
-        def with_throttling(stats, id)
-          path = cgroup_path(id)
-          throttling = path && Container::CpuStat.read(File.join(@cgroup_root, path, 'cpu.stat'))
-          return Stats.new(**stats.to_h, **throttling) if throttling
-
-          warn_once(:unreadable, 'collector.throttling is cgroup, but the cgroup of a container could not be read (the daemon ' \
-                                 'is not on the host of the runtime, it has no permission, or the host has cgroup v1): ' \
-                                 'the CPU throttling is left out')
-          stats
-        end
-
-        # what the daemon says of its cgroups, asked until it answers and then kept; nothing but v2 with a known driver
-        def cgroup_v2?
-          @cgroup_driver, @cgroup_version = @client.get('/info').values_at('CgroupDriver', 'CgroupVersion') if @cgroup_driver.nil?
-          return false unless %w[systemd cgroupfs].include?(@cgroup_driver)
-          return true if @cgroup_version.to_s == '2'
-
-          warn_once(:version, "the CPU throttling is read from cgroup v2, the runtime has v#{@cgroup_version}: it is left out")
-          false
-        end
-
-        # one line of the log for a thing that would be said at every reading of every pod (the readings run together)
-        def warn_once(key, message)
-          first = @warn_lock.synchronize { @warned[key] ? false : (@warned[key] = true) }
-          MKItLogger.warn(message) if first
         end
 
         def inspect_raw(id)

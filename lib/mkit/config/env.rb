@@ -32,7 +32,7 @@ module MKIt
         'steps' => :steps
       },
       'jobs' => { 'interval' => :leaf, 'threads' => :leaf },
-      'collector' => { 'interval' => :leaf, 'window' => :leaf, 'rate_window' => :leaf, 'throttling' => :text },
+      'collector' => { 'interval' => :leaf, 'window' => :leaf, 'rate_window' => :leaf },
       'pod' => { 'drain_seconds' => :leaf, 'termination_grace_seconds' => :leaf, 'environment' => :free },
       'tls' => { 'names' => :leaf, 'validity_days' => :leaf },
       'vault' => :vaults,

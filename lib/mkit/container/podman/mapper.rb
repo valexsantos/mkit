@@ -11,7 +11,7 @@ module MKIt
       module Mapper
         extend SingleForwardable
 
-        def_delegators Docker::Mapper, :network, :system_info, :disk_usage, :stats
+        def_delegators Docker::Mapper, :network, :system_info, :disk_usage
 
         DEFAULT_NETWORK = 'podman' # inside the container; the list of networks (and a service) call it `bridge`
 
@@ -24,6 +24,12 @@ module MKIt
 
           both = networks.merge('bridge' => networks[DEFAULT_NETWORK])
           Docker::Mapper.info(inspect.merge('NetworkSettings' => settings.merge('Networks' => both)))
+        end
+
+        # The API of Podman says zero for the CPU throttling, with a quota or without it (4.9.3): what it says is left out,
+        # Containers#stats reads it from the cgroup.
+        def self.stats(payload)
+          Docker::Mapper.stats(payload.merge('cpu_stats' => payload['cpu_stats']&.except('throttling_data')))
         end
 
         # A removed container is `remove` in Podman (and has `init` and `cleanup` events); for Docker it is `destroy`.
