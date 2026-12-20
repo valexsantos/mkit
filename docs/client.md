@@ -51,6 +51,7 @@ A `<service>` is the id or the name of a service.
 | `mkit rm-pod <service> <pod> [-k\|--kill]` | removes a pod (the name `mkit ps` shows) without losing requests: a new pod comes first and the old one leaves with the drain. `-k` / `--kill` removes it now, with no drain and no time to exit; the service gets a new one, see [restart loops and replicas](probes.md#restart-loops-and-replicas) |
 | `mkit logs <service> [-p <pod>] [-f] [-n <lines>] [-t]` | the logs of a pod (the first by default). `-f` follows, `-n` lines from the end (10), `-t` timestamps |
 | `mkit exec <service> [-p <pod>] [-d] -- <command> [args...]` | runs a command in a pod (the first by default). `-d` in the background. Without a terminal (a script, CI, a pipe) it needs none: stdin is sent until its end, stdout and stderr stay apart, and `mkit` exits with the exit code of the command, so `mkit exec web -- cmd && other` works |
+| `mkit vault <set\|get\|ls\|rm\|test> <vault://name/mount/path[#key]>` | the secrets of a vault (OpenBao or HashiCorp Vault), by the same reference a service uses. The value of `set` is asked for without echo or read from the standard input, and `get` shows the value only with `--show`. See [secrets in a vault](vault.md#the-command-line) |
 | `mkit migrate <service.yaml>` | converts a local definition to the schema of the current version |
 | `mkit health` | whether the loops of the daemon are running |
 | `mkit ready` | whether the daemon can do its work now (the container runtime answers): alive is not the same as ready |

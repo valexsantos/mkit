@@ -174,6 +174,7 @@ my_id: unique_id # this id is generated running mkit init
 | `mkit rm-pod <service> <pod> [-k]` | remove a pod without a cut (`-k` or `--kill`: now) |
 | `mkit logs <service> [-f]` | the logs of a pod |
 | `mkit exec <service> -- <command>` | run a command in a pod |
+| `mkit vault set\|get\|ls\|rm\|test <vault://...>` | the secrets of a vault, see [secrets](docs/vault.md) |
 | `mkit rm <service>` | remove a service |
 
 `mkit help` lists them all, and `mkit help <command>` explains one. More in [Command line](docs/client.md#command-line).
@@ -225,6 +226,13 @@ variables every pod gets in `mkit.pod.environment`). A `mkit stop` in the middle
 A service may define `startup`, `liveness` and `readiness` probes (`http`, `tcp`, or a command inside the container). A
 pod that is not ready stays out of the proxy, and when a container dies the supervisor starts it again, with a growing
 wait between attempts. `mkit ps` shows the phase of each pod (`RUNNING`, `STARTING`, `RESTARTING`, `FAILED`...).
+
+### [Secrets in a vault](docs/vault.md)
+
+A variable of a service may refer to a secret of OpenBao or HashiCorp Vault: `DB_PASS: vault://mkit/secret/db/api#PASS`.
+The definition keeps only the reference; the value is read when the container is created and is never saved (not in the
+database, a log or an error). The vaults are set in `mkit.vault` of the server configuration, and `mkit vault set|get|ls|rm|test`
+reaches them from the command line. [`samples/vault`](samples/vault) runs OpenBao as a service of mkit.
 
 ## [JSON API and web dashboard](docs/api.md)
 
