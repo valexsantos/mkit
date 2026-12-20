@@ -132,6 +132,7 @@ module MKIt
         http.open_timeout = http.read_timeout = @settings.timeout
         http.use_ssl = uri.scheme == 'https'
         http.ca_file = @settings.ca_file if http.use_ssl? && @settings.ca_file
+        http.verify_mode = OpenSSL::SSL::VERIFY_NONE if http.use_ssl? && @settings.insecure
         http
       end
 

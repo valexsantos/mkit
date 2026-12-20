@@ -217,7 +217,7 @@ The `environment` of a **service** is not expanded: there a `$` is just a `$`.
 ### Vault
 
 The vaults a service may refer to (`vault://<name>/...`): one block per name, with `address`, a `token` or `token_file`,
-and optionally `kv_version` (1 or 2, default 2), `ca_file` and `timeout` (seconds, default 5). See [secrets in a
+and optionally `kv_version` (1 or 2, default 2), `ca_file`, `insecure` (`true` accepts a certificate that is not trusted, like `curl -k`; default `false`) and `timeout` (seconds, default 5). A change in the file is read on the next use, without restarting the daemon (the `MKIT_VAULT_*` variables are fixed when the daemon starts). See [secrets in a
 vault](vault.md). There is none by default.
 
 ```yaml

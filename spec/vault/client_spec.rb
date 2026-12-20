@@ -246,3 +246,58 @@ describe MKIt::Vault::Client do
     end
   end
 end
+
+describe MKIt::Vault::Client, 'with https and a certificate of its own' do
+  def self_signed_server
+    key = OpenSSL::PKey::RSA.new(2048)
+    cert = OpenSSL::X509::Certificate.new
+    cert.version = 2
+    cert.serial = 1
+    cert.subject = cert.issuer = OpenSSL::X509::Name.parse('/CN=127.0.0.1')
+    cert.public_key = key.public_key
+    cert.not_before = Time.now - 60
+    cert.not_after = Time.now + 3600
+    cert.sign(key, OpenSSL::Digest.new('SHA256'))
+    context = OpenSSL::SSL::SSLContext.new
+    context.cert = cert
+    context.key = key
+    OpenSSL::SSL::SSLServer.new(TCPServer.new('127.0.0.1', 0), context)
+  end
+
+  def serving
+    server = self_signed_server
+    thread = Thread.new do
+      loop do
+        client = server.accept
+        client.gets
+        nil while (line = client.gets) && line != "\r\n"
+        body = '{"data":{"data":{"PASS":"p4ss"}}}'
+        client.write "HTTP/1.1 200 OK\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}"
+        client.close
+      rescue OpenSSL::SSL::SSLError, IOError, SystemCallError
+        next
+      end
+    end
+    yield "https://127.0.0.1:#{server.to_io.addr[1]}"
+  ensure
+    thread&.kill
+    server&.close
+  end
+
+  def vault(address, **over)
+    described_class.new(MKIt::Vault::Settings.new('mkit', { 'address' => address, 'token' => 't' }.merge(over)))
+  end
+
+  let(:reference) { MKIt::Vault::Reference.parse('vault://mkit/secret/db#PASS') }
+
+  it 'refuses a certificate that is not trusted, by default' do
+    serving do |address|
+      error = assert_raises(MKIt::Vault::Error) { vault(address).value(reference) }
+      assert_match(/not reachable/, error.message)
+    end
+  end
+
+  it 'reads from it with insecure: true' do
+    serving { |address| assert_equal 'p4ss', vault(address, 'insecure' => true).value(reference) }
+  end
+end

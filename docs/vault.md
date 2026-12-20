@@ -22,12 +22,13 @@ mkit:
       token_file: /etc/mkit/vault.token   # or token: s.xxxxxxxx
       kv_version: 2                # 1 or 2 (default 2)
       ca_file: /etc/mkit/vault-ca.pem     # optional, for https with a certificate of your own
+      insecure: false              # true: do not verify the certificate (like curl -k; default false)
       timeout: 5                   # seconds of each request (default 5)
 ```
 
 `address` and a token are required. A `token_file` is read each time, so the token can be renewed without a restart. A
 vault can also be set with variables of the daemon: `MKIT_VAULT_MKIT_ADDRESS`, `MKIT_VAULT_MKIT_TOKEN`,
-`MKIT_VAULT_MKIT_TOKEN_FILE`, `MKIT_VAULT_MKIT_KV_VERSION`, `MKIT_VAULT_MKIT_CA_FILE`, `MKIT_VAULT_MKIT_TIMEOUT` (the name of
+`MKIT_VAULT_MKIT_TOKEN_FILE`, `MKIT_VAULT_MKIT_KV_VERSION`, `MKIT_VAULT_MKIT_CA_FILE`, `MKIT_VAULT_MKIT_INSECURE`, `MKIT_VAULT_MKIT_TIMEOUT` (the name of
 the vault is what comes between `VAULT_` and the field, in lower case). See [environment
 variables](server-configuration.md#environment-variables).
 
@@ -87,6 +88,22 @@ mkit vault test mkit [vault://mkit/secret/db/api]     # the vault answers, the t
   write; the secrets are then written by other means.
 - The mounts (`bao secrets enable -path=...`) are administration of the vault and are not in this command.
 - `mkit vault set` does not change the pods that run: `mkit rollout` gives them the new value.
+
+## OpenBao as a service of mkit
+
+[`samples/vault/openbao.yml`](../samples/vault/openbao.yml) runs OpenBao as a service, with its data (integrated
+storage, `raft`) in a managed volume: the secrets survive a restart and a new version of the pod. Unlike `-dev` mode,
+which keeps everything in memory, a server that starts is **sealed**: initialize it once and unseal it after every
+restart (or configure an auto-unseal seal in the `BAO_LOCAL_CONFIG` of the sample).
+
+```
+mkit create samples/vault/openbao.yml
+bao operator init -key-shares=1 -key-threshold=1    # once: keep the unseal key and the root token
+bao operator unseal                                 # after every restart
+```
+
+The sample listens on plain http inside the mkit network; put TLS in front, or in the listener, before a vault leaves a
+trusted network (`ca_file`, or `insecure: true` for a certificate of your own that is not trusted).
 
 ## What to know
 
