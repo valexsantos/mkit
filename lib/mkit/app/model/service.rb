@@ -216,7 +216,9 @@ class Service < ActiveRecord::Base
   # replicas off and the pods missing are created and the ones in excess retired, one at a time (a service that is stopped
   # has them settled when it starts). A number of pods is the operator taking over: the autoscaler goes off. The desired
   # replicas stay inside the bounds.
-  def scale!(replicas: nil, min_replicas: nil, max_replicas: nil)
+  def scale!(replicas: nil, min_replicas: nil, max_replicas: nil, source: nil)
+    return autoscale_to!(replicas) if source.to_s == 'hpa'
+
     check_scale(replicas: replicas, min_replicas: min_replicas, max_replicas: max_replicas)
     transaction do
       self.resource.bounds!(min_replicas || self.resource.min_replicas, max_replicas || self.resource.max_replicas)
@@ -226,6 +228,21 @@ class Service < ActiveRecord::Base
         update_column(:desired_replicas, desired_replicas.clamp(self.resource.min_replicas, self.resource.max_replicas))
       end
     end
+  end
+
+  # What the autoscaler asks for: the desired replicas, held to the bounds, and when. Nothing when the autoscaler was
+  # turned off since it decided (the operator took over).
+  def autoscale_to!(replicas)
+    return unless self.hpa_enabled
+
+    update_columns(desired_replicas: replicas.clamp(self.resource.min_replicas, self.resource.max_replicas),
+                   last_scaled_at: Time.now)
+  end
+
+  # The pods are what the service wants: it runs, none is of an older version, none is missing or in excess. What the
+  # autoscaler waits for before it counts them.
+  def settled?
+    wanted_running? && !replicas_off? && self.pod.reload.none? { |p| p.version.to_i < self.version.to_i }
   end
 
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
