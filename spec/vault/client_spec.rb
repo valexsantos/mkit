@@ -206,6 +206,25 @@ describe MKIt::Vault::Client do
       end
     end
 
+    it 'lists the root of a mount' do
+      body = { 'data' => { 'keys' => ['db/', 'api'] } }
+      with_fake_vault({ ['GET', '/v1/secret/metadata/'] => [200, body] }) do |address, requests|
+        keys = described_class.new(settings(address)).list(ref('vault://mkit/secret', require_key: false, folder: true))
+
+        assert_equal ['db/', 'api'], keys
+        assert_equal '/v1/secret/metadata/?list=true', requests.last[:target]
+      end
+    end
+
+    it 'lists the root of a mount (KV v1)' do
+      with_fake_vault({ ['GET', '/v1/secret/'] => [200, { 'data' => { 'keys' => ['db'] } }] }) do |address, requests|
+        keys = described_class.new(settings(address, 'kv_version' => 1)).list(ref('vault://mkit/secret/', require_key: false, folder: true))
+
+        assert_equal ['db'], keys
+        assert_equal '/v1/secret/?list=true', requests.last[:target]
+      end
+    end
+
     it 'has no keys for a path with nothing under it' do
       with_fake_vault({}) do |address, _|
         assert_equal [], described_class.new(settings(address)).list(ref('vault://mkit/secret/db', require_key: false))

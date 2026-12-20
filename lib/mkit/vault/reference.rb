@@ -17,24 +17,28 @@ module MKIt
       end
 
       # require_key: false for what works on a whole secret (list, remove)
-      def self.parse(text, require_key: true)
+      # folder: true for what lists: the mount alone (vault://mkit/secret) or a path that ends with / is a folder
+      def self.parse(text, require_key: true, folder: false)
         body, key = text.to_s.delete_prefix(SCHEME).split('#', 2)
         name, mount, *path = body.to_s.split('/', -1)
-        new(text, name, mount, path.join('/'), key, require_key)
+        path = path.join('/')
+        path = path.chomp('/') if folder
+        new(text, name, mount, path, key, require_key, folder)
       end
 
-      def initialize(text, name, mount, path, key, require_key)
+      def initialize(text, name, mount, path, key, require_key, folder = false)
         @text = text
         @name = name
         @mount = mount
         @path = path
         @key = key
+        @folder = folder
         validate(require_key)
       end
 
       # the place of the secret in the vault, as the command line of a vault says it
       def location
-        "#{mount}/#{path}"
+        path.empty? ? "#{mount}/" : "#{mount}/#{path}"
       end
 
       def to_s
@@ -44,7 +48,7 @@ module MKIt
       private
 
       def validate(require_key)
-        complete = [name, mount, path].none? { |part| part.to_s.empty? } && !path.start_with?('/') && !path.end_with?('/') &&
+        complete = [name, mount].none? { |part| part.to_s.empty? } && (@folder || !path.empty?) && !path.start_with?('/') && !path.end_with?('/') &&
                    !path.include?('//')
         raise Error, "'#{@text}' is not a vault reference: use vault://<vault>/<mount>/<path>#<key>" unless complete
         raise Error, "'#{@text}' has no key: use vault://<vault>/<mount>/<path>#<key>" if require_key && key.to_s.empty?

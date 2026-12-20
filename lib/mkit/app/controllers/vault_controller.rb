@@ -41,7 +41,7 @@ class VaultController < MKIt::Server
 
   # what is under a path
   get '/mkit/vault/list' do
-    reference = vault_reference(require_key: false)
+    reference = vault_reference(require_key: false, folder: true)
     "#{vault_client(reference).list(reference).join("\n")}\n"
   rescue MKIt::Vault::Error => e
     vault_failed(e)
@@ -57,8 +57,8 @@ class VaultController < MKIt::Server
   end
 
   helpers do
-    def vault_reference(require_key: true)
-      MKIt::Vault::Reference.parse(params[:ref].to_s, require_key: require_key)
+    def vault_reference(require_key: true, folder: false)
+      MKIt::Vault::Reference.parse(params[:ref].to_s, require_key: require_key, folder: folder)
     rescue MKIt::Vault::Error => e
       halt 400, "#{e.message}\n"
     end

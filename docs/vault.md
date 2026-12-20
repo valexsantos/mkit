@@ -76,7 +76,7 @@ mkit vault set  vault://mkit/secret/db/api#PASS       # the value is asked for w
 echo -n 's3cret' | mkit vault set vault://mkit/secret/db/api#PASS
 mkit vault get  vault://mkit/secret/db/api            # the keys of the secret, never the values
 mkit vault get  vault://mkit/secret/db/api#PASS --show   # the value (without #PASS: every KEY=value)
-mkit vault ls   vault://mkit/secret/db                # what is under a path (a name that ends with / goes on)
+mkit vault ls   vault://mkit/secret                   # what is under a mount or a path (a name that ends with / goes on)
 mkit vault rm   vault://mkit/secret/db/api#PASS       # a key; without #PASS the whole secret, all its versions
 mkit vault test mkit [vault://mkit/secret/db/api]     # the vault answers, the token is valid, what it can do on a path
 ```
