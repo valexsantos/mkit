@@ -145,7 +145,7 @@ class CommandParser
       if idx
         fill_params_and_uri(arg, request)
         argv.delete_at(idx)
-        request_data[arg[:name].to_sym] = argv[idx]
+        request_data[arg[:name].to_sym] = argv.delete_at(idx) # the value goes with its switch: it is not a positional
       end
     end
   end

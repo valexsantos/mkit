@@ -3,6 +3,7 @@
 require 'mkit/app/model/service'
 require 'mkit/app/helpers/services_helper'
 require 'mkit/app/helpers/params_helper'
+require 'mkit/app/helpers/scale_helper'
 require 'mkit/app/helpers/migrations_helper'
 require 'mkit/pods/container_log_listener'
 require 'mkit/pods/container_exec_command'
@@ -10,6 +11,7 @@ require 'mkit/pods/container_exec_command'
 class ServicesController < MKIt::Server
   helpers MKIt::ServicesHelper
   helpers MKIt::ParamsHelper
+  helpers MKIt::ScaleHelper
   helpers MKIt::MigrationsHelper
 
   # curl localhost:4567/services
@@ -135,12 +137,12 @@ class ServicesController < MKIt::Server
     format_response(srv)
   end
 
-  # a new number of pods, with no new version (and a max with ?max_replicas=5)
-  # curl -X PUT localhost:4567/services/1/scale/3
-  put '/services/:id/scale/:replicas' do
+  # a new number of pods and/or new bounds, with no new version: ?replicas=3&min_replicas=2&max_replicas=5 (any of them;
+  # the number may also come in the path, as older clients send it)
+  # curl -X PUT 'localhost:4567/services/1/scale?replicas=3'
+  put '/services/:id/scale/?:replicas?' do
     srv = find_by_id_or_name
-    replicas, max_replicas = Resource.scale_range(params[:replicas], params[:max_replicas])
-    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas, max_replicas: max_replicas }.compact)
+    publish_scale(srv, replicas: params[:replicas], min_replicas: params[:min_replicas], max_replicas: params[:max_replicas])
     format_response(srv)
   end
 

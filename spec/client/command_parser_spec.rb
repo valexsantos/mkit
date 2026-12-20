@@ -40,20 +40,33 @@ describe CommandParser do
     it 'puts the number of pods of the service' do
       parsed = parser.parse(%w[scale web 4])
       assert_equal :put, parsed[:request][:verb].to_sym
-      assert_equal '/services/<%=id%>/scale/<%=replicas%>', parsed[:request][:uri]
+      assert_equal '/services/<%=id%>/scale', parsed[:request][:uri]
       assert_equal({ id: 'web', replicas: '4' }, parsed[:data])
+      assert_equal [:replicas], parsed[:request][:params]
     end
 
-    it 'sends the max when it is given, and nothing when it is not' do
-      with_max = parser.parse(%w[scale web 2 6])
-      assert_equal({ id: 'web', replicas: '2', max_replicas: '6' }, with_max[:data])
-      assert_includes with_max[:request][:params], :max_replicas
-      refute_includes parser.parse(%w[scale web 4])[:data].keys, :max_replicas
+    it 'puts only the bounds, and never reads the value of an option as the number of pods' do
+      parsed = parser.parse(%w[scale web --min 2 --max 6])
+      assert_equal({ id: 'web', min_replicas: '2', max_replicas: '6' }, parsed[:data])
+      assert_equal %i[min_replicas max_replicas].sort, parsed[:request][:params].sort
     end
 
-    it 'needs the service and the number' do
-      assert_raises(InvalidParametersException) { parser.parse(%w[scale web]) }
+    it 'puts the number with a bound after it' do
+      parsed = parser.parse(%w[scale web 6 --max 6])
+      assert_equal({ id: 'web', replicas: '6', max_replicas: '6' }, parsed[:data])
+    end
+
+    it 'takes the options before the number too' do
+      parsed = parser.parse(%w[scale web --max 6 6])
+      assert_equal({ id: 'web', replicas: '6', max_replicas: '6' }, parsed[:data])
+    end
+
+    it 'needs the service' do
       assert_raises(InvalidParametersException) { parser.parse(%w[scale]) }
+    end
+
+    it 'leaves it to the server to refuse a request that has neither the number nor a bound' do
+      assert_equal({ id: 'web' }, parser.parse(%w[scale web])[:data])
     end
   end
 

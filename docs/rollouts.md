@@ -39,11 +39,19 @@ The [dashboard](api.md#web-dashboard) has the same operation, **Roll out**, with
 
 ## `mkit scale`
 
-`mkit scale <service> <replicas> [max_replicas]` sets `min_replicas` to the number, with no new version (no rollout).
-`max_replicas` stays where it was, and goes up to the number when it was below it. A `max_replicas` may be given with it
-(`mkit scale web 2 6`); it is refused (`400`) when it is below the number. `max_replicas` is the most an autoscaler may
-reach, so a service that is not autoscaled has `min_replicas` pods whatever its max says.
-The supervisor settles the replicas: the missing pods are created, and the ones in excess are **retired one at a time**:
+`mkit scale <service> [replicas] [--min <n>] [--max <n>]` changes the number of pods and the bounds they move in, with no
+new version (no rollout):
+
+```
+mkit scale web 4                 # 4 pods; refused (400) when 4 is not between the min and the max of the service
+mkit scale web --min 2 --max 6   # only the bounds: the number of pods and the autoscaler stay as they are
+mkit scale web 6 --max 6         # the number with the bounds it needs (the check uses the new ones)
+```
+
+A number is the operator taking over: the service keeps that many pods (`desired_replicas`) and its autoscaler, if it has
+one, is turned off. The min and the max (`1 <= min <= max`) are what the autoscaler may reach; a service that is not
+autoscaled has the number of pods asked for, or its `min_replicas` when none was. A change to the bounds by command
+lasts until the next `mkit update`, which says them again from the definition. The supervisor settles the replicas: the missing pods are created, and the ones in excess are **retired one at a time**:
 the pod that does not serve goes first, otherwise the newest; it leaves the proxy, keeps serving what it has for
 `drain_seconds`, and is stopped with the `termination_grace_seconds` of the service. A stopped service only gets the
 number, and creates (or retires) the pods when it starts. A number below 1 is refused: `mkit stop` stops a service.

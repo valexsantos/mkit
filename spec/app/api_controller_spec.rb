@@ -36,6 +36,8 @@ describe ApiController do
   ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas,
                           :resource) do
     def replicas = min_replicas
+
+    def check_scale(_request) = nil
   end
   ApiResource = Struct.new(:memory_limits, :max_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
@@ -898,7 +900,7 @@ describe ApiController do
       assert_equal 202, last_response.status
     end
 
-    it 'scales it with a max when the body has one' do
+    it 'scales it with the bounds when the body has them' do
       MkitJob.expects(:publish).with(topic: :scale_service, service_id: 1, data: { replicas: 2, max_replicas: 6 })
       authorized
       put '/api/v1/services/1/scale', { replicas: 2, max_replicas: 6 }.to_json
@@ -906,16 +908,25 @@ describe ApiController do
       assert_equal 202, last_response.status
     end
 
-    it 'refuses a max below the replicas: 400, nothing published' do
-      MkitJob.expects(:publish).never
+    it 'changes only the bounds when the body has only them' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: 1, data: { min_replicas: 2, max_replicas: 6 })
       authorized
-      put '/api/v1/services/1/scale', { replicas: 3, max_replicas: 2 }.to_json
+      put '/api/v1/services/1/scale', { min_replicas: 2, max_replicas: 6 }.to_json
 
-      assert_equal 400, last_response.status
-      assert_match(/max_replicas \(2\)/, body['error']['message'])
+      assert_equal 202, last_response.status
     end
 
-    [0, -2, 'x', 2.5, nil].each do |replicas|
+    it 'refuses what the service does not accept: 400, nothing published' do
+      @services.first.expects(:check_scale).with({ replicas: 6 }).raises(MKIt::InvalidConfigurationException, 'replicas (6) must be between min_replicas (1) and max_replicas (4)')
+      MkitJob.expects(:publish).never
+      authorized
+      put '/api/v1/services/1/scale', { replicas: 6 }.to_json
+
+      assert_equal 400, last_response.status
+      assert_match(/replicas \(6\) must be between/, body['error']['message'])
+    end
+
+    [0, -2, 'x', 2.5].each do |replicas|
       it "refuses to scale to #{replicas.inspect}: 400, nothing published" do
         MkitJob.expects(:publish).never
         authorized

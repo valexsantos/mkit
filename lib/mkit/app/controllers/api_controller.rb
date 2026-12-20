@@ -10,6 +10,7 @@ require 'mkit/health'
 require 'mkit/readiness'
 require 'mkit/ttl_cache'
 require 'mkit/app/helpers/api_helpers'
+require 'mkit/app/helpers/scale_helper'
 require 'mkit/app/helpers/api_presenters'
 require 'mkit/app/helpers/used_by'
 require 'mkit/app/helpers/prune'
@@ -29,6 +30,7 @@ class ApiController < MKIt::Server
   set :runtime_cache, MKIt::TtlCache.new(ttl: 30)
 
   helpers MKIt::ApiHelpers
+  helpers MKIt::ScaleHelper
 
   error MKIt::BaseException do |e|
     api_request? ? api_error(e.error_code, e.message) : halt(e.error_code, e.message)
@@ -127,11 +129,11 @@ class ApiController < MKIt::Server
     json(present(srv), 202)
   end
 
-  # a new number of pods, with no new version: the missing ones are created, the ones in excess retired (with the drain)
+  # a new number of pods and/or new bounds, with no new version: the missing pods are created, the ones in excess retired
+  # (with the drain). Body: { "replicas": 3, "min_replicas": 2, "max_replicas": 5 }, any of them.
   put "#{PREFIX}/services/:id/scale" do
     srv = find_service
-    replicas, max_replicas = scale_range
-    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas, max_replicas: max_replicas }.compact)
+    publish_scale(srv, scale_body)
     json(present(srv), 202)
   end
 
