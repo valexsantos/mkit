@@ -38,6 +38,12 @@ describe ApiController do
     def replicas = min_replicas
 
     def check_scale(_request) = nil
+
+    def hpa_status(utilization:) = { 'configured' => true, 'enabled' => true, 'utilization' => utilization && (utilization * 100) }
+
+    def enable_hpa! = nil
+
+    def disable_hpa! = nil
   end
   ApiResource = Struct.new(:memory_limits, :max_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
@@ -586,6 +592,68 @@ describe ApiController do
         assert_equal false, body['docker']['available']
         assert_equal 1, body['services']['total']
       end
+    end
+  end
+
+  describe 'the autoscaler of a service' do
+    let(:collector) { stub('collector') }
+
+    before do
+      MKIt::System.stubs(:[]).with(:collector).returns(collector)
+      Service.stubs(:find_by_id).with('1').returns(@services.first)
+    end
+
+    it 'says its status, with the CPU of the pods the autoscaler counts' do
+      collector.expects(:utilization).with('web', has_key(:ready_since)).returns(0.5)
+      authorized
+      get '/api/v1/services/1/hpa'
+
+      assert_equal 200, last_response.status
+      assert_equal [true, true, 50.0], body.values_at('configured', 'enabled', 'utilization')
+    end
+
+    it 'turns it on and answers with the status' do
+      collector.stubs(:utilization).returns(nil)
+      @services.first.expects(:enable_hpa!)
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: true }.to_json
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'turns it off' do
+      collector.stubs(:utilization).returns(nil)
+      @services.first.expects(:disable_hpa!)
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: false }.to_json
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'refuses a body that does not say true or false' do
+      @services.first.expects(:enable_hpa!).never
+      @services.first.expects(:disable_hpa!).never
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: 'maybe' }.to_json
+
+      assert_equal 400, last_response.status
+      assert_match(/enabled must be true or false/, body['error']['message'])
+    end
+
+    it 'gives the reason when the service cannot have it on: 400' do
+      @services.first.expects(:enable_hpa!).raises(MKIt::InvalidConfigurationException, 'service web has no autoscale block')
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: true }.to_json
+
+      assert_equal 400, last_response.status
+      assert_match(/no autoscale block/, body['error']['message'])
+    end
+
+    it 'answers 404 for a service that is not there' do
+      authorized
+      get '/api/v1/services/9/hpa'
+
+      assert_equal 404, last_response.status
     end
   end
 

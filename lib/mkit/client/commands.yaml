@@ -237,6 +237,50 @@
   request:
     verb: put
     uri: "/services/<%=id%>/scale"
+- cmd: hpa
+  usage:
+    - "<on|off|status> <service_id_or_name>"
+  help: the autoscaler of a service (it needs an autoscale block in its definition); status says what it sees and wants. `mkit scale <service> <replicas>` turns it off
+  options:
+    - cmd: "on"
+      help: turn the autoscaler of the service on
+      usage:
+        - "<service_id_or_name>"
+      request:
+        verb: put
+        uri: "/services/<%=id%>/hpa/on"
+      args:
+        - name: id
+          help:
+            - id
+            - Service id or name
+          mandatory: true
+    - cmd: "off"
+      help: turn the autoscaler of the service off (the service keeps the pods it has)
+      usage:
+        - "<service_id_or_name>"
+      request:
+        verb: put
+        uri: "/services/<%=id%>/hpa/off"
+      args:
+        - name: id
+          help:
+            - id
+            - Service id or name
+          mandatory: true
+    - cmd: status
+      help: what the autoscaler of the service sees (the CPU of its pods), and what it wants
+      usage:
+        - "<service_id_or_name>"
+      request:
+        verb: get
+        uri: "/services/<%=id%>/hpa"
+      args:
+        - name: id
+          help:
+            - id
+            - Service id or name
+          mandatory: true
 - cmd: migrate
   usage:
     - "<service.yaml>"

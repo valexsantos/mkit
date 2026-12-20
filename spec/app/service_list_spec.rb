@@ -23,7 +23,11 @@ describe MKIt::ServiceList do
       live
     end
   end
-  FakeService = Struct.new(:id, :name, :lease, :ingress, :pod, :status)
+  FakeService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :autoscaled, :hpa_enabled) do
+    def autoscaled?
+      autoscaled
+    end
+  end
 
   def pod(name, phase: 'RUNNING', ready: true, restarts: 0, ip: '10.0.0.5', age: 180, next_restart: nil, error: nil,
           live: true)
@@ -43,6 +47,21 @@ describe MKIt::ServiceList do
   end
 
   let(:pods) { [pod('web-1'), pod('web-2', phase: 'STARTING', ready: false), pod('web-3', phase: 'STARTING', ready: false)] }
+
+  describe 'a service that can be autoscaled' do
+    def autoscaled(enabled)
+      service(pods).tap { |srv| srv.autoscaled = true and srv.hpa_enabled = enabled }
+    end
+
+    it 'says so when its autoscaler is off' do
+      assert_match(/1\/3 \(autoscaler off\)$/, lines([autoscaled(false)])[1])
+    end
+
+    it 'says nothing when it is on, or when the service has no autoscaler' do
+      assert_match(/RUNNING  1\/3$/, lines([autoscaled(true)])[1])
+      assert_match(/RUNNING  1\/3$/, lines([service(pods)])[1])
+    end
+  end
 
   describe 'service lines' do
     it 'has a header and one line per service, with ready/total pods' do

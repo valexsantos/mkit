@@ -62,6 +62,7 @@ ServiceAutoscaleConfig.new.up
 Service.reset_column_information
 WorkflowRun.reset_column_information
 
+MKIt::System = {} unless MKIt.const_defined?(:System)
 require 'mkit/app/controllers/services_controller'
 
 # the text endpoints (what `mkit` calls); the answers are text, never JSON
@@ -194,6 +195,73 @@ describe ServicesController do
     it 'says in plain text that the service is not there' do
       Service.stubs(:find_by_name).with('none').returns(nil)
       put '/services/none/scale?replicas=2'
+
+      assert_equal 404, last_response.status
+    end
+  end
+
+  describe 'the autoscaler of a service' do
+    before do
+      MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+      MKIt::Readiness.stubs(:current).returns(stub(ready?: true, notice: nil))
+      header 'X-API-KEY', KEY
+      Pod.delete_all
+      Service.delete_all
+      @srv = Service.create!(name: 'web', version: 1)
+      Service.stubs(:find_by_name).with('web').returns(@srv)
+      Service.stubs(:find_by_name).with('none').returns(nil)
+      MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
+      MKIt::System.stubs(:[]).with(:collector).returns(stub(utilization: 0.834))
+    end
+
+    it 'turns it on and answers with the service, as text' do
+      @srv.expects(:enable_hpa!)
+      put '/services/web/hpa/on'
+
+      assert_equal 200, last_response.status
+      assert_equal "ID  NAME\n", last_response.body
+    end
+
+    it 'turns it off' do
+      @srv.expects(:disable_hpa!)
+      put '/services/web/hpa/off'
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'refuses what is not on or off' do
+      @srv.expects(:enable_hpa!).never
+      put '/services/web/hpa/maybe'
+
+      assert_equal 400, last_response.status
+      assert_match(/on or off/, last_response.body)
+    end
+
+    it 'says its status as text, with the reading or the lack of it' do
+      @srv.stubs(:hpa_status).returns('configured' => true, 'enabled' => true, 'current' => 3, 'desired' => 3, 'min' => 2,
+                                      'max' => 6, 'target' => 70, 'utilization' => 83.4, 'last_scaled_at' => nil,
+                                      'warnings' => ['too many cores'])
+      get '/services/web/hpa'
+
+      assert_equal 200, last_response.status
+      assert_match(/^web$/, last_response.body)
+      assert_match(/autoscaler\s+on/, last_response.body)
+      assert_match(/utilization \(%\)\s+83.4/, last_response.body)
+      assert_match(/last change\s+-/, last_response.body)
+      assert_match(/warning: too many cores/, last_response.body)
+    end
+
+    it 'says there is no reading when the collector has none' do
+      @srv.stubs(:hpa_status).returns('configured' => true, 'enabled' => false, 'current' => 1, 'desired' => 1, 'min' => 1,
+                                      'max' => 3, 'target' => 70, 'utilization' => nil, 'last_scaled_at' => nil, 'warnings' => [])
+      get '/services/web/hpa'
+
+      assert_match(/utilization \(%\)\s+no reading/, last_response.body)
+      assert_match(/autoscaler\s+off/, last_response.body)
+    end
+
+    it 'says in plain text that the service is not there' do
+      put '/services/none/hpa/on'
 
       assert_equal 404, last_response.status
     end

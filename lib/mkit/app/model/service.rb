@@ -2,6 +2,9 @@ require 'mkit/app/model/volume'
 require 'mkit/app/model/ingress'
 require 'mkit/app/model/resource'
 require 'mkit/hpa/autoscale'
+require 'mkit/quantity'
+require 'etc'
+require 'time'
 require 'mkit/app/model/probe'
 require 'mkit/app/model/service_port'
 require 'mkit/app/model/service_config'
@@ -228,6 +231,41 @@ class Service < ActiveRecord::Base
         update_column(:desired_replicas, desired_replicas.clamp(self.resource.min_replicas, self.resource.max_replicas))
       end
     end
+  end
+
+  # Turns the autoscaler on: the service must have the block and room to scale. The replicas it has are held to the bounds.
+  def enable_hpa!
+    raise_bad_configuration "service #{self.name} has no autoscale block" unless self.autoscaled?
+    raise_bad_configuration "min_replicas and max_replicas are the same (#{self.resource.min_replicas}): there is nothing to scale" \
+      if self.resource.min_replicas == self.resource.max_replicas
+
+    update_columns(hpa_enabled: true, desired_replicas: self.replicas.clamp(self.resource.min_replicas, self.resource.max_replicas))
+  end
+
+  # Turns it off; the service keeps the pods it has (the desired replicas stay).
+  def disable_hpa!
+    update_column(:hpa_enabled, false)
+  end
+
+  # What `mkit hpa status` says: utilization is what the Collector has (a ratio of the CPU requested, nil: no reading).
+  def hpa_status(utilization:, cpus: Etc.nprocessors)
+    {
+      'configured' => self.autoscaled?, 'enabled' => self.hpa_enabled, 'current' => self.active_pods.size,
+      'desired' => self.replicas, 'min' => self.resource.min_replicas, 'max' => self.resource.max_replicas,
+      'target' => self.autoscale&.target, 'utilization' => utilization && (utilization * 100).round(1),
+      'last_scaled_at' => self.last_scaled_at&.utc&.iso8601, 'warnings' => hpa_warnings(cpus)
+    }
+  end
+
+  # the most pods asking for more CPU than the host has: a warning, not a refusal (a request is not a reservation)
+  def hpa_warnings(cpus)
+    millicores = MKIt::Quantity.millicores(self.resource.cpu_requests)
+    return [] unless self.autoscaled? && millicores&.positive?
+
+    cores = self.resource.max_replicas * millicores / 1000.0
+    return [] if cores <= cpus
+
+    ["max_replicas (#{self.resource.max_replicas}) x requests.cpu (#{self.resource.cpu_requests}) is #{cores} cores, the host has #{cpus}"]
   end
 
   # What the autoscaler asks for: the desired replicas, held to the bounds, and when. Nothing when the autoscaler was

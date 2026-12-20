@@ -42,7 +42,7 @@ module MKIt
     end
 
     def service_fields(srv)
-      [srv.id.to_s, srv.name.to_s, srv.lease&.ip || '-', ports(srv), service_status(srv), ready_count(srv.pod)]
+      [srv.id.to_s, srv.name.to_s, srv.lease&.ip || '-', ports(srv), service_status(srv), ready_count(srv.pod, srv)]
     end
 
     def ports(srv)
@@ -54,8 +54,10 @@ module MKIt
       @notice ? ApiPresenters::UNKNOWN : srv.status.to_s
     end
 
-    def ready_count(pods)
-      "#{@notice ? 0 : pods.count(&:ready?)}/#{pods.size}"
+    # ready/total, and a note for a service that has an autoscaler that is off
+    def ready_count(pods, srv = nil)
+      count = "#{@notice ? 0 : pods.count(&:ready?)}/#{pods.size}"
+      srv&.autoscaled? && !srv.hpa_enabled ? "#{count} (autoscaler off)" : count
     end
 
     def pod_fields(pod)

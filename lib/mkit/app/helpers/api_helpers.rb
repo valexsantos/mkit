@@ -75,6 +75,17 @@ module MKIt
       {}
     end
 
+    # true or false of { "enabled": ... }; anything else is a 400
+    def hpa_enabled_of_body
+      body = JSON.parse(request.body.read.to_s)
+      enabled = body.is_a?(Hash) ? body['enabled'] : nil
+      return enabled if [true, false].include?(enabled)
+
+      raise MKIt::InvalidConfigurationException, 'enabled must be true or false'
+    rescue JSON::ParserError
+      raise MKIt::InvalidConfigurationException, 'enabled must be true or false'
+    end
+
     def find_service
       srv = Service.find_by_id(params[:id]) || Service.find_by_name(params[:id])
       halt 404, "Couldn't find Service '#{params[:id]}'" unless srv

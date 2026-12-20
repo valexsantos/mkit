@@ -11,6 +11,7 @@ require 'mkit/readiness'
 require 'mkit/ttl_cache'
 require 'mkit/app/helpers/api_helpers'
 require 'mkit/app/helpers/scale_helper'
+require 'mkit/app/helpers/hpa_helper'
 require 'mkit/app/helpers/api_presenters'
 require 'mkit/app/helpers/used_by'
 require 'mkit/app/helpers/prune'
@@ -31,6 +32,7 @@ class ApiController < MKIt::Server
 
   helpers MKIt::ApiHelpers
   helpers MKIt::ScaleHelper
+  helpers MKIt::HpaHelper
 
   error MKIt::BaseException do |e|
     api_request? ? api_error(e.error_code, e.message) : halt(e.error_code, e.message)
@@ -135,6 +137,19 @@ class ApiController < MKIt::Server
     srv = find_service
     publish_scale(srv, scale_body)
     json(present(srv), 202)
+  end
+
+  # what the autoscaler of the service sees and wants (see `mkit hpa status`)
+  get "#{PREFIX}/services/:id/hpa" do
+    json(hpa_status_of(find_service))
+  end
+
+  # { "enabled": true } turns the autoscaler on (400 when the service has no autoscale block, or nothing to scale), false off
+  put "#{PREFIX}/services/:id/hpa" do
+    srv = find_service
+    enabled = hpa_enabled_of_body
+    enabled ? srv.enable_hpa! : srv.disable_hpa!
+    json(hpa_status_of(srv))
   end
 
   # replaces the pods by new ones, one at a time and without a cut (what is read when a container is created)
