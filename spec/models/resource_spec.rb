@@ -151,11 +151,42 @@ describe Resource do
   end
 
   describe '#scale' do
-    it 'sets min and max replicas to the number and saves them' do
-      r = described_class.create!(min_replicas: 1, max_replicas: 3)
+    it 'sets the min to the number and leaves the max where it was' do
+      r = described_class.create!(min_replicas: 1, max_replicas: 5)
       r.scale(2)
 
-      assert_equal [2, 2], [r.reload.min_replicas, r.max_replicas]
+      assert_equal [2, 5], [r.reload.min_replicas, r.max_replicas]
+    end
+
+    it 'raises the max to the number when the number is above it' do
+      r = described_class.create!(min_replicas: 1, max_replicas: 3)
+      r.scale(4)
+
+      assert_equal [4, 4], [r.reload.min_replicas, r.max_replicas]
+    end
+
+    it 'takes a max with the number' do
+      r = described_class.create!(min_replicas: 1, max_replicas: 1)
+      r.scale(2, 6)
+
+      assert_equal [2, 6], [r.reload.min_replicas, r.max_replicas]
+    end
+  end
+
+  describe '.scale_range' do
+    it 'is the number, and the max when it is given (a text of a request too)' do
+      assert_equal [3, nil], described_class.scale_range('3')
+      assert_equal [3, nil], described_class.scale_range(3, '')
+      assert_equal [3, 5], described_class.scale_range('3', '5')
+      assert_equal [3, 3], described_class.scale_range(3, 3)
+    end
+
+    it 'refuses a max below the number, and a max that is not a number' do
+      invalid_range = ->(*args) { assert_raises(MKIt::InvalidConfigurationException) { described_class.scale_range(*args) } }
+      assert_match(/max_replicas \(2\) must be bigger or equal than the replicas asked \(3\)/, invalid_range.call(3, 2).message)
+      assert_match(/max_replicas must be a whole number/, invalid_range.call(3, 'x').message)
+      assert_match(/max_replicas must be a whole number/, invalid_range.call(3, 0).message)
+      assert_match(/replicas must be a whole number/, invalid_range.call(0, 5).message)
     end
   end
 end

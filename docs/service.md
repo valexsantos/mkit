@@ -147,7 +147,7 @@ resources:
 | Field | Default | Description |
 |---|---|---|
 | `min_replicas` | `1` | pods created for the service |
-| `max_replicas` | `min_replicas` | upper bound for replicas. Nothing uses it yet: a service has `min_replicas` pods ([`mkit scale`](rollouts.md#mkit-scale) sets both) |
+| `max_replicas` | `min_replicas` | upper bound for replicas. Nothing uses it yet: a service has `min_replicas` pods ([`mkit scale`](rollouts.md#mkit-scale) sets the min, and the max when it is given or below it) |
 | `requests.cpu` | none | what a pod needs of cpu, in millicores. It becomes the cpu weight of the container (`cpu-shares`, 1000m is 1024): it counts when the host is short of cpu, and a pod may use more than it asks, up to its limit. It is not a reservation |
 | `requests.memory` | none | what a pod needs of memory (`256m`, `256Mi` or `1Gi`). It becomes the soft limit of the container (`memory-reservation`): the kernel leaves the pod that much when the host runs out of memory. It must not pass `limits.memory` |
 | `limits.cpu` | none | cpu limit in millicores |

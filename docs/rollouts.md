@@ -39,7 +39,10 @@ The [dashboard](api.md#web-dashboard) has the same operation, **Roll out**, with
 
 ## `mkit scale`
 
-`mkit scale <service> <replicas>` sets `min_replicas` and `max_replicas` to the number, with no new version (no rollout).
+`mkit scale <service> <replicas> [max_replicas]` sets `min_replicas` to the number, with no new version (no rollout).
+`max_replicas` stays where it was, and goes up to the number when it was below it. A `max_replicas` may be given with it
+(`mkit scale web 2 6`); it is refused (`400`) when it is below the number. `max_replicas` is the most an autoscaler may
+reach, so a service that is not autoscaled has `min_replicas` pods whatever its max says.
 The supervisor settles the replicas: the missing pods are created, and the ones in excess are **retired one at a time**:
 the pod that does not serve goes first, otherwise the newest; it leaves the proxy, keeps serving what it has for
 `drain_seconds`, and is stopped with the `termination_grace_seconds` of the service. A stopped service only gets the

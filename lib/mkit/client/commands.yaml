@@ -202,8 +202,8 @@
     uri: "/services/<%=id%>/pods/<%=pod_id%>"
 - cmd: scale
   usage:
-    - "<service_id_or_name> <replicas>"
-  help: change the number of pods of a service (1 or more); the pods missing are created, the ones in excess leave with the drain
+    - "<service_id_or_name> <replicas> [max_replicas]"
+  help: change the number of pods of a service (1 or more); the pods missing are created, the ones in excess leave with the drain. max_replicas is the most an autoscaler may reach (it goes up to replicas when it is below)
   args:
     - name: id
       help:
@@ -215,6 +215,12 @@
         - replicas
         - How many pods the service has
       mandatory: true
+    - name: max_replicas
+      help:
+        - max_replicas
+        - The most pods the service may have (optional, not below replicas)
+      mandatory: false
+      param: "<%=max_replicas%>"
   request:
     verb: put
     uri: "/services/<%=id%>/scale/<%=replicas%>"

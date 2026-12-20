@@ -44,6 +44,13 @@ describe CommandParser do
       assert_equal({ id: 'web', replicas: '4' }, parsed[:data])
     end
 
+    it 'sends the max when it is given, and nothing when it is not' do
+      with_max = parser.parse(%w[scale web 2 6])
+      assert_equal({ id: 'web', replicas: '2', max_replicas: '6' }, with_max[:data])
+      assert_includes with_max[:request][:params], :max_replicas
+      refute_includes parser.parse(%w[scale web 4])[:data].keys, :max_replicas
+    end
+
     it 'needs the service and the number' do
       assert_raises(InvalidParametersException) { parser.parse(%w[scale web]) }
       assert_raises(InvalidParametersException) { parser.parse(%w[scale]) }

@@ -33,7 +33,13 @@ describe MKIt::ServiceWorker do
   it 'scales the service on scale_service' do
     assert_includes worker.topics, 'scale_service'
     Service.stubs(:find).with(7).returns(service)
-    service.expects(:scale!).with(4)
+    service.expects(:scale!).with(4, nil)
     worker.do_the(stub(topic: :scale_service, service_id: 7, data: { 'replicas' => 4 }))
+  end
+
+  it 'scales the service with a max when the job has one' do
+    Service.stubs(:find).with(7).returns(service)
+    service.expects(:scale!).with(2, 6)
+    worker.do_the(stub(topic: :scale_service, service_id: 7, data: { 'replicas' => 2, 'max_replicas' => 6 }))
   end
 end

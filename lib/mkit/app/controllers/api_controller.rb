@@ -115,8 +115,8 @@ class ApiController < MKIt::Server
   # a new number of pods, with no new version: the missing ones are created, the ones in excess retired (with the drain)
   put "#{PREFIX}/services/:id/scale" do
     srv = find_service
-    replicas = scale_replicas
-    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas })
+    replicas, max_replicas = scale_range
+    MkitJob.publish(topic: :scale_service, service_id: srv.id, data: { replicas: replicas, max_replicas: max_replicas }.compact)
     json(present(srv), 202)
   end
 
