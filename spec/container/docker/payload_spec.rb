@@ -43,15 +43,17 @@ describe MKIt::Container::Docker::Payload do
   end
 
   it 'maps resource limits to NanoCpus and bytes' do
-    hc = payload(resource: stub(cpu_limits: '500m', memory_limits: '512m',
-                                          memory_swap_limits: '1024m'))['HostConfig']
+    hc = payload(resource: stub(cpu_limits: '500m', memory_limits: '512m', memory_swap_limits: '1024m',
+                                cpu_requests: '250m', memory_requests: '256Mi'))['HostConfig']
     assert_equal 500_000_000, hc['NanoCpus']
     assert_equal 512 * 1024 * 1024, hc['Memory']
     assert_equal 1024 * 1024 * 1024, hc['MemorySwap']
+    assert_equal 256, hc['CpuShares']
+    assert_equal 256 * 1024 * 1024, hc['MemoryReservation']
   end
 
   it 'sends no limits when none are set' do
     hc = payload['HostConfig']
-    %w[NanoCpus Memory MemorySwap].each { |k| refute hc.key?(k) }
+    %w[NanoCpus Memory MemorySwap CpuShares MemoryReservation].each { |k| refute hc.key?(k) }
   end
 end

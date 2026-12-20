@@ -34,7 +34,9 @@ module MKIt
           {
             'NanoCpus' => @spec.cpu_millicores&.*(1_000_000),
             'Memory' => @spec.memory_mib&.*(MIB),
-            'MemorySwap' => @spec.memory_swap_mib&.*(MIB)
+            'MemorySwap' => @spec.memory_swap_mib&.*(MIB),
+            'CpuShares' => @spec.cpu_shares,
+            'MemoryReservation' => @spec.memory_reservation_mib&.*(MIB)
           }.compact
         end
       end

@@ -90,10 +90,29 @@ describe MKIt::Container::Spec do
   end
 
   it 'reads limits expressed as <n>m' do
-    res = stub(cpu_limits: '500m', memory_limits: '512m', memory_swap_limits: nil)
+    res = stub(cpu_limits: '500m', memory_limits: '512m', memory_swap_limits: nil, cpu_requests: nil, memory_requests: nil)
     s = described_class.new(name: 'p', service: service(resource: res))
     assert_equal 500, s.cpu_millicores
     assert_equal 512, s.memory_mib
     assert_nil s.memory_swap_mib
+  end
+
+  it 'reads the memory expressed as Mi or Gi' do
+    res = stub(cpu_limits: nil, memory_limits: '1Gi', memory_swap_limits: '2048Mi', cpu_requests: nil, memory_requests: nil)
+    s = described_class.new(name: 'p', service: service(resource: res))
+    assert_equal [1024, 2048], [s.memory_mib, s.memory_swap_mib]
+  end
+
+  it 'turns the requests into cpu shares (1000m is 1024, never less than 2) and a memory reservation' do
+    res = stub(cpu_limits: nil, memory_limits: nil, memory_swap_limits: nil, cpu_requests: '250m', memory_requests: '256Mi')
+    s = described_class.new(name: 'p', service: service(resource: res))
+    assert_equal [256, 256], [s.cpu_shares, s.memory_reservation_mib]
+    tiny = stub(cpu_limits: nil, memory_limits: nil, memory_swap_limits: nil, cpu_requests: '1m', memory_requests: nil)
+    assert_equal 2, described_class.new(name: 'p', service: service(resource: tiny)).cpu_shares
+  end
+
+  it 'has no requests without resources' do
+    assert_nil spec.cpu_shares
+    assert_nil spec.memory_reservation_mib
   end
 end

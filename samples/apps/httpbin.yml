@@ -45,10 +45,13 @@ service:
   resources:
     min_replicas: 1
     max_replicas: 1
+    requests:
+      cpu: 100m
+      memory: 128Mi
     limits:
       cpu: 250m
-      memory: 250m
-      memory_swap: 250m
+      memory: 256Mi
+      memory_swap: 256Mi
   # optional: without probes a pod is live while its container runs and ready as soon as it has an ip
   probes:
     # startup:              # optional, for slow starts: liveness and readiness wait for it (failure_threshold * interval to start)

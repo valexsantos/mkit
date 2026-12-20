@@ -3,6 +3,7 @@
 require 'shellwords'
 require 'mkit/ctypes'
 require 'mkit/pod_environment'
+require 'mkit/quantity'
 require 'mkit/vault/resolver'
 
 module MKIt
@@ -53,17 +54,28 @@ module MKIt
         @service.my_dns
       end
 
-      # Limits are expressed as '\d+m' (millicores / MiB), see Resource.validate
+      # The amounts are in the format of MKIt::Quantity (see Resource.validate)
       def cpu_millicores
-        amount(resource&.cpu_limits)
+        MKIt::Quantity.millicores(resource&.cpu_limits)
       end
 
       def memory_mib
-        amount(resource&.memory_limits)
+        MKIt::Quantity.mebibytes(resource&.memory_limits)
       end
 
       def memory_swap_mib
-        amount(resource&.memory_swap_limits)
+        MKIt::Quantity.mebibytes(resource&.memory_swap_limits)
+      end
+
+      # What the service asks for becomes weights: the cpu is shared by them when the host is short of it (1000m is
+      # 1024 shares, at least 2 as the runtimes want), the memory is what the kernel leaves it before it takes it back.
+      def cpu_shares
+        millicores = MKIt::Quantity.millicores(resource&.cpu_requests)
+        millicores && [millicores * 1024 / 1000, 2].max
+      end
+
+      def memory_reservation_mib
+        MKIt::Quantity.mebibytes(resource&.memory_requests)
       end
 
       private
@@ -72,9 +84,6 @@ module MKIt
         @service.resource
       end
 
-      def amount(value)
-        value.nil? ? nil : value.to_s.delete_suffix('m').to_i
-      end
     end
   end
 end

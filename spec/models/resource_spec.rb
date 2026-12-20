@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 require 'support/in_memory_db'
+require 'mkit/config/initializers/001_hash'
 require 'mkit/app/model/resource'
 
 ActiveRecord::Schema.define do
@@ -12,6 +13,8 @@ ActiveRecord::Schema.define do
     t.string :cpu_limits
     t.string :memory_limits
     t.string :memory_swap_limits
+    t.string :cpu_requests
+    t.string :memory_requests
   end
 end
 
@@ -51,6 +54,39 @@ describe Resource do
     end
   end
 
+  describe 'requests' do
+    it 'reads cpu and memory' do
+      r = build('requests' => { 'cpu' => '250m', 'memory' => '256Mi' })
+      assert_equal %w[250m 256Mi], [r.cpu_requests, r.memory_requests]
+    end
+
+    it 'has no requests by default, and says only the ones there are in to_h' do
+      assert_nil build('min_replicas' => 1).cpu_requests
+      refute build('min_replicas' => 1).to_h.key?('requests')
+      assert_equal({ 'cpu' => '250m' }, build('requests' => { 'cpu' => '250m' }).to_h['requests'])
+    end
+
+    it 'rejects a key it does not know, and a memory_swap (there is no such request)' do
+      invalid({ 'requests' => { 'ram' => '1Gi' } }, "resource requests has an unknown key 'ram' (cpu, memory)")
+      invalid({ 'requests' => { 'memory_swap' => '1Gi' } }, "resource requests has an unknown key 'memory_swap'")
+    end
+
+    it 'rejects an amount that is not one' do
+      invalid({ 'requests' => { 'cpu' => '0.5' } }, 'cpu requests must match')
+      invalid({ 'requests' => { 'memory' => '1G' } }, 'memory requests must match')
+    end
+
+    it 'rejects a request above its limit, in any unit' do
+      invalid({ 'requests' => { 'cpu' => '500m' }, 'limits' => { 'cpu' => '250m' } }, 'cpu requests must be less or equal than its limits')
+      invalid({ 'requests' => { 'memory' => '2Gi' }, 'limits' => { 'memory' => '1024m' } }, 'memory requests must be less or equal')
+    end
+
+    it 'accepts a request equal to its limit, or with no limit to compare' do
+      assert build('requests' => { 'memory' => '1Gi' }, 'limits' => { 'memory' => '1024m' })
+      assert build('requests' => { 'cpu' => '500m' })
+    end
+  end
+
   describe 'limits' do
     it 'reads cpu, memory and memory_swap' do
       r = build('limits' => { 'cpu' => '250m', 'memory' => '512m', 'memory_swap' => '1024m' })
@@ -74,6 +110,23 @@ describe Resource do
       it "rejects a numeric #{name}" do
         invalid({ 'limits' => { name => 500 } }, "#{name} limits must match")
       end
+    end
+
+    it 'accepts the memory in Mi and Gi as well as in m' do
+      r = build('limits' => { 'memory' => '1Gi', 'memory_swap' => '2048Mi' })
+      assert_equal %w[1Gi 2048Mi], [r.memory_limits, r.memory_swap_limits]
+    end
+
+    it 'does not take Mi or Gi for a cpu' do
+      invalid({ 'limits' => { 'cpu' => '1Gi' } }, 'cpu limits must match')
+    end
+
+    it 'rejects a key it does not know (a typo is not ignored)' do
+      invalid({ 'limits' => { 'ram' => '1Gi' } }, "resource limits has an unknown key 'ram' (cpu, memory, memory_swap)")
+    end
+
+    it 'rejects limits that are not a map' do
+      invalid({ 'limits' => '1Gi' }, 'resource limits must be a map')
     end
 
     it 'accepts a single limit' do
