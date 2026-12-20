@@ -1,5 +1,5 @@
 # Configuration of OpenBao for samples/vault/openbao.yml: copy it to /etc/mkit/openbao/openbao.hcl on the host.
-ui           = false
+ui            = true
 disable_mlock = true
 
 storage "raft" {
