@@ -277,6 +277,17 @@ describe MKIt::ContainerListener do
       assert_equal 2, runtime.epoch
     end
 
+    it 'a stream that is killed while it waits for the runtime ends (the daemon would never exit)' do
+      waiting = Queue.new
+      events.stubs(:each).with { waiting << :in_stream; sleep }
+      thread = Thread.new { listener.send(:follow, runtime.epoch, Time.now) }
+      waiting.pop
+      runtime.stubs(:check).raises(ThreadError, "can't alloc thread")
+      thread.kill
+
+      assert thread.join(2), 'the thread kept running after the kill'
+    end
+
     it 'a stream of an epoch that is over does not open another one' do
       events.stubs(:each)
       listener.send(:run_epoch, 1)

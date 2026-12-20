@@ -185,13 +185,18 @@ module MKIt
       @stream = Thread.new { follow(epoch, since) }
     end
 
+    # `lost` is not in an ensure: a thread that is killed (the daemon is stopping, or the stream is replaced) runs its
+    # ensure to the end, and `lost` loops for as long as the epoch is current: the process would never exit.
     def follow(epoch, since)
+      read_events(since)
+      lost(epoch)
+    end
+
+    def read_events(since)
       @api.events.each(since: since) { |event| enqueue event }
       MKItLogger.warn('container event stream closed')
     rescue StandardError => e
       MKItLogger.warn("container event stream error: #{e.message}")
-    ensure
-      lost(epoch)
     end
 
     # The stream of this epoch is gone. If the runtime answers it was away and back (a quick restart that the probes did
