@@ -262,6 +262,8 @@ holds, and a warning when it would not survive a reboot). It is read from the JS
 * **Networks:** the networks of the runtime and the services that run in each. The arrow shows the containers attached,
   and a network can be removed (the runtime refuses one that has containers) or pruned when it is empty and no service
   needs it.
+* **Inspect:** the arrow of a container, image, volume or network has **Operations** (what is above) and **Inspect**: what the runtime says of it,
+  as it says it (JSON; the environment of a container is in it). The page stops redrawing while one is open, to be read.
 * **Search and links:** the title of a text column is a field that filters the rows (the columns filter together), and the services
   that own an image, a volume, a network or a container, a pod and a volume of a service are links to their row (`#/services/3`).
 

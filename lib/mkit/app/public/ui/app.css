@@ -358,3 +358,6 @@ a.nav:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; bor
 @keyframes flash { from { background: color-mix(in srgb, var(--series) 22%, transparent); } to { background: transparent; } }
 tr.flash > td { animation: flash 2s ease-out; }
 @media (prefers-reduced-motion: reduce) { tr.flash > td { animation: none; background: color-mix(in srgb, var(--series) 14%, transparent); } }
+
+/* an open row of a list: its tabs (Summary, Inspect), then what the tab says */
+.row-detail { display: grid; gap: 8px; }
