@@ -1,0 +1,12 @@
+[Unit]
+Description=DJB daemontools: svscan keeps the services of /service running (mkitd, HAProxy)
+After=local-fs.target network.target podman.socket
+
+[Service]
+ExecStart=/usr/bin/svscan /service
+# svscan does not stop what it supervises: take the services down first (the log of each one too)
+ExecStop=/bin/sh -c '/usr/bin/svc -dx /service/* /service/*/log'
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

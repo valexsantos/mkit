@@ -1,0 +1,68 @@
+---
+# The complete configuration of mkitd (docs/server-configuration.md), with the values it has when a key is missing, for an MKIt that
+# runs under daemontools (mkitd and HAProxy in /service) with Podman. Everything but `my_network`, `haproxy`, `container` and
+# `database` is optional.
+mkit:
+  # name: mkit            # up to 8 lowercase letters or digits; choose it before the first start
+  my_network:
+    ip: 10.210.198.1
+  haproxy:
+    config_dir: /etc/haproxy/haproxy.d
+    ctrl:
+      start:   svc -u /service/haproxy
+      stop:    svc -d /service/haproxy
+      reload:  kill -USR2 $(cat /run/haproxy.pid)
+      restart: svc -t /service/haproxy
+      status:  svstat /service/haproxy
+      bin: /usr/sbin/haproxy
+  container:
+    runtime: podman                  # or docker
+    socket: /run/podman/podman.sock  # docker: /var/run/docker.sock
+  database:
+    env: development
+  # tls:
+  #   names: []           # names or addresses to add to the certificate of the server, read when it is made
+  #   validity_days: 3650 # 10 years
+  watchdog:
+    tick: 1               # seconds between the runs of the probes that are due
+    backoff_base: 5       # a dead pod (crash or failed liveness) waits base * 2^(n-1) seconds before its n-th restart (the first is immediate)
+    backoff_max: 300      # ... at most this long
+    stable_after: 600     # a restarted pod that stays live this long starts its backoff over
+    probes:               # for what a service probe does not say (copied into the probe when the service is created or updated)
+      interval: 10
+      timeout: 2
+      failure_threshold: 3
+      success_threshold: 1
+      initial_delay: 0
+  workflow:
+    retention_days: 7     # finished (completed / compensated) runs are kept this long
+    timer_interval: 5     # seconds between the checks for expired waits and due retries
+    ready_timeout: 300    # a rollout waits this long for the new pod to be ready in seconds
+    defaults:             # for the steps that neither `steps` nor their definition set
+      retries: 0          # extra attempts after the first one
+      backoff: 5          # seconds before the first retry, doubled on each attempt
+    # steps:              # one step of one workflow (create_pod, replace_pod, destroy_pod), wins over everything else
+    #   create_pod:
+    #     run_container: { retries: 2, backoff: 10 }
+  jobs:
+    interval: 10          # seconds between looks at the queue when nothing wakes it (a published job does)
+    threads: 4            # jobs that run at the same time: of different services; those of one service run in turn
+  collector:
+    interval: 15          # seconds between the readings of the pods
+    window: 120           # seconds of readings kept for each container (memory only)
+    rate_window: 60       # about this many seconds the CPU in use is averaged over (two intervals at least)
+  hpa:
+    interval: 15          # seconds between the decisions of the autoscaler
+    tolerance: 10         # % around the target inside which nothing changes (a target of 70 acts above 77)
+    warmup: 60            # seconds a pod is ready before its CPU counts
+  pod:
+    drain_seconds: 5              # a pod leaves the proxy this long before it is stopped, to finish what it has (0 = no drain)
+    termination_grace_seconds: 5  # time to exit after the stop signal, then it is killed (0 = killed at once)
+    # environment:                # variables of every pod, read when a container is created (no restart of mkitd); the environment of the service wins
+    #   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    #   OTEL_RESOURCE_ATTRIBUTES: service.name=${service.name},service.version=${service.version},service.instance.id=${pod.name}
+  # vault:                # the vaults a service may refer to (vault://<name>/...)
+  #   mkit:
+  #     address: http://127.0.0.1:8200
+  #     token_file: /etc/mkit/vault.token
+  clients: [] # the ids of the clients that may use the API (what `mkit init` makes), e.g. `- id: <id>`; read again on every request

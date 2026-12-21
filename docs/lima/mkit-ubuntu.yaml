@@ -1,6 +1,11 @@
-# A VM for MKIt: Ubuntu 24.04 with rootful Podman, its socket forwarded to the Mac. See docs/container-image.md.
+# A VM for MKIt: Ubuntu 24.04 with rootful Podman (its socket forwarded to the Mac) and MKIt installed from its gem, mkitd and
+# HAProxy under daemontools (svscan under systemd), with the complete configuration in /etc/mkit and the svc-start, svc-stop,
+# svc-restart and svc-status commands. See docs/container-image.md.
 #
 #   limactl start --name=mkit --mount-only ~/workspace:w docs/lima/mkit-ubuntu.yaml
+#
+# The gem is the last one of rubygems; another one (a version, or a .gem the VM can read) is MKIT_GEM:
+#   limactl start ... --set '.param.MKIT_GEM="/Users/me/workspace/mkit/pkg/mkit-0.90.0.gem"' docs/lima/mkit-ubuntu.yaml
 #
 # In place of the Podman machine, mount what it mounts: --mount-only /Users:w --mount-only /private:w --mount-only /var/folders:w
 minimumLimaVersion: 2.0.0
@@ -38,6 +43,17 @@ provision:
     #!/bin/bash
     set -eux -o pipefail
     systemctl --system enable --now podman.socket
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    test -e /etc/lima-mkit && exit 0
+    DEBIAN_FRONTEND=noninteractive apt-get install -y ruby ruby-dev build-essential git pkg-config libcap-dev libssl-dev \
+      libsqlite3-dev libyaml-dev iproute2 net-tools procps haproxy daemontools
+    gem install --no-document "${PARAM_MKIT_GEM:-mkit}"
+    # the helpers, the services and the configuration come with the gem
+    bash "$(ruby -e 'puts Gem::Specification.find_by_name("mkit").gem_dir')/samples/daemontools/install"
+    touch /etc/lima-mkit
 
 probes:
 - script: |

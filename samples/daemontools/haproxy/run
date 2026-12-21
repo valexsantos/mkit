@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# HAProxy of mkitd, daemontools run script. It starts "down": mkitd starts it (haproxy.ctrl.start) when there is a
+# service for it, and writes the configuration of the services in /etc/haproxy/haproxy.d
+
+exec 2>&1
+
+mkdir -p /etc/haproxy/haproxy.d
+exec haproxy -W -db -f /etc/haproxy/haproxy.d -p /run/haproxy.pid
