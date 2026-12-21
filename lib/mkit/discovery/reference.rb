@@ -4,8 +4,8 @@ module MKIt
   module Discovery
     class UnknownScheme < StandardError; end
 
-    # A parsed `scheme://name:path` (or a bare absolute path, whose scheme is `local`).
-    Reference = Struct.new(:scheme, :name, :path) do
+    # A parsed `scheme://name:path[:mode]` (or a bare absolute path, whose scheme is `local`); the mode is `ro` or nothing.
+    Reference = Struct.new(:scheme, :name, :path, :mode) do
       LOCAL = 'local'
 
       def self.parse(uri)
@@ -19,9 +19,12 @@ module MKIt
         else
           raise UnknownScheme, "no scheme in #{text.inspect}"
         end
-        name, path = rest.split(':', 2)
-        new(scheme, name, path)
+        name, path, mode = rest.split(':', 3)
+        new(scheme, name, path, mode)
       end
+
+      # `:ro` or nothing: what the public format adds after the path
+      def mode_suffix = mode ? ":#{mode}" : ''
     end
   end
 end

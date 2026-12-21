@@ -32,6 +32,56 @@ describe MKIt::HAProxy do
     assert_equal "started\n", result
   end
 
+  # the defaults file: the one the service configs rely on (they take the defaults `mkit-http` and `mkit-tcp` from it)
+  describe '.install_defaults' do
+    let(:template) { "#{dir}/template.cfg" }
+    let(:target) { "#{dir}/0000_defaults.cfg" }
+
+    before do
+      MKIt::Config.stubs(:mkit).returns('haproxy' => { 'config_dir' => dir })
+      File.write(template, "defaults mkit-http\ndefaults mkit-tcp\n")
+    end
+
+    it 'installs it when there is none' do
+      assert_equal :installed, described_class.install_defaults(from: template)
+      assert_equal File.read(template), File.read(target)
+    end
+
+    it 'keeps one that has the defaults of mkit (it may have been changed: the log, a timeout)' do
+      File.write(target, "defaults mkit-http\ndefaults mkit-tcp\n# mine\n")
+
+      assert_equal :kept, described_class.install_defaults(from: template)
+      assert_match(/# mine/, File.read(target))
+    end
+
+    it 'replaces one from before the defaults of mkit, and keeps it aside where HAProxy does not read it' do
+      File.write(target, "defaults\n  stats enable\n")
+
+      assert_equal :replaced, described_class.install_defaults(from: template)
+      assert_equal File.read(template), File.read(target)
+      assert_equal "defaults\n  stats enable\n", File.read("#{target}.previous")
+      refute_includes Dir.children(dir).select { |f| f.end_with?('.cfg') }, '0000_defaults.cfg.previous'
+    end
+  end
+
+  # a service config from before the defaults of MKIt does not say `from mkit-http`: it runs on the defaults of HAProxy
+  describe '.older_config?' do
+    before do
+      MKIt::Config.stubs(:mkit).returns('haproxy' => { 'config_dir' => dir })
+      File.write("#{dir}/0010_new.cfg", "frontend web-front from mkit-http\n  bind 10.0.0.1:80\n")
+      File.write("#{dir}/0011_old.cfg", "frontend web-front\n  bind 10.0.0.1:80\n")
+    end
+
+    it 'is true for a config that does not take the defaults of MKIt, false for one that does' do
+      assert described_class.older_config?('0011_old.cfg')
+      refute described_class.older_config?('0010_new.cfg')
+    end
+
+    it 'is false for a config that is not there (there is nothing to write again)' do
+      refute described_class.older_config?('0099_none.cfg')
+    end
+  end
+
   # a config whose service is gone points at an address that no longer exists: HAProxy cannot bind it and does not start
   describe '.remove_orphan_configs' do
     before do

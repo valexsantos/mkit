@@ -1,15 +1,13 @@
 ---
 service:
   name: postgres
-  network: bridge
   image: postgres:14
   environment:
     POSTGRES_USER: postgres
     POSTGRES_PASSWORD: postgres
     POSTGRES_DB: postgres
   volumes:
-  - docker://postgresql_14_data:/var/lib/postgresql/data
-  restart: always
+  - volume://postgresql_14_data:/var/lib/postgresql/data
   resources:
     max_replicas: 1
     min_replicas: 1

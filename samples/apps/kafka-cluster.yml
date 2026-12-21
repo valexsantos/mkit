@@ -4,8 +4,8 @@ service:
   network: kafka-cluster
   image: confluentinc/cp-kafka:7.1.6
   volumes:
-  - docker://kafka_cluster_secrets:/etc/kafka/secrets
-  - docker://kafka_cluster_data:/var/lib/kafka/data
+  - volume://kafka_cluster_secrets:/etc/kafka/secrets
+  - volume://kafka_cluster_data:/var/lib/kafka/data
   environment:
     KAFKA_BROKER_ID: 1
     KAFKA_ZOOKEEPER_CONNECT: kafka-zookeeper:2181

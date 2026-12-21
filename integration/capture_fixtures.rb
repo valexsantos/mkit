@@ -12,7 +12,7 @@ require 'fileutils'
 require 'timeout'
 
 module Capture
-  Resource = Struct.new(:cpu_limits, :memory_limits, :memory_swap_limits)
+  Resource = Struct.new(:cpu_limits, :memory_limits)
 
   # Makes two captures of the same thing equal: ids, names, times and mac addresses are replaced by stable values.
   class Normalizer

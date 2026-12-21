@@ -1,14 +1,14 @@
 ---
 service:
-  name: minio
-  image: minio/minio
-  command: server /data --console-address ":9001"
-  network: bridge
+  name: rustfs
+  image: rustfs/rustfs
   environment:
-    MINIO_ACCESS_KEY: minio
-    MINIO_SECRET_KEY: minio123
+    RUSTFS_ACCESS_KEY: rustfs
+    RUSTFS_SECRET_KEY: rustfs123
+    RUSTFS_VOLUMES: /data
+    RUSTFS_CONSOLE_ENABLE: 'true'
   volumes:
-  - docker://minio_data:/data
+  - volume://rustfs_data:/data
   ingress:
     frontend:
     - name: frontend-9001
@@ -28,13 +28,9 @@ service:
       bind:
         port: '9001'
         mode: http
-        options:
-        - cookie A check
       balance: round_robin
       options:
-      - option httpclose
       - option forwardfor
-      - cookie JSESSIONID prefix
     - name: backend-9000
       bind:
         port: '9000'

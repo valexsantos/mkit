@@ -3,7 +3,7 @@
 require 'mkit/quantity'
 
 class Resource < ActiveRecord::Base
-  LIMITS = %w[cpu memory memory_swap].freeze
+  LIMITS = %w[cpu memory].freeze
   REQUESTS = %w[cpu memory].freeze
 
   belongs_to :service
@@ -27,7 +27,6 @@ class Resource < ActiveRecord::Base
       end
       resource.cpu_limits = yaml["limits"]["cpu"] if yaml["limits"] && yaml["limits"]["cpu"]
       resource.memory_limits = yaml["limits"]["memory"] if yaml["limits"] && yaml["limits"]["memory"]
-      resource.memory_swap_limits = yaml["limits"]["memory_swap"] if yaml["limits"] && yaml["limits"]["memory_swap"]
       resource.cpu_requests = yaml["requests"]["cpu"] if yaml["requests"] && yaml["requests"]["cpu"]
       resource.memory_requests = yaml["requests"]["memory"] if yaml["requests"] && yaml["requests"]["memory"]
     end
@@ -77,6 +76,10 @@ class Resource < ActiveRecord::Base
     amounts = yaml[section]
     raise_bad_configuration "resource #{section} must be a map (#{names.join(', ')})" unless amounts.is_a?(Hash)
 
+    if section == 'limits' && amounts.key?('memory_swap')
+      raise_bad_configuration "resource limits has an invalid field 'memory_swap', use limits.memory: it is already the total (memory and swap)"
+    end
+
     unknown = amounts.keys.map(&:to_s) - names
     raise_bad_configuration "resource #{section} has an unknown key '#{unknown.first}' (#{names.join(', ')})" if unknown.any?
 
@@ -93,7 +96,7 @@ class Resource < ActiveRecord::Base
   end
 
   def self.format_of(name)
-    name == 'cpu' ? "'\\d+m'" : "'\\d+m', '\\d+Mi' or '\\d+Gi'"
+    name == 'cpu' ? "'\\d+m'" : "'\\d+Mi' or '\\d+Gi'"
   end
 
   # a request is what the service needs, a limit is what it may not pass: a request above its limit makes no sense
@@ -120,11 +123,10 @@ class Resource < ActiveRecord::Base
       min_replicas: self.min_replicas,
       max_replicas: self.max_replicas
     }
-    if self.cpu_limits || self.memory_limits || self.memory_swap_limits
+    if self.cpu_limits || self.memory_limits
       hash[:limits] = {}
       hash[:limits][:cpu] = self.cpu_limits if self.cpu_limits
       hash[:limits][:memory] = self.memory_limits if self.memory_limits
-      hash[:limits][:memory_swap] = self.memory_swap_limits if self.memory_swap_limits
     end
     if self.cpu_requests || self.memory_requests
       hash[:requests] = {}

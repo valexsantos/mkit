@@ -2,12 +2,11 @@
 service:
   name: nexus
   image: sonatype/nexus3
-  network: bridge
   resources:
     max_replicas: 1
     min_replicas: 1
   volumes:
-  - docker://nexus_data:/nexus-data
+  - volume://nexus_data:/nexus-data
   ingress:
     frontend:
     - name: frontend-80
@@ -29,21 +28,13 @@ service:
       bind:
         port: '8081'
         mode: http
-        options:
-        - cookie A check
       balance: round_robin
       options:
-      - option httpclose
       - option forwardfor
-      - cookie JSESSIONID prefix
     - name: backend-443
       bind:
         port: '8081'
         mode: http
-        options:
-        - cookie A check
       balance: round_robin
       options:
-      - option httpclose
       - option forwardfor
-      - cookie JSESSIONID prefix

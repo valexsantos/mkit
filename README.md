@@ -208,12 +208,12 @@ service:
         bind: { port: 8080, mode: http }   # the port of the container
   resources:                     # optional: replicas, cpu and memory limits
     min_replicas: 2
-    limits: { cpu: 250m, memory: 250m }
+    limits: { cpu: 250m, memory: 256Mi }
   probes:                        # optional: tells MKIt when a pod works and can take traffic
     readiness: { type: http, port: 8080, path: / }
 ```
 
-More examples, ready to use (httpbin, postgres, mongo, redis, rabbitmq, kafka, minio, nexus...): [samples/apps](samples/apps).
+More examples, ready to use (httpbin, postgres, mongo, redis, rabbitmq, kafka, rustfs, nexus...): [samples/apps](samples/apps).
 
 ### [Updates and rollouts](docs/rollouts.md)
 

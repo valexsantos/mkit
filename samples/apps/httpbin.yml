@@ -5,7 +5,7 @@ service:
   name: httpbin                 # unique; also its DNS name
   image: mccutchen/go-httpbin
   command:                      # optional, shell-style quoting is understood; empty keeps the one of the image
-  network: bridge               # created when missing; `mkit` when empty
+  # network: my-network       # optional: the container network, created when missing. Without it the pods are in `mkit`, the network mkit makes
   # optional, in seconds: how a pod leaves (a rollout, a removal). Without them the values of `mkit.pod` in
   # mkit_config.yml apply (5 and 5). The pod stays in the proxy no more; it finishes what it has for drain_seconds, then it is
   # told to stop and killed after termination_grace_seconds. 0 = no drain / killed at once.
@@ -15,16 +15,13 @@ service:
     frontend:
       - name: http-in-ssl       # unique
         options:               # options of the frontend section
-          - option httpclose
           - option forwardfor
         bind:
           port: 443
           mode: http
           ssl: true            # default false
           # cert: /etc/ssl/certs/server.crt   # used when ssl is on; default: the MKIt certificate (mkit.pem)
-          options:
-            - accept-proxy
-            - transparent
+          options:             # options of the bind line (accept-proxy, when another proxy in front sends the PROXY protocol)
             - defer-accept
         default_backend: server   # the backend that receives the traffic
       - name: http-in
@@ -37,14 +34,10 @@ service:
     backend:
     - name: server
       balance: round_robin     # round_robin (default) or least_conn
-      options:
-      - cookie JSESSIONID prefix
       bind:
         port: 8080             # the port of the container
         mode: http             # tcp or http
         options:               # options of the server lines
-        - cookie A
-        - check
   resources:
     min_replicas: 1             # default 1
     max_replicas: 5             # default min_replicas; the most the autoscaler (or `mkit scale`) may keep
@@ -53,8 +46,7 @@ service:
       memory: 128Mi
     limits:                     # what a pod may not pass
       cpu: 250m                 # 1000m is one core
-      memory: 256Mi             # 256m (MiB), 256Mi or 1Gi
-      memory_swap: 256Mi        # memory + swap
+      memory: 256Mi             # 256Mi or 1Gi: all the memory of a pod, with no swap on top
   # optional: with it the autoscaler is on: it keeps the pods between min_replicas and max_replicas so that the CPU they
   # use stays near target % of requests.cpu (`mkit hpa off httpbin` turns it off); see docs/autoscaling.md
   autoscale:
@@ -87,7 +79,7 @@ service:
       path: /get
       initial_delay: 5
   volumes: []
-    # - docker://mkit_httpbin_data:/data     # a managed volume, created if it does not exist
+    # - volume://mkit_httpbin_data:/data     # a managed volume, created if it does not exist
     # - /var/log/httpbin:/var/log/httpbin    # a host path
   environment:                # the containers also get mkit.pod.environment (the service wins when both define one)
     LOG4J_LEVEL: WARN

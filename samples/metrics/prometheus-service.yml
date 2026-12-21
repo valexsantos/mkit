@@ -20,15 +20,12 @@ service:
         bind:
           port: 9090
           mode: http
-          options:
-            - check
   resources:
     min_replicas: 1
     max_replicas: 1
     limits:
       cpu: 500m
-      memory: 512m
-      memory_swap: 512m
+      memory: 512Mi
   probes:
     startup:
       type: http
@@ -50,4 +47,4 @@ service:
       path: /-/ready
   volumes:
     - /etc/mkit/metrics:/etc/prometheus          # prometheus.yml and alerts.yml
-    - docker://prometheus-data:/prometheus       # the data
+    - volume://prometheus-data:/prometheus       # the data

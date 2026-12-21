@@ -32,6 +32,24 @@ describe Service do
       assert_raises(MKIt::ServiceAlreadyExists) { described_class.create(yaml) }
     end
 
+    it 'refuses a key it does not know (a typo is not ignored), before it reserves anything' do
+      Pool.expects(:reserving).never
+      error = assert_raises(MKIt::InvalidConfigurationException) do
+        described_class.create('service' => { 'name' => 'web', 'enviroment' => { 'A' => 'b' } })
+      end
+
+      assert_match(/service has an unknown key 'enviroment' \(/, error.message)
+    end
+
+    it 'knows every key a definition may have' do
+      keys = %w[name image command network ingress resources autoscale probes volumes environment drain_seconds termination_grace_seconds]
+      Pool.expects(:reserving).yields.returns(:created)
+      Service.stubs(:find_by_name).returns(nil)
+      Service.stubs(:create_in_transaction).returns(:created)
+
+      assert_equal :created, described_class.create('service' => keys.to_h { |k| [k, nil] })
+    end
+
     it 'does not let two creations overlap' do
       Service.stubs(:find_by_name).returns(nil)
       running = Queue.new
@@ -56,6 +74,16 @@ describe Service do
       [first, second].each(&:join)
 
       refute overlap
+    end
+  end
+
+  describe '#update!' do
+    it 'refuses a key it does not know, before it changes anything' do
+      service = described_class.new(name: 'web')
+
+      assert_raises(MKIt::InvalidConfigurationException) do
+        service.update!('service' => { 'name' => 'web', 'volumens' => [] })
+      end
     end
   end
 end

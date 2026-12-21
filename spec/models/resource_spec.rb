@@ -12,7 +12,6 @@ ActiveRecord::Schema.define do
     t.integer :max_replicas, default: 1
     t.string :cpu_limits
     t.string :memory_limits
-    t.string :memory_swap_limits
     t.string :cpu_requests
     t.string :memory_requests
   end
@@ -78,29 +77,33 @@ describe Resource do
 
     it 'rejects a request above its limit, in any unit' do
       invalid({ 'requests' => { 'cpu' => '500m' }, 'limits' => { 'cpu' => '250m' } }, 'cpu requests must be less or equal than its limits')
-      invalid({ 'requests' => { 'memory' => '2Gi' }, 'limits' => { 'memory' => '1024m' } }, 'memory requests must be less or equal')
+      invalid({ 'requests' => { 'memory' => '2Gi' }, 'limits' => { 'memory' => '1024Mi' } }, 'memory requests must be less or equal')
     end
 
     it 'accepts a request equal to its limit, or with no limit to compare' do
-      assert build('requests' => { 'memory' => '1Gi' }, 'limits' => { 'memory' => '1024m' })
+      assert build('requests' => { 'memory' => '1Gi' }, 'limits' => { 'memory' => '1024Mi' })
       assert build('requests' => { 'cpu' => '500m' })
     end
   end
 
   describe 'limits' do
-    it 'reads cpu, memory and memory_swap' do
-      r = build('limits' => { 'cpu' => '250m', 'memory' => '512m', 'memory_swap' => '1024m' })
-      assert_equal %w[250m 512m 1024m], [r.cpu_limits, r.memory_limits, r.memory_swap_limits]
+    it 'reads cpu and memory' do
+      r = build('limits' => { 'cpu' => '250m', 'memory' => '512Mi' })
+      assert_equal %w[250m 512Mi], [r.cpu_limits, r.memory_limits]
+    end
+
+    it 'refuses memory_swap: limits.memory is already the total, memory and swap' do
+      invalid({ 'limits' => { 'memory' => '512Mi', 'memory_swap' => '1024Mi' } },
+              "resource limits has an invalid field 'memory_swap', use limits.memory: it is already the total (memory and swap)")
     end
 
     it 'has no limits by default' do
       r = build('min_replicas' => 1)
       assert_nil r.cpu_limits
       assert_nil r.memory_limits
-      assert_nil r.memory_swap_limits
     end
 
-    %w[cpu memory memory_swap].each do |name|
+    %w[cpu memory].each do |name|
       ['250', '250M', 'm', 'abc5m', '5mb', '2.5m', '-5m', ' 5m', "5m\nx"].each do |value|
         it "rejects #{name}: #{value.inspect}" do
           invalid({ 'limits' => { name => value } }, "#{name} limits must match")
@@ -113,8 +116,12 @@ describe Resource do
     end
 
     it 'accepts the memory in Mi and Gi as well as in m' do
-      r = build('limits' => { 'memory' => '1Gi', 'memory_swap' => '2048Mi' })
-      assert_equal %w[1Gi 2048Mi], [r.memory_limits, r.memory_swap_limits]
+      assert_equal %w[1Gi 2048Mi], %w[1Gi 2048Mi].map { |m| build('limits' => { 'memory' => m }).memory_limits }
+    end
+
+    it 'does not take an m for the memory (it is a milli: write Mi)' do
+      invalid({ 'limits' => { 'memory' => '512m' } }, "memory limits must match '\\d+Mi' or '\\d+Gi'")
+      invalid({ 'requests' => { 'memory' => '256m' } }, "memory requests must match '\\d+Mi' or '\\d+Gi'")
     end
 
     it 'does not take Mi or Gi for a cpu' do
@@ -122,7 +129,7 @@ describe Resource do
     end
 
     it 'rejects a key it does not know (a typo is not ignored)' do
-      invalid({ 'limits' => { 'ram' => '1Gi' } }, "resource limits has an unknown key 'ram' (cpu, memory, memory_swap)")
+      invalid({ 'limits' => { 'ram' => '1Gi' } }, "resource limits has an unknown key 'ram' (cpu, memory)")
     end
 
     it 'rejects limits that are not a map' do
@@ -130,8 +137,8 @@ describe Resource do
     end
 
     it 'accepts a single limit' do
-      r = build('limits' => { 'memory' => '64m' })
-      assert_equal '64m', r.memory_limits
+      r = build('limits' => { 'memory' => '64Mi' })
+      assert_equal '64Mi', r.memory_limits
       assert_nil r.cpu_limits
     end
   end

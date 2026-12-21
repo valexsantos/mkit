@@ -9,7 +9,7 @@ describe MKIt::Container::Spec do
     stub({ image: 'nginx:1', command: 'sh -c "echo hi"', pods_network: 'mkit', my_dns: '10.0.0.1',
                      service_config: [stub(ctype: MKIt::CType::ENVIRONMENT.to_s, key: 'A', value: 'b c'),
                                      stub(ctype: 'other', key: 'X', value: 'y')],
-                     volume: [stub(name: 'v', path: '/data')], resource: nil }.merge(attrs))
+                     volume: [stub(name: 'v', path: '/data', read_only: false), stub(name: '/etc/app', path: '/etc/app', read_only: true)], resource: nil }.merge(attrs))
   end
 
   let(:spec) { described_class.new(name: 'p1', service: service) }
@@ -18,7 +18,7 @@ describe MKIt::Container::Spec do
     assert_equal 'p1', spec.name
     assert_equal 'nginx:1', spec.image
     assert_equal ['A=b c'], spec.env
-    assert_equal ['v:/data'], spec.binds
+    assert_equal ['v:/data', '/etc/app:/etc/app:ro'], spec.binds
     assert_equal ['sh', '-c', 'echo hi'], spec.command
     assert_equal 'mkit', spec.network
     assert_equal '10.0.0.1', spec.dns
@@ -86,28 +86,26 @@ describe MKIt::Container::Spec do
   it 'has no limits without resources' do
     assert_nil spec.cpu_millicores
     assert_nil spec.memory_mib
-    assert_nil spec.memory_swap_mib
   end
 
   it 'reads limits expressed as <n>m' do
-    res = stub(cpu_limits: '500m', memory_limits: '512m', memory_swap_limits: nil, cpu_requests: nil, memory_requests: nil)
+    res = stub(cpu_limits: '500m', memory_limits: '512Mi', cpu_requests: nil, memory_requests: nil)
     s = described_class.new(name: 'p', service: service(resource: res))
     assert_equal 500, s.cpu_millicores
     assert_equal 512, s.memory_mib
-    assert_nil s.memory_swap_mib
   end
 
   it 'reads the memory expressed as Mi or Gi' do
-    res = stub(cpu_limits: nil, memory_limits: '1Gi', memory_swap_limits: '2048Mi', cpu_requests: nil, memory_requests: nil)
+    res = stub(cpu_limits: nil, memory_limits: '1Gi', cpu_requests: nil, memory_requests: nil)
     s = described_class.new(name: 'p', service: service(resource: res))
-    assert_equal [1024, 2048], [s.memory_mib, s.memory_swap_mib]
+    assert_equal 1024, s.memory_mib
   end
 
   it 'turns the requests into cpu shares (1000m is 1024, never less than 2) and a memory reservation' do
-    res = stub(cpu_limits: nil, memory_limits: nil, memory_swap_limits: nil, cpu_requests: '250m', memory_requests: '256Mi')
+    res = stub(cpu_limits: nil, memory_limits: nil, cpu_requests: '250m', memory_requests: '256Mi')
     s = described_class.new(name: 'p', service: service(resource: res))
     assert_equal [256, 256], [s.cpu_shares, s.memory_reservation_mib]
-    tiny = stub(cpu_limits: nil, memory_limits: nil, memory_swap_limits: nil, cpu_requests: '1m', memory_requests: nil)
+    tiny = stub(cpu_limits: nil, memory_limits: nil, cpu_requests: '1m', memory_requests: nil)
     assert_equal 2, described_class.new(name: 'p', service: service(resource: tiny)).cpu_shares
   end
 

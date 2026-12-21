@@ -226,8 +226,8 @@ describe MKIt::Collector do
                    [r.cpu_request_cores, r.cpu_limit_cores, r.memory_request_bytes, r.memory_limit_bytes]
     end
 
-    it 'say nothing for what the service does not have, and 0m is no limit' do
-      services << service('web', [pod('web-1', 'c1')], resource: Resource.new('0m', nil, '0m', nil, 1, 1))
+    it 'say nothing for what the service does not have, and 0m, 0Mi is no limit' do
+      services << service('web', [pod('web-1', 'c1')], resource: Resource.new('0m', nil, '0Mi', nil, 1, 1))
       containers.uses('c1')
       tick(0)
       r = reading('web-1')

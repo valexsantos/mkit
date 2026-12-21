@@ -3,12 +3,10 @@ service:
   name: swiss-army-knife
   image: leodotcloud/swiss-army-knife
   command: swiss-army-knife
-  network: bridge
   ingress:
     frontend:
       - name: http-in
         options:
-          - option httpclose
           - option forwardfor
         bind:
           port: 80
@@ -17,21 +15,17 @@ service:
     backend:
     - name: server
       balance: round_robin
-      options:
-      - cookie JSESSIONID prefix
       bind:
         port: 8080
         mode: http
         options:
-        - cookie A
-        - check
+        - no-check   # this service has no port to serve: the ingress is only a placeholder (it is mandatory), nothing answers here
   resources:
     min_replicas: 1
     max_replicas: 1
     limits:
       cpu: 500m
-      memory: 512m
-      memory_swap: 512m
+      memory: 512Mi
   volumes: []
   environment:
     LOG4J_LEVEL: WARN

@@ -2,7 +2,6 @@
 service:
   name: redis
   image: redis:4.0-alpine
-  network: bridge
   ingress:
     frontend:
     - name: frontend-6379

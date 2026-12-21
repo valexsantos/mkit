@@ -72,6 +72,20 @@ describe Service do
       refute_match(/server b/, config)
     end
 
+    it 'takes the defaults of its mode: a frontend and a backend of http are of mkit-http, of tcp are of mkit-tcp' do
+      service.stubs(:pod).returns([pod('a', ready: true, ip: '10.0.0.5')])
+      config = service.proxy_config[:data]
+      assert_match(/^frontend\s+web-in-front from mkit-http$/, config)
+      assert_match(/^backend web-app-back from mkit-http$/, config)
+
+      tcp_front = stub(name: 'db', port: '5432', 'ssl?': false, mode: 'tcp', options: [], bind_options: [], default_backend: 'pg')
+      tcp_back = stub(name: 'pg', mode: 'tcp', load_balance: 'roundrobin', options: [], port: '5432', bind_options: [])
+      service.stubs(:ingress).returns(stub(frontends: [tcp_front], backends: [tcp_back]))
+      config = service.proxy_config[:data]
+      assert_match(/^frontend\s+web-db-front from mkit-tcp$/, config)
+      assert_match(/^backend web-pg-back from mkit-tcp$/, config)
+    end
+
     it 'never has a server line without an address' do
       service.stubs(:pod).returns([pod('a', ready: true)])
       refute_match(/^\s*server /, service.proxy_config[:data])

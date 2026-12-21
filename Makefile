@@ -22,11 +22,15 @@ build:
 install:
 	bundle exec rake install
 
+# the specs run in parallel (JOBS at a time, one process each; each one has its own in-memory database)
+JOBS ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+
 test:
-	@for f in $$(find spec -name '*_spec.rb' | sort); do \
-		echo "== $$f"; \
-		RACK_ENV=test bundle exec ruby -Ilib -Ispec $$f || exit 1; \
-	done
+	@out=$$(find spec -name '*_spec.rb' | sort | xargs -P $(JOBS) -n 1 script/run_spec; echo "STATUS=$$?"); \
+	printf '%s\n' "$$out" | grep -v '^STATUS='; \
+	printf '%s\n' "$$out" | grep -E ': [0-9]+ runs, ' | sed 's/^.*: //' | \
+	  awk '{r+=$$1; a+=$$3; f+=$$5; e+=$$7; s+=$$9} END {printf "\n%d runs, %d assertions, %d failures, %d errors, %d skips\n", r, a, f, e, s}'; \
+	status=$$(printf '%s\n' "$$out" | sed -n 's/^STATUS=//p'); [ "$$status" = 0 ]
 
 # real Docker daemon (docker:dind in compose), nothing touches the host daemon
 integration:

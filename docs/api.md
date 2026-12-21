@@ -109,7 +109,7 @@ restart the pod, `replicas` is the number of pods the service wants (`pods_total
 #### Prune
 The runtime only knows containers, so it takes the image or the volume of a service that is merely stopped for unused.
 The prune of mkit does not: it only takes what no container and no service of mkit needs (the image of a service, the
-`docker://` volumes of a service, and anything the runtime did not say the use of, stay). `?dry_run=true` only says what
+`volume://` volumes of a service, and anything the runtime did not say the use of, stay). `?dry_run=true` only says what
 would go.
 
 ```json
@@ -137,7 +137,7 @@ is created again, with the backoff of the restarts. To stop a service for good, 
 
 #### Containers, images, volumes, networks
 Each one has `used_by`: which service of mkit owns it (`null` or `[]` when none does). The owner comes from the models
-(the image of the service, its `docker://` volumes, the names of its pods). The only label is `mkit.managed=true` on the containers mkit creates, which the prune of containers goes by.
+(the image of the service, its `volume://` volumes, the names of its pods). The only label is `mkit.managed=true` on the containers mkit creates, which the prune of containers goes by.
 
 ```json
 { "id": "...", "name": "httpbin-1", "image": "kennethreitz/httpbin", "state": "running", "status": "Up 2 hours",

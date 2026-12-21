@@ -39,7 +39,7 @@ module MKIt
       end
 
       def binds
-        (@service.volume || []).map { |v| "#{v.name}:#{v.path}" }
+        (@service.volume || []).map { |v| "#{v.name}:#{v.path}#{v.read_only ? ':ro' : ''}" }
       end
 
       def command
@@ -61,10 +61,6 @@ module MKIt
 
       def memory_mib
         MKIt::Quantity.mebibytes(resource&.memory_limits)
-      end
-
-      def memory_swap_mib
-        MKIt::Quantity.mebibytes(resource&.memory_swap_limits)
       end
 
       # What the service asks for becomes weights: the cpu is shared by them when the host is short of it (1000m is

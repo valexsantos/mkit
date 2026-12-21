@@ -22,7 +22,7 @@ service:
         bind: { port: 8080, mode: http }   # the port of the container
   resources:                     # optional
     min_replicas: 2
-    limits: { cpu: 250m, memory: 250m }
+    limits: { cpu: 250m, memory: 256Mi }
   probes:                        # optional
     readiness: { type: http, port: 8080, path: / }
 ```
@@ -38,7 +38,7 @@ service:
 | [`ingress`](#ingress) | the HAProxy frontends and backends. Required |
 | [`resources`](#resources) | number of replicas and cpu and memory limits |
 | [`probes`](#probes) | `startup`, `liveness` and `readiness` checks |
-| `volumes` | `docker://<name>:<path>` is a managed volume, `/host/path:<path>` a host path |
+| `volumes` | `volume://<name>:<path>` is a managed volume (`docker://`, the name it had, is still accepted and shown as `volume://`), `/host/path:<path>` a host path; either one takes `:ro` after the path to be read only (`/etc/app:/etc/app:ro`) |
 | `environment` | the environment variables of the containers |
 | `drain_seconds` | seconds a pod keeps serving after it left the proxy, before it is stopped. Default `mkit.pod.drain_seconds` (5) |
 | `termination_grace_seconds` | seconds a container has to exit after the stop signal, before it is killed. Default `mkit.pod.termination_grace_seconds` (5) |
@@ -140,8 +140,7 @@ resources:
     memory: 128Mi
   limits:              # what a pod may not pass
     cpu: 250m          # 1000m is one cpu core
-    memory: 256Mi      # 256m (MiB, as it always was), 256Mi or 1Gi
-    memory_swap: 256Mi # memory + swap
+    memory: 256Mi      # 256Mi or 1Gi
 ```
 
 | Field | Default | Description |
@@ -149,24 +148,23 @@ resources:
 | `min_replicas` | `1` | pods created for the service |
 | `max_replicas` | `min_replicas` | upper bound for replicas. Nothing uses it until the service is autoscaled: a service has `min_replicas` pods, or the number [`mkit scale`](rollouts.md#mkit-scale) asked for (always between the min and the max; `--min` and `--max` change them) |
 | `requests.cpu` | none | what a pod needs of cpu, in millicores. It becomes the cpu weight of the container (`cpu-shares`, 1000m is 1024): it counts when the host is short of cpu, and a pod may use more than it asks, up to its limit. It is not a reservation |
-| `requests.memory` | none | what a pod needs of memory (`256m`, `256Mi` or `1Gi`). It becomes the soft limit of the container (`memory-reservation`): the kernel leaves the pod that much when the host runs out of memory. It must not pass `limits.memory` |
+| `requests.memory` | none | what a pod needs of memory (`256Mi` or `1Gi`). It becomes the soft limit of the container (`memory-reservation`): the kernel leaves the pod that much when the host runs out of memory. It must not pass `limits.memory` |
 | `limits.cpu` | none | cpu limit in millicores |
-| `limits.memory` | none | memory limit (`256m`, `256Mi` or `1Gi`) |
-| `limits.memory_swap` | none | memory plus swap limit (same format) |
+| `limits.memory` | none | all the memory a pod may use, memory and swap together (`256Mi` or `1Gi`): the pod has no swap on top of it, and past it the container is killed (out of memory) |
 
 ### Resource rules
 
 * `min_replicas` and `max_replicas` must be `>= 1` and `min_replicas <= max_replicas`.
-* a cpu (limit or request) is `\d+m`, e.g. `250m`. A memory is `\d+m` (MiB, the way it was always written), `\d+Mi` or `\d+Gi`.
+* a cpu (limit or request) is `\d+m`, e.g. `250m`. A memory is `\d+Mi` or `\d+Gi` (an `m` is a milli, as it is for the cpu: `256m` is refused, write `256Mi`).
   Plain numbers (`500`) are rejected.
 * `limits` and `requests` accept only the keys of the table (`ram` or `memroy` is a `400`, not something ignored), and a
   request must not pass its limit.
 * `mkit scale` changes the replicas of a running service with no new version. The definition you update later says its own
   `min_replicas`, and that is the number the service has after the update.
+* `limits.memory_swap` is refused (`400`): `limits.memory` is already the total, memory and swap.
 * without limits the container runs unconstrained.
 
-The runtime may enforce its own bounds on top of these (e.g. Docker rejects less than `10m` of cpu). With the
-Docker runtime `memory_swap` is the total memory + swap, so it must not be lower than `memory`.
+The runtime may enforce its own bounds on top of these (e.g. Docker rejects less than `10m` of cpu).
 
 ## Autoscale
 
@@ -217,8 +215,9 @@ Every field, the defaults, and what happens when a probe fails: [Probes and the 
 
 ```yaml
 volumes:
-  - docker://mkit_rabbitmq_data:/var/lib/rabbitmq   # a managed volume, created if it does not exist
+  - volume://mkit_rabbitmq_data:/var/lib/rabbitmq   # a managed volume, created if it does not exist
   - /var/log/rabbitmq/logs:/var/log/rabbitmq        # a host path
+  - /etc/rabbitmq/conf:/etc/rabbitmq:ro             # read only, in a host path or in a managed volume
 environment:
   RABBITMQ_DEFAULT_USER: admin
   RABBITMQ_DEFAULT_PASS: admin
