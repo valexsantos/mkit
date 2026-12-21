@@ -148,6 +148,27 @@ describe ApiController do
       assert_equal 'web-1', body.first['pods'].first['name']
     end
 
+    it 'says the autoscaler of a service that has one, and none for the others' do
+      collector = stub('collector')
+      collector.expects(:utilization).with('web', has_key(:ready_since)).returns(0.5)
+      MKIt::System.stubs(:[]).with(:collector).returns(collector)
+      @services.first.stubs(:autoscaled?).returns(true)
+      authorized
+      get '/api/v1/services'
+
+      assert_equal [true, 50.0], body.first['hpa'].values_at('enabled', 'utilization')
+    end
+
+    it 'has no autoscaler for a service without the block' do
+      Service.stubs(:find_by_id).with('1').returns(@services.first)
+      authorized
+      get '/api/v1/services/1'
+
+      assert_equal 200, last_response.status
+      assert body.key?('hpa')
+      assert_nil body['hpa']
+    end
+
     it 'is an empty list without services' do
       Service.stubs(:all).returns([])
       authorized

@@ -122,6 +122,13 @@ describe MKIt::ApiPresenters do
       assert_equal [2, 3], h.values_at('replicas', 'pods_total')
     end
 
+    it 'has no autoscaler without its status, and the status as it was given with it' do
+      status = { 'enabled' => true, 'desired' => 3, 'min' => 1, 'max' => 5, 'target' => 70, 'utilization' => 62.5 }
+
+      assert_nil described_class.service(service([pod('a')]), now: NOW_P)['hpa']
+      assert_equal status, described_class.service(service([pod('a')]), now: NOW_P, hpa: status)['hpa']
+    end
+
     it 'is 0 of 0 for a service without pods' do
       h = described_class.service(service([]), now: NOW_P)
 

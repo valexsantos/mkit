@@ -47,8 +47,9 @@ module MKIt
     end
 
     # a service as the API says it: its state is UNKNOWN while the daemon is not ready (what it has may be stale)
+    # a service with an autoscale block also tells what its autoscaler sees (see `mkit hpa status`)
     def present(srv)
-      MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?)
+      MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?, hpa: (hpa_status_of(srv) if srv.autoscaled?))
     end
 
     # { service name => { min:, max:, desired: } }: the pods a service has at least, at most, and keeps (see `mkit scale`)

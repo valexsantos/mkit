@@ -241,6 +241,7 @@ main.stale { opacity: 0.55; }
 .detail-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tabs { display: flex; gap: 4px; }
 .scale { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.id { font-variant-numeric: tabular-nums; user-select: all; }
 .scale-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 .scale .button { padding-inline: 10px; }
 .tab { font: inherit; padding: 4px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); cursor: pointer; }

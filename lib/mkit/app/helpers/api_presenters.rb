@@ -13,13 +13,14 @@ module MKIt
     UNKNOWN = 'UNKNOWN'
 
     # known: false when what mkit has of the pods may be stale: their state is then UNKNOWN, and none is ready
-    def service(srv, now:, known: true)
+    # hpa: the Hash of Service#hpa_status of a service that has an autoscale block (the others have none)
+    def service(srv, now:, known: true, hpa: nil)
       pods = srv.pod.to_a
       {
         'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv),
         'status' => known ? srv.status : UNKNOWN,
         'replicas' => srv.replicas, 'pods_ready' => known ? pods.count(&:ready?) : 0, 'pods_total' => pods.size,
-        'pods_in_loop' => pods.count(&:restart_loop?), 'pods' => pods.map { |p| pod(p, now: now, known: known) }
+        'pods_in_loop' => pods.count(&:restart_loop?), 'hpa' => hpa, 'pods' => pods.map { |p| pod(p, now: now, known: known) }
       }
     end
 
