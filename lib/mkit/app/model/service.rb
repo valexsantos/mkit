@@ -49,8 +49,17 @@ class Service < ActiveRecord::Base
 
   # One creation at a time: the address it reserves (Pool.reserving) and the name it takes are only seen by the
   # others when the transaction commits, so two services created together could get the same address or name.
+  # what a definition may say; a key that is not here is a typo (it would be ignored, and the service would not be what was written)
+  KEYS = (%w[name image command network ingress resources autoscale probes volumes environment] + MKIt::Termination::KEYS).freeze
+
+  def self.validate_keys(config)
+    unknown = config.keys.map(&:to_s) - KEYS
+    raise_bad_configuration "service has an unknown key '#{unknown.first}' (#{KEYS.join(', ')})" if unknown.any?
+  end
+
   def self.create(yaml)
     config = yaml["service"]
+    validate_keys(config)
     MKIt::Vault::Resolver.validate(config['environment']) # before anything is reserved or saved
     Pool.reserving do
       raise MKIt::ServiceAlreadyExists.new unless Service.find_by_name(config['name']).nil?
@@ -176,6 +185,7 @@ class Service < ActiveRecord::Base
   end
 
   def update!(yaml)
+    Service.validate_keys(yaml['service'])
     MKIt::Vault::Resolver.validate(yaml['service']['environment']) # before anything is saved
     ActiveRecord::Base.transaction do
       config = yaml["service"]

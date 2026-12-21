@@ -11,13 +11,12 @@ service:
   volumes:
   - /etc/mkit/openbao:/openbao/config      # openbao.hcl, next to this file
   - volume://openbao_data:/openbao/file    # the data
-  restart: always
   resources:
     max_replicas: 1
     min_replicas: 1
-  limits:
-    cpu: 500m
-    ram: 512Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
   ingress:
     frontend:
     - name: frontend-8200

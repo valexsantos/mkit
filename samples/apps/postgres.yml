@@ -8,7 +8,6 @@ service:
     POSTGRES_DB: postgres
   volumes:
   - volume://postgresql_14_data:/var/lib/postgresql/data
-  restart: always
   resources:
     max_replicas: 1
     min_replicas: 1
