@@ -20,6 +20,7 @@ require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/018_service_termination'
 require_relative '../../db/migrate/019_pod_draining'
 require_relative '../../db/migrate/020_service_desired_state'
+require_relative '../../db/migrate/022_service_autoscale'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -53,6 +54,8 @@ PodCreationError.new.up
 PodDraining.new.up
 ServiceTermination.new.up
 ServiceDesiredState.new.up
+ServiceAutoscale.new.up
+Service.reset_column_information
 WorkflowRun.reset_column_information
 
 require 'mkit/app/controllers/services_controller'
@@ -118,7 +121,7 @@ describe ServicesController do
     end
   end
 
-  describe 'PUT /services/:id/scale/:replicas' do
+  describe 'PUT /services/:id/scale' do
     before do
       MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
       MKIt::Readiness.stubs(:current).returns(stub(ready?: true, notice: nil))
@@ -126,30 +129,46 @@ describe ServicesController do
       Pod.delete_all
       Service.delete_all
       @srv = Service.create!(name: 'web', version: 1)
+      @srv.stubs(:resource).returns(Struct.new(:min_replicas, :max_replicas).new(1, 4))
+      Service.stubs(:find_by_name).with('web').returns(@srv)
       MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
     end
 
-    it 'publishes the job and answers with the service, as text' do
+    it 'publishes the job with the number and answers with the service, as text' do
       MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { replicas: 3 })
-      put '/services/web/scale/3'
+      put '/services/web/scale?replicas=3'
 
       assert_equal 200, last_response.status
       assert_equal "ID  NAME\n", last_response.body
     end
 
-    it 'publishes the max with the number when it is asked for' do
-      MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { replicas: 2, max_replicas: 6 })
-      put '/services/web/scale/2?max_replicas=6'
+    it 'takes the number in the path too, as older clients send it' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { replicas: 3 })
+      put '/services/web/scale/3'
 
       assert_equal 200, last_response.status
     end
 
-    it 'refuses a max below the number: 400, nothing published' do
+    it 'publishes the bounds alone, with no number' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { min_replicas: 2, max_replicas: 6 })
+      put '/services/web/scale?min_replicas=2&max_replicas=6'
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'publishes the number with a max that makes room for it' do
+      MkitJob.expects(:publish).with(topic: :scale_service, service_id: @srv.id, data: { replicas: 6, max_replicas: 6 })
+      put '/services/web/scale?replicas=6&max_replicas=6'
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'refuses a number outside the bounds: 400, nothing published' do
       MkitJob.expects(:publish).never
-      put '/services/web/scale/3?max_replicas=2'
+      put '/services/web/scale?replicas=6'
 
       assert_equal 400, last_response.status
-      assert_match(/max_replicas \(2\) must be bigger or equal than the replicas asked \(3\)/, last_response.body)
+      assert_match(/replicas \(6\) must be between min_replicas \(1\) and max_replicas \(4\)/, last_response.body)
     end
 
     it 'refuses a number that is not 1 or more, publishing nothing' do
@@ -160,8 +179,17 @@ describe ServicesController do
       assert_match(/replicas must be a whole number/, last_response.body)
     end
 
+    it 'refuses a request with nothing to scale' do
+      MkitJob.expects(:publish).never
+      put '/services/web/scale'
+
+      assert_equal 400, last_response.status
+      assert_match(/replicas, --min or --max/, last_response.body)
+    end
+
     it 'says in plain text that the service is not there' do
-      put '/services/none/scale/2'
+      Service.stubs(:find_by_name).with('none').returns(nil)
+      put '/services/none/scale?replicas=2'
 
       assert_equal 404, last_response.status
     end

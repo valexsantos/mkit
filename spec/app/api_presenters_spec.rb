@@ -29,7 +29,9 @@ describe MKIt::ApiPresenters do
       live
     end
   end
-  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas)
+  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas) do
+    def replicas = min_replicas
+  end
 
   def pod(name = 'web-1', **opts)
     attrs = { phase: 'RUNNING', ready: true, restarts: 0, ip: '10.0.0.5', created: NOW_P - 180, started: NOW_P - 120,

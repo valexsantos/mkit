@@ -150,43 +150,33 @@ describe Resource do
     end
   end
 
-  describe '#scale' do
-    it 'sets the min to the number and leaves the max where it was' do
+  describe '#bounds!' do
+    it 'saves the min and the max' do
       r = described_class.create!(min_replicas: 1, max_replicas: 5)
-      r.scale(2)
-
-      assert_equal [2, 5], [r.reload.min_replicas, r.max_replicas]
-    end
-
-    it 'raises the max to the number when the number is above it' do
-      r = described_class.create!(min_replicas: 1, max_replicas: 3)
-      r.scale(4)
-
-      assert_equal [4, 4], [r.reload.min_replicas, r.max_replicas]
-    end
-
-    it 'takes a max with the number' do
-      r = described_class.create!(min_replicas: 1, max_replicas: 1)
-      r.scale(2, 6)
+      r.bounds!(2, 6)
 
       assert_equal [2, 6], [r.reload.min_replicas, r.max_replicas]
     end
   end
 
-  describe '.scale_range' do
-    it 'is the number, and the max when it is given (a text of a request too)' do
-      assert_equal [3, nil], described_class.scale_range('3')
-      assert_equal [3, nil], described_class.scale_range(3, '')
-      assert_equal [3, 5], described_class.scale_range('3', '5')
-      assert_equal [3, 3], described_class.scale_range(3, 3)
+  describe '.scale_request' do
+    it 'keeps what is given, as numbers (a text of a request too), and nothing else' do
+      assert_equal({ replicas: 3 }, described_class.scale_request(replicas: '3'))
+      assert_equal({ min_replicas: 2 }, described_class.scale_request(min_replicas: 2, max_replicas: ''))
+      assert_equal({ replicas: 3, min_replicas: 2, max_replicas: 5 },
+                   described_class.scale_request(replicas: 3, min_replicas: '2', max_replicas: '5'))
     end
 
-    it 'refuses a max below the number, and a max that is not a number' do
-      invalid_range = ->(*args) { assert_raises(MKIt::InvalidConfigurationException) { described_class.scale_range(*args) } }
-      assert_match(/max_replicas \(2\) must be bigger or equal than the replicas asked \(3\)/, invalid_range.call(3, 2).message)
-      assert_match(/max_replicas must be a whole number/, invalid_range.call(3, 'x').message)
-      assert_match(/max_replicas must be a whole number/, invalid_range.call(3, 0).message)
-      assert_match(/replicas must be a whole number/, invalid_range.call(0, 5).message)
+    it 'refuses a request with none of them' do
+      error = assert_raises(MKIt::InvalidConfigurationException) { described_class.scale_request }
+      assert_match(/replicas, --min or --max/, error.message)
+    end
+
+    it 'refuses what is not a whole number, 1 or more' do
+      [{ replicas: 0 }, { replicas: 'x' }, { min_replicas: 2.5 }, { max_replicas: -1 }].each do |args|
+        error = assert_raises(MKIt::InvalidConfigurationException) { described_class.scale_request(**args) }
+        assert_match(/#{args.keys.first} must be a whole number/, error.message)
+      end
     end
   end
 end

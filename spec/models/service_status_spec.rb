@@ -14,6 +14,7 @@ require_relative '../../db/migrate/017_pod_creation_error'
 require_relative '../../db/migrate/018_service_termination'
 require_relative '../../db/migrate/019_pod_draining'
 require_relative '../../db/migrate/020_service_desired_state'
+require_relative '../../db/migrate/022_service_autoscale'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -49,6 +50,8 @@ PodCreationError.new.up
 PodDraining.new.up
 ServiceTermination.new.up
 ServiceDesiredState.new.up
+ServiceAutoscale.new.up
+Service.reset_column_information
 WorkflowRun.reset_column_information
 
 # the pod of a service is found by its name or id, and the replicas that are missing are told

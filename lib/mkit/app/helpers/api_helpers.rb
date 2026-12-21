@@ -66,14 +66,13 @@ module MKIt
       raise MKIt::InvalidConfigurationException, "invalid YAML: #{e.message}"
     end
 
-    # the number of replicas in the body ({"replicas": 3}); a body that is not that is not a number of replicas either
-    # [replicas, max_replicas] of the body ({ "replicas": 3, "max_replicas": 5 }, the max is optional)
-    def scale_range
+    # { replicas:, min_replicas:, max_replicas: } of the body (any of them); a body that is not that has none
+    def scale_body
       body = JSON.parse(request.body.read.to_s)
       body = {} unless body.is_a?(Hash)
-      Resource.scale_range(body['replicas'], body['max_replicas'])
+      { replicas: body['replicas'], min_replicas: body['min_replicas'], max_replicas: body['max_replicas'] }
     rescue JSON::ParserError
-      Resource.scale_range(nil)
+      {}
     end
 
     def find_service
