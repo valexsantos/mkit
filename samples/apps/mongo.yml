@@ -3,7 +3,6 @@ service:
   name: mongo
   image: mongo:4.0
   command: "--smallfiles"
-  network: bridge
   ingress:
     frontend:
     - name: frontend-27017

@@ -3,7 +3,6 @@ service:
   name: minio
   image: minio/minio
   command: server /data --console-address ":9001"
-  network: bridge
   environment:
     MINIO_ACCESS_KEY: minio
     MINIO_SECRET_KEY: minio123

@@ -3,7 +3,6 @@ service:
   name: swiss-army-knife
   image: leodotcloud/swiss-army-knife
   command: swiss-army-knife
-  network: bridge
   ingress:
     frontend:
       - name: http-in

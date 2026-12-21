@@ -5,7 +5,7 @@ service:
   name: httpbin                 # unique; also its DNS name
   image: mccutchen/go-httpbin
   command:                      # optional, shell-style quoting is understood; empty keeps the one of the image
-  network: bridge               # created when missing; `mkit` when empty
+  # network: my-network       # optional: the container network, created when missing. Without it the pods are in `mkit`, the network mkit makes
   # optional, in seconds: how a pod leaves (a rollout, a removal). Without them the values of `mkit.pod` in
   # mkit_config.yml apply (5 and 5). The pod stays in the proxy no more; it finishes what it has for drain_seconds, then it is
   # told to stop and killed after termination_grace_seconds. 0 = no drain / killed at once.

@@ -2,7 +2,6 @@
 service:
   name: rabbitmq
   image: rabbitmq:3-management-alpine
-  network: bridge
   resources:
     max_replicas: 1
     min_replicas: 1

@@ -1,7 +1,6 @@
 ---
 service:
   name: postgres
-  network: bridge
   image: postgres:14
   environment:
     POSTGRES_USER: postgres

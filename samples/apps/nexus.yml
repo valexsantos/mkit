@@ -2,7 +2,6 @@
 service:
   name: nexus
   image: sonatype/nexus3
-  network: bridge
   resources:
     max_replicas: 1
     min_replicas: 1
