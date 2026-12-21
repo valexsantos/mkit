@@ -3,8 +3,6 @@
 Thanks for wanting to help. This page is what you need to change the code: how to get it running, where things are, what a good change
 has, and how it gets in.
 
-If you work with an AI agent, [AGENTS.md](AGENTS.md) has the rules it should follow.
-
 For **what MKIt is and how to use it**, the [README](README.md) and the [documentation](docs/README.md) are the place. For **how it works
 inside**, read the [architecture](docs/architecture.md) before you start: it explains the daemon, the job pipeline, the workflows, the
 container runtime and the loops that keep it working.
