@@ -141,7 +141,6 @@ resources:
   limits:              # what a pod may not pass
     cpu: 250m          # 1000m is one cpu core
     memory: 256Mi      # 256m (MiB, as it always was), 256Mi or 1Gi
-    memory_swap: 256Mi # memory + swap
 ```
 
 | Field | Default | Description |
@@ -151,8 +150,7 @@ resources:
 | `requests.cpu` | none | what a pod needs of cpu, in millicores. It becomes the cpu weight of the container (`cpu-shares`, 1000m is 1024): it counts when the host is short of cpu, and a pod may use more than it asks, up to its limit. It is not a reservation |
 | `requests.memory` | none | what a pod needs of memory (`256m`, `256Mi` or `1Gi`). It becomes the soft limit of the container (`memory-reservation`): the kernel leaves the pod that much when the host runs out of memory. It must not pass `limits.memory` |
 | `limits.cpu` | none | cpu limit in millicores |
-| `limits.memory` | none | memory limit (`256m`, `256Mi` or `1Gi`) |
-| `limits.memory_swap` | none | memory plus swap limit (same format) |
+| `limits.memory` | none | all the memory a pod may use, memory and swap together (`256m`, `256Mi` or `1Gi`): the pod has no swap on top of it, and past it the container is killed (out of memory) |
 
 ### Resource rules
 
@@ -163,10 +161,10 @@ resources:
   request must not pass its limit.
 * `mkit scale` changes the replicas of a running service with no new version. The definition you update later says its own
   `min_replicas`, and that is the number the service has after the update.
+* `limits.memory_swap` is refused (`400`): `limits.memory` is already the total, memory and swap.
 * without limits the container runs unconstrained.
 
-The runtime may enforce its own bounds on top of these (e.g. Docker rejects less than `10m` of cpu). With the
-Docker runtime `memory_swap` is the total memory + swap, so it must not be lower than `memory`.
+The runtime may enforce its own bounds on top of these (e.g. Docker rejects less than `10m` of cpu).
 
 ## Autoscale
 

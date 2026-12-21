@@ -28,7 +28,6 @@ service:
     limits:
       cpu: 500m
       memory: 512m
-      memory_swap: 512m
   probes:
     startup:
       type: http

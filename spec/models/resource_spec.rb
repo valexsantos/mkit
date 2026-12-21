@@ -12,7 +12,6 @@ ActiveRecord::Schema.define do
     t.integer :max_replicas, default: 1
     t.string :cpu_limits
     t.string :memory_limits
-    t.string :memory_swap_limits
     t.string :cpu_requests
     t.string :memory_requests
   end
@@ -88,19 +87,23 @@ describe Resource do
   end
 
   describe 'limits' do
-    it 'reads cpu, memory and memory_swap' do
-      r = build('limits' => { 'cpu' => '250m', 'memory' => '512m', 'memory_swap' => '1024m' })
-      assert_equal %w[250m 512m 1024m], [r.cpu_limits, r.memory_limits, r.memory_swap_limits]
+    it 'reads cpu and memory' do
+      r = build('limits' => { 'cpu' => '250m', 'memory' => '512m' })
+      assert_equal %w[250m 512m], [r.cpu_limits, r.memory_limits]
+    end
+
+    it 'refuses memory_swap: limits.memory is already the total, memory and swap' do
+      invalid({ 'limits' => { 'memory' => '512m', 'memory_swap' => '1024m' } },
+              "resource limits has an invalid field 'memory_swap', use limits.memory: it is already the total (memory and swap)")
     end
 
     it 'has no limits by default' do
       r = build('min_replicas' => 1)
       assert_nil r.cpu_limits
       assert_nil r.memory_limits
-      assert_nil r.memory_swap_limits
     end
 
-    %w[cpu memory memory_swap].each do |name|
+    %w[cpu memory].each do |name|
       ['250', '250M', 'm', 'abc5m', '5mb', '2.5m', '-5m', ' 5m', "5m\nx"].each do |value|
         it "rejects #{name}: #{value.inspect}" do
           invalid({ 'limits' => { name => value } }, "#{name} limits must match")
@@ -113,8 +116,7 @@ describe Resource do
     end
 
     it 'accepts the memory in Mi and Gi as well as in m' do
-      r = build('limits' => { 'memory' => '1Gi', 'memory_swap' => '2048Mi' })
-      assert_equal %w[1Gi 2048Mi], [r.memory_limits, r.memory_swap_limits]
+      assert_equal %w[1Gi 2048Mi], %w[1Gi 2048Mi].map { |m| build('limits' => { 'memory' => m }).memory_limits }
     end
 
     it 'does not take Mi or Gi for a cpu' do
@@ -122,7 +124,7 @@ describe Resource do
     end
 
     it 'rejects a key it does not know (a typo is not ignored)' do
-      invalid({ 'limits' => { 'ram' => '1Gi' } }, "resource limits has an unknown key 'ram' (cpu, memory, memory_swap)")
+      invalid({ 'limits' => { 'ram' => '1Gi' } }, "resource limits has an unknown key 'ram' (cpu, memory)")
     end
 
     it 'rejects limits that are not a map' do

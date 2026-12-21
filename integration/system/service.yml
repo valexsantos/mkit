@@ -30,7 +30,6 @@ service:
     limits:
       cpu: 250m
       memory: 250m
-      memory_swap: 250m
 __PROBES__
   volumes: []
   environment:

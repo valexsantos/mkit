@@ -33,8 +33,9 @@ module MKIt
         def limits
           {
             'NanoCpus' => @spec.cpu_millicores&.*(1_000_000),
+            # the memory of a pod is the total, memory and swap together: the same value says there is no swap on top
             'Memory' => @spec.memory_mib&.*(MIB),
-            'MemorySwap' => @spec.memory_swap_mib&.*(MIB),
+            'MemorySwap' => @spec.memory_mib&.*(MIB),
             'CpuShares' => @spec.cpu_shares,
             'MemoryReservation' => @spec.memory_reservation_mib&.*(MIB)
           }.compact

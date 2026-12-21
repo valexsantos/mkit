@@ -30,7 +30,6 @@ service:
     limits:
       cpu: 500m
       memory: 512m
-      memory_swap: 512m
   probes:
     startup:                # Grafana takes a few seconds to open its database: liveness and readiness wait for it
       type: http

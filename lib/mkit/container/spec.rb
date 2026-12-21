@@ -63,10 +63,6 @@ module MKIt
         MKIt::Quantity.mebibytes(resource&.memory_limits)
       end
 
-      def memory_swap_mib
-        MKIt::Quantity.mebibytes(resource&.memory_swap_limits)
-      end
-
       # What the service asks for becomes weights: the cpu is shared by them when the host is short of it (1000m is
       # 1024 shares, at least 2 as the runtimes want), the memory is what the kernel leaves it before it takes it back.
       def cpu_shares

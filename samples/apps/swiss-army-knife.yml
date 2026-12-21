@@ -31,7 +31,6 @@ service:
     limits:
       cpu: 500m
       memory: 512m
-      memory_swap: 512m
   volumes: []
   environment:
     LOG4J_LEVEL: WARN

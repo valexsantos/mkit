@@ -53,8 +53,7 @@ service:
       memory: 128Mi
     limits:                     # what a pod may not pass
       cpu: 250m                 # 1000m is one core
-      memory: 256Mi             # 256m (MiB), 256Mi or 1Gi
-      memory_swap: 256Mi        # memory + swap
+      memory: 256Mi             # 256m (MiB), 256Mi or 1Gi: all the memory of a pod, with no swap on top
   # optional: with it the autoscaler is on: it keeps the pods between min_replicas and max_replicas so that the CPU they
   # use stays near target % of requests.cpu (`mkit hpa off httpbin` turns it off); see docs/autoscaling.md
   autoscale:
