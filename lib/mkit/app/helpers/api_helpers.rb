@@ -127,6 +127,14 @@ module MKIt
       name
     end
 
+    # what the runtime said of a thing (404 when it said nothing: it is not there)
+    # (the name is only asked to the runtime when it looks like one: what is sent goes into a path of its API)
+    def inspected(kind, name, valid)
+      found = valid.match?(name.to_s) ? from_runtime { yield name } : nil
+      halt 404, "Couldn't find #{kind} '#{name}'" if found.nil?
+      found
+    end
+
     # "service 'a'", "services 'a', 'b'", or the first few and how many more: the list of owners can grow
     def service_names(owners, max = 3)
       names = owners.map { |o| "'#{o['service_name']}'" }
