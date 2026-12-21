@@ -17,11 +17,13 @@ service:
         port: '9001'
         mode: http
       default_backend: backend-9001
-    - name: frontend-9000
-      options: []
+    - name: frontend-9000          # the S3 API: it is http, so it is in http mode (logs of the requests, checks of the server)
+      options:
+      - option forwardfor
+      - timeout client 5m          # a big object, a copy inside the store: slower than the 30 s of the defaults
       bind:
         port: '9000'
-        mode: tcp
+        mode: http
       default_backend: backend-9000
     backend:
     - name: backend-9001
@@ -34,5 +36,8 @@ service:
     - name: backend-9000
       bind:
         port: '9000'
-        mode: tcp
+        mode: http
       balance: round_robin
+      options:
+      - timeout server 5m
+      - option httpchk GET /health

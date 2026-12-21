@@ -30,4 +30,8 @@ service:
       bind:
         port: '5432'
         mode: tcp
-      balance: round_robin
+        options:
+        - check              # a tcp mode backend is not checked by default
+      balance: least_conn    # long lived sessions: the server with the fewest gets the next one
+      options:
+      - option pgsql-check user postgres   # asks the server to start a session: a starting up or a recovering one is not routed
