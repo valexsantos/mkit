@@ -97,6 +97,28 @@ CONFIG="/etc/haproxy/haproxy.d"
 
 A service only has a HAProxy file while it has at least one ready pod.
 
+The directory also has `0000_defaults.cfg`, the global settings and two sets of defaults that every service takes, by the mode
+of each of its frontends and backends (`from mkit-http` or `from mkit-tcp` in its file). `mkitd` installs it when it is missing.
+You can tune it (a timeout, the log); `mkitd` only replaces one that does not have `defaults mkit-http`, the one of an older
+version, and keeps it as `0000_defaults.cfg.previous` (HAProxy reads `*.cfg` only). It needs HAProxy 2.4 or later (named
+defaults).
+
+| | `mkit-http` | `mkit-tcp` |
+|---|---|---|
+| log | `option httplog` | `option tcplog` |
+| `timeout client`, `timeout server` | 30 s | 1 h (a database session is idle for long) |
+| `timeout tunnel` (websocket, server sent events) | 1 h | |
+| TCP keepalive (`option clitcpka`, `option srvtcpka`) | | on |
+| `timeout connect`, `http-request`, `http-keep-alive` | 5 s, 10 s, 10 s | 5 s |
+| on a failed connection | `option redispatch`, `retries 3` | the same |
+| servers with `check` | `inter 3s fall 3 rise 2` | the same |
+
+A service that needs other values puts them in the `options` of its backend (`timeout server 5m` for a slow API). The log goes to
+syslog (`log /dev/log local0`), where Ubuntu keeps it in `/var/log/haproxy.log`; the container image logs to its standard output.
+
+The statistics and the metrics of HAProxy are in `127.0.0.1:8404` (`/` and `/metrics`, in the Prometheus format), not in the port of a
+service.
+
 ### Authorization
 
 **Security:** `mkit_config.yml` has the ids of the clients that may use the API, and `mkit.key` the private key. `mkitd` creates

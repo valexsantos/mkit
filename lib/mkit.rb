@@ -107,11 +107,8 @@ module MKIt
     # run config based tasks
     FileUtils.mkdir_p(MKIt::Config.mkit.dig('haproxy', 'config_dir'))
     # ...haproxy defaults file
-    unless File.exist?("#{MKIt::Config.mkit.dig('haproxy', 'config_dir')}/0000_defaults.cfg")
-      FileUtils.cp(
-        "#{MKIt::Utils.root}/lib/mkit/app/templates/haproxy/0000_defaults.cfg",
-        MKIt::Config.mkit.dig('haproxy', 'config_dir')
-      )
+    if MKIt::HAProxy.install_defaults(from: "#{MKIt::Utils.root}/lib/mkit/app/templates/haproxy/0000_defaults.cfg") == :replaced
+      MKItLogger.warn('the HAProxy defaults file was from an older MKIt: it was replaced, the old one is 0000_defaults.cfg.previous')
     end
     #
     #  conn = { adapter: "sqlite3", database: ":memory:" }
@@ -169,6 +166,13 @@ module MKIt
       rescue => e
         MKItLogger.warn "Error restoring service #{srv.name}: #{e.message}"
       end
+    end
+    # the configs of the services take the defaults of MKIt (`from mkit-http`): the ones from an older MKIt are written again
+    Service.all.select(&:lease).each do |srv|
+      next unless MKIt::HAProxy.older_config?(srv.proxy_filename)
+
+      MKItLogger.info "writing the HAProxy config of #{srv.name} again: it is from an older MKIt"
+      MkitJob.publish(topic: :update_proxy_config, service_id: srv.id)
     end
     # a config without its service binds an address that will not come up, and HAProxy would not start
     MKIt::HAProxy.remove_orphan_configs(keep: Service.all.select(&:lease).map(&:proxy_filename)).each do |f|

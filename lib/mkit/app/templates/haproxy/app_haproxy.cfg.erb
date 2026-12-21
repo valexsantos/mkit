@@ -7,7 +7,7 @@
 # frontends
 #
 <% ingress.frontends.each { |fe|%>
-frontend  <%=name%>-<%=fe.name%>-front
+frontend  <%=name%>-<%=fe.name%>-front from mkit-<%=fe.mode%>
   bind <%=lease.ip%>:<%=fe.port%> <%=if fe.ssl? then "ssl crt #{fe.crt}" end%> <%=fe.bind_options.join(' ')%>
   mode <%=fe.mode%>
   <%=fe.options.join("\n  ")%>
@@ -18,7 +18,7 @@ frontend  <%=name%>-<%=fe.name%>-front
 # backends
 #
 <% ingress.backends.each { |be|%>
-backend <%=name%>-<%=be.name%>-back
+backend <%=name%>-<%=be.name%>-back from mkit-<%=be.mode%>
   mode <%=be.mode%>
   balance <%=be.load_balance%>
   <%=be.options.join("\n  ")%>
