@@ -14,7 +14,7 @@ in that browser; it travels in a header, never in a URL.
 | tab | |
 |---|---|
 | Overview | services and pods by status, cpu and memory of the server, what the runtime stores (and what could be freed), the health of the daemon loops, and the database: where it is, its size, the jobs by status, and a warning when it would not survive a reboot or a job has been processing for ten minutes |
-| Services | each service with its **ID** (the one the client takes: `mkit hpa status 3`; plain text, to select and copy), its pods and their [phases](probes.md#phases). The **HPA** column of a service with an [`autoscale` block](autoscaling.md) is a button with a check (✓ the autoscaler is on, ✗ it is off): a click turns it off or on (`mkit hpa`; turning it off keeps the pods; it says why when it cannot, e.g. `min_replicas` and `max_replicas` are the same); its tooltip has the CPU of its pods over the request, the target and the pods it wants. **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first. the **−** and **+** next to **Remove** (of the service) take one pod away or add one (`mkit scale`; past the `max_replicas` of the service the **+** raises the max as well, until the next update; the pod that leaves is the one the server chooses, with the drain; the buttons wait until the new number shows). **Remove** of a pod (in **Pods**) replaces it without a cut (a new pod first, the old one leaves with the drain); its dialog has a box that kills it instead (`graceful=false`: no drain, no time to exit) and the service gets a new one ([restart loops and replicas](probes.md#restart-loops-and-replicas)); the status of a service with pods in a restart loop has a tooltip saying how many. **Create service** takes the YAML of [a service](service.md) (pasted, or from a file). The arrow of a row opens **Pods** and **Config**: the definition as `mkit create` takes it (**Show details** adds the status, the ip and the pods, to read only), which can be edited and updated (a [rolling update](service.md#changing-a-service), asked first), and **Remove** (the pods go, the volumes and their data stay) |
+| Services | each service with its **ID** (the one the client takes: `mkit hpa status 3`; plain text, to select and copy), its pods and their [phases](probes.md#phases). The **HPA** column of a service with an [`autoscale` block](autoscaling.md) is a switch (green and to the right when the autoscaler is on): a click turns it off or on (`mkit hpa`; turning it off keeps the pods; it says why when it cannot, e.g. `min_replicas` and `max_replicas` are the same); its tooltip has the CPU of its pods over the request, the target and the pods it wants. **Start**, **Stop**, **Restart** and **Roll out** ([rollouts](rollouts.md#mkit-rollout)); all but Start ask first. the **−** and **+** next to **Remove** (of the service) take one pod away or add one (`mkit scale`; the **−** is off at `min_replicas`; past the `max_replicas` of the service the **+** raises the max as well, until the next update; the pod that leaves is the one the server chooses, with the drain; the buttons wait until the new number shows). **Remove** of a pod (in **Pods**) replaces it without a cut (a new pod first, the old one leaves with the drain); its dialog has a box that kills it instead (`graceful=false`: no drain, no time to exit) and the service gets a new one ([restart loops and replicas](probes.md#restart-loops-and-replicas)); the status of a service with pods in a restart loop has a tooltip saying how many. **Create service** takes the YAML of [a service](service.md) (pasted, or from a file). The arrow of a row opens **Pods**, **Details** (what the service asked for, to read: the requests and limits of CPU and memory, the `min_replicas` and `max_replicas`, and the volumes with `ro` when read only) and **Config**: the definition as `mkit create` takes it (**Show details** adds the status, the ip and the pods, to read only), which can be edited and updated (a [rolling update](service.md#changing-a-service), asked first), and **Remove** (the pods go, the volumes and their data stay) |
 | Images, Volumes | what the runtime has and which service uses it. The arrow of a row opens its details and **Remove**; **Prune unused** removes what nothing needs, after showing what would go. A volume of a service is never removed |
 | Containers | every container of the runtime and the service whose pod it is. The arrow of a row opens **Start** or **Stop**, **Remove** and the id, for any container, a pod of mkit or not (to mkit that is a crash: the pod is started or created again). **Prune orphans** removes the containers that a pod left behind |
 | Networks | the networks of the runtime (`bridge`, `host` and `none` marked `system` and first) and the services that run in each. The arrow opens the containers attached, with the service of each, and **Remove** (the runtime refuses a network that has containers); **Prune unused** removes the empty ones that nothing needs |
@@ -23,8 +23,14 @@ Every list can be sorted by a column: click its header (ascending, descending, b
 mkit manages comes first in Containers, Images and Volumes (by service, then what no service owns); Networks have the system ones
 first. Inside those the order is by name (images and volumes by size, then name), so the lists keep their order when the page asks
 again.
-While the definition of a service is open the page keeps still, so its text can be read and selected (**Reload** reads it
-again); it catches up when the definition is closed.
+
+The services that own an image, a volume, a network or a container (**Used by**, **Pod of**) are links to the service, a pod in **Pods** is a link to its container, and a `volume://` volume in **Details** to the volume: the page opens that row and marks it (`#/services/3`, `#/containers/<name>`, `#/volumes/<name>`; the back button comes back, and a search that would hide the row is cleared).
+
+The text columns can be searched: their title is a field (it says the name of the column until something is typed, with a magnifier on
+the right), and only the rows that have the text in that column stay (any case, a part of the value). Several columns filter
+together. **Esc**, or the cross that takes the place of the magnifier, clears the text. These columns sort with the arrow beside the
+field. Services search by name and address (ip and ports); Images by tag, id and service; Volumes by name, driver and service;
+Containers by name, image, state and service; Networks by name, driver and service.
 
 The dashboard needs no build and no external resource: plain HTML, CSS and JavaScript served by `mkitd`.
 
@@ -95,6 +101,8 @@ and says so in `docker`.
   "id": 1, "name": "httpbin", "ip": "10.210.198.10",
   "ports": [{ "mode": "http", "port": 80, "ssl": false }],
   "status": "RUNNING", "replicas": 1, "pods_ready": 1, "pods_total": 1, "pods_in_loop": 0, "hpa": null,
+  "resources": { "min_replicas": 1, "max_replicas": 1, "requests": { "cpu": "250m" }, "limits": { "memory": "256Mi" } },
+  "volumes": [{ "uri": "volume://data:/data:ro", "name": "data", "path": "/data", "read_only": true }],
   "pods": [{
     "name": "ba4ef6f1d033", "phase": "RUNNING", "ready": true, "ip": "172.17.0.4", "restarts": 0,
     "crash_count": 0, "restart_loop": false, "created_at": "2026-11-30T11:57:00Z", "started_at": "2026-11-30T11:58:00Z",
@@ -102,7 +110,7 @@ and says so in `docker`.
   }]
 }
 ```
-`phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
+`resources` is what the service defined (`requests` and `limits` only have the amounts it gave; the bounds are always there), `volumes` its volumes (`name` is where it comes from, `path` where it goes in the container). `phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
 container last started, `null` while it is not running. `next_restart_at` is only there while the supervisor waits to
 restart the pod, `replicas` is the number of pods the service wants (`pods_total` is the number it has, which differs while a pod is replaced or retired), `max_replicas` is the most pods it may keep, `restart_loop` is true after 3 crashes in a row (`crash_count`), `creation_error` when the container could not be created. `hpa` is `null` for a service without an `autoscale` block, and for the others what `GET /api/v1/services/:id/hpa` says (`enabled`, `current`, `desired`, `min`, `max`, `target`, `utilization`, `last_scaled_at`, `warnings`).
 

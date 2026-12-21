@@ -10,8 +10,8 @@ DNS and a SQLite database (ActiveRecord). `mkit` is the command line client of t
 
 ## Processes and entry points
 
-* `bin/mkitd`: the server. Mounts `ServicesController`, `MkitJobsController` and `MkitController` as Rack
-  middleware around `Sinatra::Application`.
+* `bin/mkitd`: the server. Mounts `ApiController` (`/api/v1`), `ServicesController`, `MkitJobsController`, `MkitController` and
+  `VaultController` as Rack middleware around `Sinatra::Application`, behind `UiMiddleware` (the dashboard).
 * `bin/mkit`: the client, in `lib/mkit/client/*` (HTTP, unix socket and websocket clients). Commands are declared in
   `lib/mkit/client/commands.yaml`.
 
@@ -28,6 +28,23 @@ DNS and a SQLite database (ActiveRecord). `mkit` is the command line client of t
 5. Starts the job manager and the container event listener, then `restore_operation` (recreates the service
    networks, recomputes the services status, removes the HAProxy configs of services that are not in the database and restarts
    HAProxy: a config of a service that is gone binds an address that nobody brings up, and HAProxy would not start).
+
+### The loops
+
+What keeps the daemon working by itself is a set of loops, each one a `MKIt::Ticker` (a thread that runs a block every `interval`
+seconds and does not die when a tick raises; the health page of the dashboard says which one is stuck). They are registered in
+`MKIt.startup` (`MKIt::System`) and, but the first, they wait for `RuntimeHealth#reconciled?`, so nothing acts on pods the daemon
+does not know:
+
+| | |
+|---|---|
+| `runtime_health` | pings the runtime, and counts the epochs: what it knows of the pods is stale when the runtime has been away |
+| `container_listener` | the events of the runtime: a pod's state follows them |
+| `watchdog` (`Watchdog::Monitor`) | the probes of the pods: startup, liveness, readiness |
+| `supervisor` (`Watchdog::Supervisor`) | restarts the pods that died (with a backoff), brings back what is missing, retires what is left over |
+| `workflow_timer`, `workflow_janitor`, `job_janitor` | expired waits and due retries of the workflows, and the removal of what is old |
+| `collector` | reads the CPU and the memory of the live pods, into memory |
+| `autoscaler` | from what the collector read, asks for a number of pods (see below) |
 
 ## Async job pipeline
 
@@ -176,6 +193,29 @@ Errors are `Container::Error` (with the HTTP `status` when there is one), `NotFo
 3. Register a builder in `Container::Registry::BUILDERS`.
 4. Run the contract spec (`spec/container/contracts_spec.rb`) against the new classes and add specs for the
    runtime specific behavior; specs must not need a running daemon (see `spec/support/fake_daemon.rb`).
+
+## Metrics and the autoscaler
+
+`MKIt::Collector` (`lib/mkit/collector.rb`) reads `stats` of every live pod every `interval` seconds and keeps the last `window`
+seconds in memory (nothing goes to the database; what it held is gone with the daemon). A reading that could not be made is left
+out, never told as zero, and one older than three intervals is not given. `GET /metrics` (`lib/mkit/app/helpers/metrics.rb`, see
+[metrics](metrics.md)) and the autoscaler only read from it: none of them goes to the runtime.
+
+`MKIt::Autoscaler` (`lib/mkit/autoscaler.rb`) gives a service that has its autoscaler on the number of pods its CPU asks for.
+`HPA::Policy` (`lib/mkit/hpa/policy.rb`) has the rules and no I/O (a number or `nil` comes out of what was measured and the time that
+came in, so they are tested with a table): the recommendation is `ceil(current x use / target)`, held to the bounds and to a tolerance,
+and what is done is a stabilized one (the smallest of the last window to go up, the biggest to go down, one pod at a time). The loop
+does nothing while the pods are not what the service wants or a job that changes them is waiting (`Autoscaler::BUSY`), and the only
+thing it writes is a `scale_service` job: that job is the only way `desired_replicas` is written, so what the supervisor settles is what
+the operator or the loop asked. The settings are `mkit.collector`, `mkit.hpa` and the `autoscale` block of the service
+([autoscaling](autoscaling.md)).
+
+## Secrets: the vault
+
+A variable of a service can be `vault://<name>/<path>#<key>`. The definition keeps the reference. `MKIt::Vault::Resolver`
+(`lib/mkit/vault/`) reads the value when the container is created (`Vault::Client` over HTTP, the vaults in `mkit.vault` of the
+configuration) and it lives only in the memory of that call: it is not saved in the database, a log or an error message (the message
+names the variable, never the value). See [secrets in a vault](vault.md).
 
 ## Pod state is event driven
 
@@ -380,10 +420,25 @@ from plain objects, so the controller only turns it into JSON:
   `Networks#list` and `#detail`, and `System` (`info`, `usage`), with runtime neutral values (`Container::ContainerSummary`,
   `Image`, `VolumeInfo`, `NetworkInfo`, `SystemInfo`, `DiskUsage`).
 
+The dashboard code (`lib/mkit/app/public/ui`): `app.js` has the state (`ui`: what is open, sorted, searched), the poll (the page is
+drawn again every 5 s: `render()` keeps the focus of what is being typed) and the router (`#/<view>` or `#/<view>/<key>`, a link to one
+row: the page opens it, scrolls to it and marks it); `js/views/` has a function per page (`services.js`, `lists.js`, `overview.js`) and
+`table.js`, the one table every list uses (sort, search by column, the rows by `rowKey`). `spec/ui` has its tests, with `node --test`
+(`make test` runs them when `node` is there).
+
 `MKIt::UiMiddleware` serves the dashboard (`lib/mkit/app/public/ui`, plain HTML, CSS and JS modules, no build step) at
 `/ui/`. It is the first of the stack, so the page loads without the key (the controllers' filter never sees it); every
 call the page makes to `/api/v1` sends the key in the header. Its answers carry `Content-Security-Policy: default-src
 'self'`: no inline script or style, no external origin.
+
+## How it is run
+
+* **On the host**: `mkitd` as root (it manages an interface and HAProxy), under systemd or daemontools (`samples/`).
+* **In a container**: the `Dockerfile` (`docker/`): `mkitd` and HAProxy under daemontools in `/service`, on the host network, with
+  `docker/entrypoint` as `svscan` and the stop of both ([container image](container-image.md)).
+* **In a VM on a Mac**: `docs/lima/mkit-ubuntu.yaml` makes an Ubuntu VM with Podman and installs the gem; `samples/daemontools/install`
+  puts in `/service` the services of `mkitd` and HAProxy (HAProxy starts `down`: `mkitd` starts it by `haproxy.ctrl`, with `svc`), the
+  `svc-start|stop|restart|status` helpers (`daemontools-functions`), `svscan` as a systemd unit and the complete `mkit_config.yml`.
 
 ## Configuration
 
@@ -435,27 +490,22 @@ A workflow step takes the first it finds of: its entry in `workflow.steps`, what
 
 ## Tests
 
-Three layers, from the fastest to the one closest to production:
+Four layers, from the fastest to the one closest to production:
 
-* **Specs** (`make test`, `spec/`): Minitest, no Docker, no network. The runtime is stubbed (the Docker payloads they read
-  are recorded from a real daemon, `spec/fixtures/docker/`), the database is in memory. Fast, and they inject the failures
+* **Specs** (`make test`, `spec/`): Minitest, no Docker, no network. The runtime is stubbed (the payloads they read
+  are recorded from a real daemon, `spec/fixtures/docker/` and `spec/fixtures/podman/`), the database is in memory. Fast, and they inject the failures
   the others cannot (a runtime that fails, an engine that crashes between steps).
+* **Dashboard** (`spec/ui`, `node --test`, no dependencies): the pure functions of the table (search, sort, owners). `make test` runs
+  them when `node` is installed. A page is not drawn by them: that is checked in a browser.
 * **Integration** (`make integration`, `integration/container/`): the `Container::Docker` contract against a real daemon
   (`docker:dind` in `docker-compose.integration.yml`, isolated from the host's). No `mkitd`.
 * **System** (`MKIT_SSH=user@host make system-test`, `integration/system/`): a real `mkitd` with its HAProxy and its
-  Docker, on another machine. The tests run on the developer's machine with the `mkit` client, put load on the services
-  from the server over ssh, and read its database (read only). Each test creates its own services (`mkit-sys-*`) and
-  removes them when it ends. What they check:
-  * `rollout_under_load`: a rollout of a service of two pods, with requests of 1 s always in progress, loses none;
-  * `stop_mid_rollout`: a stop in the middle of a rollout leaves the service stopped, nothing running, no job failed,
-    and the `start` that follows takes the rollout up again;
-  * `update_mid_rollout`: never more than one replacement at a time, nor more than one pod above the wanted;
-  * `parallel_services`: the jobs of one service never run together, none fails, and both rollouts end.
+  runtime (Docker or Podman, `MKIT_ENGINE`), on another machine. The tests run on the developer's machine with the `mkit` client,
+  put load on the services from the server over ssh, and read its database (read only). Each test creates its own services
+  (`mkit-sys-*`) and removes them when it ends. They are the tests of what only shows with a real proxy and several threads: the
+  order of the jobs, the drain, the cancelled rollouts, the supervisor against a real container (`kill`, `rm -f`, the backoff,
+  what `mkit stop` leaves alone), a pod that cannot be created, and the probes. What each one shows and what they need:
+  `integration/system/README.md`.
 
-  They are the tests of the order of the jobs, of the drain and of the cancelled rollouts: all of it only shows with a
-  real proxy and several threads. See `integration/system/README.md` for what they need.
-
-Not covered yet by the system tests: the supervisor against a real container (`docker kill` and the backoff, `docker rm -f`
-and the recreation, what `mkit stop` leaves alone, what is removed not coming back), a pod that cannot be created
-(`FAILED`), and the probes on a real container (tcp, liveness, startup). Two things cannot be tested from outside: a
-daemon loop that raises (the `Ticker` specs do it) and `stable_after`, which is 10 minutes by default.
+Two things cannot be tested from outside: a daemon loop that raises (the `Ticker` specs do it) and `stable_after`, which is 10
+minutes by default.
