@@ -39,7 +39,7 @@ module MKIt
       end
 
       def binds
-        (@service.volume || []).map { |v| "#{v.name}:#{v.path}" }
+        (@service.volume || []).map { |v| "#{v.name}:#{v.path}#{v.read_only ? ':ro' : ''}" }
       end
 
       def command

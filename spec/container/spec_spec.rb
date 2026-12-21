@@ -9,7 +9,7 @@ describe MKIt::Container::Spec do
     stub({ image: 'nginx:1', command: 'sh -c "echo hi"', pods_network: 'mkit', my_dns: '10.0.0.1',
                      service_config: [stub(ctype: MKIt::CType::ENVIRONMENT.to_s, key: 'A', value: 'b c'),
                                      stub(ctype: 'other', key: 'X', value: 'y')],
-                     volume: [stub(name: 'v', path: '/data')], resource: nil }.merge(attrs))
+                     volume: [stub(name: 'v', path: '/data', read_only: false), stub(name: '/etc/app', path: '/etc/app', read_only: true)], resource: nil }.merge(attrs))
   end
 
   let(:spec) { described_class.new(name: 'p1', service: service) }
@@ -18,7 +18,7 @@ describe MKIt::Container::Spec do
     assert_equal 'p1', spec.name
     assert_equal 'nginx:1', spec.image
     assert_equal ['A=b c'], spec.env
-    assert_equal ['v:/data'], spec.binds
+    assert_equal ['v:/data', '/etc/app:/etc/app:ro'], spec.binds
     assert_equal ['sh', '-c', 'echo hi'], spec.command
     assert_equal 'mkit', spec.network
     assert_equal '10.0.0.1', spec.dns

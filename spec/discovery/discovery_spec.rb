@@ -8,12 +8,22 @@ describe MKIt::Discovery do
 
   it 'parses a volume' do
     ref = registry.parse('volume://data:/var/lib/data')
-    assert_equal %w[volume data /var/lib/data], ref.to_a
+    assert_equal ['volume', 'data', '/var/lib/data', nil], ref.to_a
   end
 
   it 'parses a bare absolute path as local' do
     ref = registry.parse('/srv/data:/data')
-    assert_equal %w[local /srv/data /data], ref.to_a
+    assert_equal ['local', '/srv/data', '/data', nil], ref.to_a
+  end
+
+  it 'parses the mode after the path' do
+    assert_equal ['local', '/srv/data', '/data', 'ro'], registry.parse('/srv/data:/data:ro').to_a
+    assert_equal ['volume', 'data', '/data', 'ro'], registry.parse('volume://data:/data:ro').to_a
+  end
+
+  it 'says the mode in the public format' do
+    assert_equal '/h:/b:ro', registry.for_scheme('local').uri(registry.parse('/h:/b:ro'))
+    assert_equal 'volume://a:/b:ro', registry.for_scheme('volume').uri(registry.parse('volume://a:/b:ro'))
   end
 
   it 'rejects a reference without scheme' do

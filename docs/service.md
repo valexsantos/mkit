@@ -38,7 +38,7 @@ service:
 | [`ingress`](#ingress) | the HAProxy frontends and backends. Required |
 | [`resources`](#resources) | number of replicas and cpu and memory limits |
 | [`probes`](#probes) | `startup`, `liveness` and `readiness` checks |
-| `volumes` | `volume://<name>:<path>` is a managed volume (`docker://`, the name it had, is still accepted and shown as `volume://`), `/host/path:<path>` a host path |
+| `volumes` | `volume://<name>:<path>` is a managed volume (`docker://`, the name it had, is still accepted and shown as `volume://`), `/host/path:<path>` a host path; either one takes `:ro` after the path to be read only (`/etc/app:/etc/app:ro`) |
 | `environment` | the environment variables of the containers |
 | `drain_seconds` | seconds a pod keeps serving after it left the proxy, before it is stopped. Default `mkit.pod.drain_seconds` (5) |
 | `termination_grace_seconds` | seconds a container has to exit after the stop signal, before it is killed. Default `mkit.pod.termination_grace_seconds` (5) |
@@ -217,6 +217,7 @@ Every field, the defaults, and what happens when a probe fails: [Probes and the 
 volumes:
   - volume://mkit_rabbitmq_data:/var/lib/rabbitmq   # a managed volume, created if it does not exist
   - /var/log/rabbitmq/logs:/var/log/rabbitmq        # a host path
+  - /etc/rabbitmq/conf:/etc/rabbitmq:ro             # read only, in a host path or in a managed volume
 environment:
   RABBITMQ_DEFAULT_USER: admin
   RABBITMQ_DEFAULT_PASS: admin

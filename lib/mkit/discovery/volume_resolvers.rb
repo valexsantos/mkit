@@ -16,7 +16,7 @@ module MKIt
       def ctype = MKIt::CType::DOCKER_STORAGE
       def deploy(ref) = volumes.create(ref.name)
       def remove(ref) = volumes.remove(ref.name)
-      def uri(ref) = "volume://#{ref.name}:#{ref.path}"
+      def uri(ref) = "volume://#{ref.name}:#{ref.path}#{ref.mode_suffix}"
 
       private
 
@@ -31,7 +31,7 @@ module MKIt
       def ctype = MKIt::CType::LOCAL_STORAGE
       def deploy(_ref); end
       def remove(_ref); end
-      def uri(ref) = "#{ref.name}:#{ref.path}"
+      def uri(ref) = "#{ref.name}:#{ref.path}#{ref.mode_suffix}"
     end
 
     def self.registry

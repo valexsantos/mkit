@@ -9,7 +9,7 @@ describe MKIt::Container::Docker::Payload do
     svc = stub(
       image: 'nginx:1', command: command, pods_network: 'mkit', my_dns: '10.0.0.1', resource: resource,
       service_config: [stub(ctype: MKIt::CType::ENVIRONMENT.to_s, key: 'A', value: 'b c')],
-      volume: [stub(name: 'v', path: '/data')]
+      volume: [stub(name: 'v', path: '/data', read_only: false)]
     )
     described_class.new(MKIt::Container::Spec.new(name: 'p1', service: svc)).to_h
   end
