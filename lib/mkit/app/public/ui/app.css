@@ -350,3 +350,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .table th:hover .sort.only:not(.asc):not(.desc), .table th .sort.only:focus-visible { opacity: 0.5; }
 .sort.only:not(.asc):not(.desc) .arrow::before { content: '\25B2'; font-size: 8px; }
 .table tr.no-match td { text-align: center; padding: 20px 12px; }
+
+/* a link to another row of the dashboard: the color of the text, underlined when it is pointed at; the row it opens is marked for a moment */
+a.nav { color: inherit; text-decoration: underline dotted; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+a.nav:hover { color: var(--series); text-decoration-style: solid; text-decoration-color: currentColor; }
+a.nav:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; border-radius: 3px; }
+@keyframes flash { from { background: color-mix(in srgb, var(--series) 22%, transparent); } to { background: transparent; } }
+tr.flash > td { animation: flash 2s ease-out; }
+@media (prefers-reduced-motion: reduce) { tr.flash > td { animation: none; background: color-mix(in srgb, var(--series) 14%, transparent); } }

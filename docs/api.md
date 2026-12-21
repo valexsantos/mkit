@@ -24,6 +24,8 @@ mkit manages comes first in Containers, Images and Volumes (by service, then wha
 first. Inside those the order is by name (images and volumes by size, then name), so the lists keep their order when the page asks
 again.
 
+The services that own an image, a volume, a network or a container (**Used by**, **Pod of**) are links to the service, a pod in **Pods** is a link to its container, and a `volume://` volume in **Details** to the volume: the page opens that row and marks it (`#/services/3`, `#/containers/<name>`, `#/volumes/<name>`; the back button comes back, and a search that would hide the row is cleared).
+
 The text columns can be searched: their title is a field (it says the name of the column until something is typed, with a magnifier on
 the right), and only the rows that have the text in that column stay (any case, a part of the value). Several columns filter
 together. **Esc**, or the cross that takes the place of the magnifier, clears the text. These columns sort with the arrow beside the
