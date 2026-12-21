@@ -1,29 +1,32 @@
 ---
+# The reference definition of a service: every field of docs/service.md, the optional ones too (commented out the ones
+# that need something this sample does not have). `mkit create samples/apps/httpbin.yml`, `mkit update` to change it.
 service:
-  name: httpbin
+  name: httpbin                 # unique; also its DNS name
   image: mccutchen/go-httpbin
-  command: 
-  network: bridge
+  command:                      # optional, shell-style quoting is understood; empty keeps the one of the image
+  network: bridge               # created when missing; `mkit` when empty
   # optional, in seconds: how a pod leaves (a rollout, a removal). Without them the values of `mkit.pod` in
   # mkit_config.yml apply (5 and 5). The pod stays in the proxy no more; it finishes what it has for drain_seconds, then it is
   # told to stop and killed after termination_grace_seconds. 0 = no drain / killed at once.
-  # drain_seconds: 5
-  # termination_grace_seconds: 5
+  drain_seconds: 5
+  termination_grace_seconds: 5
   ingress:
     frontend:
-      - name: http-in-ssl
-        options:
+      - name: http-in-ssl       # unique
+        options:               # options of the frontend section
           - option httpclose
           - option forwardfor
         bind:
           port: 443
           mode: http
-          ssl: true
+          ssl: true            # default false
+          # cert: /etc/ssl/certs/server.crt   # used when ssl is on; default: the MKIt certificate (mkit.pem)
           options:
             - accept-proxy
             - transparent
             - defer-accept
-        default_backend: server
+        default_backend: server   # the backend that receives the traffic
       - name: http-in
         options:
           - option forwardfor
@@ -33,49 +36,60 @@ service:
         default_backend: server
     backend:
     - name: server
-      balance: round_robin
+      balance: round_robin     # round_robin (default) or least_conn
       options:
       - cookie JSESSIONID prefix
       bind:
-        port: 8080
-        mode: http
-        options:
+        port: 8080             # the port of the container
+        mode: http             # tcp or http
+        options:               # options of the server lines
         - cookie A
         - check
   resources:
-    min_replicas: 1
-    max_replicas: 3
-    requests:
+    min_replicas: 1             # default 1
+    max_replicas: 3             # default min_replicas; the most the autoscaler (or `mkit scale`) may keep
+    requests:                   # what a pod needs (a weight when the host is short of cpu); the autoscale target is a share of it
       cpu: 100m
       memory: 128Mi
-    limits:
-      cpu: 250m
-      memory: 256Mi
-      memory_swap: 256Mi
+    limits:                     # what a pod may not pass
+      cpu: 250m                 # 1000m is one core
+      memory: 256Mi             # 256m (MiB), 256Mi or 1Gi
+      memory_swap: 256Mi        # memory + swap
   # optional: with it the autoscaler is on: it keeps the pods between min_replicas and max_replicas so that the CPU they
   # use stays near target % of requests.cpu (`mkit hpa off httpbin` turns it off); see docs/autoscaling.md
   autoscale:
-    target: 70
+    target: 70                  # % of requests.cpu the average use of the pods should stay at (default 70)
     scale_up:
-      window: 30
+      window: 30                # seconds to wait before adding pods (default 30; 0 acts on the first recommendation)
     scale_down:
-      window: 300
-  # optional: without probes a pod is live while its container runs and ready as soon as it has an ip
+      window: 300               # seconds to wait before removing a pod, one at a time (default 300)
+  # optional: without probes a pod is live while its container runs and ready as soon as it has an ip.
+  # Every field is optional but `type` (and `port` for http and tcp, `command` for cmd); the defaults are the ones of
+  # `mkit.watchdog.probes` in mkit_config.yml. See docs/probes.md.
   probes:
-    # startup:              # optional, for slow starts: liveness and readiness wait for it (failure_threshold * interval to start)
-    liveness:               # failing it restarts the container (with a backoff)
-      type: http
+    startup:                # for slow starts: liveness and readiness wait for it (failure_threshold * interval to start)
+      type: tcp
       port: 8080
-      path: /
+      interval: 2
+      failure_threshold: 15
+    liveness:               # failing it restarts the container (with a backoff)
+      type: http            # http | tcp | cmd
+      port: 8080
+      path: /               # starts with /
       interval: 10          # seconds between runs
-      timeout: 2
+      timeout: 2            # seconds a run may take
       failure_threshold: 3  # failures in a row to be unhealthy
+      success_threshold: 1  # successes in a row to be healthy again
+      initial_delay: 0      # seconds after the container starts before the first run
     readiness:              # while failing the pod is out of the proxy
       type: http
       port: 8080
-      path: /
+      path: /get
       initial_delay: 5
   volumes: []
-  environment:
+    # - docker://mkit_httpbin_data:/data     # a managed volume, created if it does not exist
+    # - /var/log/httpbin:/var/log/httpbin    # a host path
+  environment:                # the containers also get mkit.pod.environment (the service wins when both define one)
     LOG4J_LEVEL: WARN
     LOGGING_LEVEL_ROOT: WARN
+    # SECRET: vault://mkit/secret/httpbin#SECRET   # a secret of a vault (docs/vault.md); the definition keeps only the reference
