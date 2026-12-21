@@ -30,7 +30,8 @@ test:
 	printf '%s\n' "$$out" | grep -v '^STATUS='; \
 	printf '%s\n' "$$out" | grep -E ': [0-9]+ runs, ' | sed 's/^.*: //' | \
 	  awk '{r+=$$1; a+=$$3; f+=$$5; e+=$$7; s+=$$9} END {printf "\n%d runs, %d assertions, %d failures, %d errors, %d skips\n", r, a, f, e, s}'; \
-	status=$$(printf '%s\n' "$$out" | sed -n 's/^STATUS=//p'); [ "$$status" = 0 ]
+	status=$$(printf '%s\n' "$$out" | sed -n 's/^STATUS=//p'); [ "$$status" = 0 ] || exit 1; \
+	if command -v node >/dev/null 2>&1; then node --test spec/ui/*.test.mjs || exit 1; fi
 
 # real Docker daemon (docker:dind in compose), nothing touches the host daemon
 integration:

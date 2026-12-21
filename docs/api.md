@@ -23,8 +23,12 @@ Every list can be sorted by a column: click its header (ascending, descending, b
 mkit manages comes first in Containers, Images and Volumes (by service, then what no service owns); Networks have the system ones
 first. Inside those the order is by name (images and volumes by size, then name), so the lists keep their order when the page asks
 again.
-While the definition of a service is open the page keeps still, so its text can be read and selected (**Reload** reads it
-again); it catches up when the definition is closed.
+
+The text columns can be searched: their title is a field (it says the name of the column until something is typed, with a magnifier on
+the right), and only the rows that have the text in that column stay (any case, a part of the value). Several columns filter
+together. **Esc**, or the cross that takes the place of the magnifier, clears the text. These columns sort with the arrow beside the
+field. Services search by name and address (ip and ports); Images by tag, id and service; Volumes by name, driver and service;
+Containers by name, image, state and service; Networks by name, driver and service.
 
 The dashboard needs no build and no external resource: plain HTML, CSS and JavaScript served by `mkitd`.
 
