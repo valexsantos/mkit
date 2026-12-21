@@ -37,6 +37,8 @@ describe ApiController do
                           :resource) do
     def replicas = min_replicas
 
+    def max_replicas = min_replicas
+
     def check_scale(_request) = nil
 
     def autoscaled? = false

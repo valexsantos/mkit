@@ -498,6 +498,10 @@ class Service < ActiveRecord::Base
     self.resource&.min_replicas || 1
   end
 
+  def max_replicas
+    self.resource&.max_replicas || min_replicas
+  end
+
   # The pods the service keeps: what was asked for (`mkit scale`, or the autoscaler), else its min_replicas.
   def replicas
     self.desired_replicas || self.min_replicas

@@ -19,7 +19,7 @@ module MKIt
       {
         'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv),
         'status' => known ? srv.status : UNKNOWN,
-        'replicas' => srv.replicas, 'pods_ready' => known ? pods.count(&:ready?) : 0, 'pods_total' => pods.size,
+        'replicas' => srv.replicas, 'max_replicas' => srv.max_replicas, 'pods_ready' => known ? pods.count(&:ready?) : 0, 'pods_total' => pods.size,
         'pods_in_loop' => pods.count(&:restart_loop?), 'hpa' => hpa, 'pods' => pods.map { |p| pod(p, now: now, known: known) }
       }
     end
