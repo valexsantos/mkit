@@ -160,6 +160,20 @@ mkit:
     threads: 4            # jobs that run at the same time: of different services. The jobs of one service run in turn
 ```
 
+### Collector
+
+What reads the CPU and memory of the running pods into memory, for [`GET /metrics`](metrics.md#what-the-pods-use):
+
+```yaml
+mkit:
+  collector:
+    interval: 15            # seconds between the readings of the pods
+    window: 120             # seconds of readings kept for each container (memory only: nothing is written to the database)
+    rate_window: 60         # about this many seconds the CPU in use is averaged over (two intervals at least): a shorter peak is spread out
+```
+
+Where the CPU throttling comes from depends on the runtime ([metrics](metrics.md#cpu-throttling)): there is nothing to set.
+
 ### Pod
 
 What every pod gets, and how it leaves ([rollouts](rollouts.md#how-a-pod-leaves)):

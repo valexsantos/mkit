@@ -1,0 +1,52 @@
+groups:
+  - name: mkit
+    rules:
+      - alert: MKItDown
+        expr: up{job="mkit"} == 0
+        for: 2m
+        annotations: { summary: "MKIt does not answer Prometheus (is mkitd running?)" }
+
+      - alert: MKItLoopStuck
+        expr: mkit_loop_healthy == 0
+        for: 2m
+        annotations: { summary: "The loop {{ $labels.loop }} of the daemon is stuck" }
+
+      - alert: MKItRuntimeDown
+        expr: mkit_runtime_up == 0
+        for: 1m
+        annotations: { summary: "The container runtime does not answer MKIt" }
+
+      - alert: MKItServiceNotReady
+        expr: mkit_service_pods_ready < mkit_service_pods
+        for: 5m
+        annotations: { summary: "{{ $labels.service }} has had pods that are not ready for 5 minutes" }
+
+      - alert: MKItPodRestarting
+        expr: increase(mkit_pod_restarts_total[10m]) > 3
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} restarted more than 3 times in 10 minutes" }
+
+      - alert: MKItPodMemoryNearLimit
+        expr: mkit_pod_memory_usage_bytes / mkit_pod_memory_limit_bytes > 0.9
+        for: 5m
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} uses more than 90% of the memory limit of its service" }
+
+      # one full CPU is 1: a service with a CPU limit of 500m is at its limit at 0.5, tune the number to the service
+      - alert: MKItPodCpuHigh
+        expr: rate(mkit_pod_cpu_usage_seconds_total[5m]) > 0.9
+        for: 10m
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} has used almost a full CPU for 10 minutes" }
+
+      # near 1 the pod uses all the CPU its limit lets it, and is held back by it
+      - alert: MKItPodCpuSaturated
+        expr: mkit_pod_cpu_saturation_ratio > 0.95
+        for: 5m
+        annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} is held back by its CPU limit" }
+
+      - alert: MKItJobStuck
+        expr: mkit_oldest_processing_job_seconds > 600
+        annotations: { summary: "A job has been processing for more than 10 minutes: its service waits for it" }
+
+      - alert: MKItHostMemoryLow
+        expr: mkit_host_memory_available_bytes / mkit_host_memory_total_bytes < 0.1
+        for: 10m
+        annotations: { summary: "The host of MKIt has less than 10% of its memory available" }

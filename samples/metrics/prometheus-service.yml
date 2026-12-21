@@ -1,0 +1,53 @@
+---
+# Prometheus as a service of MKIt, with the defaults. Put this directory where the service reads it and create it:
+#   sudo cp -r samples/metrics /etc/mkit/metrics
+#   mkit create samples/metrics/prometheus-service.yml
+# It reads prometheus.yml and alerts.yml from the directory, and keeps its data in a volume. mkitd must listen on the
+# address of MKIt's network (`mkitd -b 0.0.0.0`), where prometheus.yml scrapes it.
+service:
+  name: prometheus
+  image: prom/prometheus:v2.55.1
+  ingress:
+    frontend:
+      - name: http-in
+        bind:
+          port: 9090
+          mode: http
+        default_backend: server
+    backend:
+      - name: server
+        balance: round_robin
+        bind:
+          port: 9090
+          mode: http
+          options:
+            - check
+  resources:
+    min_replicas: 1
+    max_replicas: 1
+    limits:
+      cpu: 500m
+      memory: 512m
+      memory_swap: 512m
+  probes:
+    startup:
+      type: http
+      port: 9090
+      path: /-/ready
+      interval: 5
+      timeout: 2
+      failure_threshold: 12
+    liveness:
+      type: http
+      port: 9090
+      path: /-/healthy
+      interval: 10
+      timeout: 2
+      failure_threshold: 3
+    readiness:
+      type: http
+      port: 9090
+      path: /-/ready
+  volumes:
+    - /etc/mkit/metrics:/etc/prometheus          # prometheus.yml and alerts.yml
+    - docker://prometheus-data:/prometheus       # the data

@@ -20,8 +20,9 @@ module MKIt
       # follow_logs(id, **query) { |text| }: streams log text as it is produced
       # attach_exec(id, cmd, detached:, tty:): starts an interactive exec, returns a bidirectional IO that also answers
       #   exit_code (Container::ExecSession). Without a tty the stream is multiplexed: stdout and stderr apart (StreamDemux)
+      # stats(id): Container::Stats of the container now, nil when the container does not exist
       abstract_methods :run, :start, :stop, :remove, :find, :list, :exec, :logs, :log_path,
-                       :follow_logs, :attach_exec
+                       :follow_logs, :attach_exec, :stats
     end
   end
 end

@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: mkit
+    type: file
+    options:
+      path: /etc/mkit-metrics   # the directory of the samples, mounted by grafana-service.yml: it has grafana-dashboard.json

@@ -37,6 +37,7 @@ require 'mkit/mkit_dns'
 require 'mkit/database'
 require 'mkit/job_manager'
 require 'mkit/job_janitor'
+require 'mkit/collector'
 require 'mkit/workers/worker_manager'
 require 'mkit/sagas/saga_manager'
 require 'mkit/app/helpers/haproxy'
@@ -202,6 +203,9 @@ module MKIt
     System.register(:job_janitor, memoize: true) do
       MKIt::JobJanitor.new(manager: System[:job_manager])
     end
+    System.register(:collector, memoize: true) do
+      MKIt::Collector.new(containers: MKIt::Collector::RuntimeContainers.new)
+    end
     System.register(:mkit_dns, memoize: true) do
       Thread.new do
         dns = MKIt::DNS.new
@@ -241,6 +245,7 @@ module MKIt
     SagaManager.register_workers
     System[:job_manager].start
     System[:job_janitor].start
+    System[:collector].start
     System[:container_listener].start # listens to the runtime health before it starts probing
     System[:runtime_health].start
     System[:watchdog].start

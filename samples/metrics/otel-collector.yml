@@ -1,0 +1,36 @@
+# OpenTelemetry collector (the contrib distribution: it has the prometheus exporter). The pods push OTLP to it, Prometheus reads
+# what it holds on :8889. Give the pods its address in mkit_config.yml:
+#
+#   mkit:
+#     pod:
+#       environment:
+#         OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.example.com:4317
+#         OTEL_RESOURCE_ATTRIBUTES: service.name=${service.name},service.version=${service.version},service.instance.id=${pod.name}
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+  batch: {}
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    metric_expiration: 5m                  # a pod that left stops being said after this long
+    resource_to_telemetry_conversion:
+      enabled: true                        # service.name, service.version and service.instance.id become labels
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]

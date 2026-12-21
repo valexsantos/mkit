@@ -1,0 +1,123 @@
+{
+  "id": "0000000000000000000000000000000000000000000000000000000000000001",
+  "name": "/web-1",
+  "os_type": "linux",
+  "read": "2026-01-01T00:00:00.000000000Z",
+  "cpu_stats": {
+    "cpu_usage": {
+      "total_usage": 6390354972000,
+      "usage_in_kernelmode": 5836536520000,
+      "usage_in_usermode": 553818451000
+    },
+    "system_cpu_usage": 71461300000000,
+    "online_cpus": 1,
+    "throttling_data": {
+      "periods": 0,
+      "throttled_periods": 0,
+      "throttled_time": 0
+    }
+  },
+  "memory_stats": {
+    "usage": 300916736,
+    "stats": {
+      "active_anon": 148963328,
+      "active_file": 102924288,
+      "anon": 166948864,
+      "anon_thp": 0,
+      "file": 115834880,
+      "file_dirty": 8192,
+      "file_mapped": 84135936,
+      "file_writeback": 0,
+      "inactive_anon": 20185088,
+      "inactive_file": 12910592,
+      "kernel_stack": 1540096,
+      "pgactivate": 2004,
+      "pgdeactivate": 0,
+      "pgfault": 130613,
+      "pglazyfree": 0,
+      "pglazyfreed": 0,
+      "pgmajfault": 5537,
+      "pgrefill": 184426,
+      "pgscan": 437668,
+      "pgsteal": 303687,
+      "shmem": 0,
+      "slab": 10382688,
+      "slab_reclaimable": 8703248,
+      "slab_unreclaimable": 1679440,
+      "sock": 0,
+      "thp_collapse_alloc": 0,
+      "thp_fault_alloc": 0,
+      "unevictable": 0,
+      "workingset_activate": 0,
+      "workingset_nodereclaim": 0,
+      "workingset_refault": 0
+    },
+    "limit": 2060115968
+  },
+  "networks": {
+    "eth0": {
+      "rx_bytes": 1246477,
+      "rx_packets": 3897,
+      "rx_errors": 0,
+      "rx_dropped": 0,
+      "tx_bytes": 523310,
+      "tx_packets": 3457,
+      "tx_errors": 0,
+      "tx_dropped": 0
+    }
+  },
+  "pids_stats": {
+    "current": 94,
+    "limit": 2217
+  },
+  "blkio_stats": {
+    "io_service_bytes_recursive": [
+      {
+        "major": 8,
+        "minor": 0,
+        "op": "read",
+        "value": 1293058048
+      },
+      {
+        "major": 8,
+        "minor": 0,
+        "op": "write",
+        "value": 159723520
+      },
+      {
+        "major": 252,
+        "minor": 0,
+        "op": "read",
+        "value": 1293058048
+      },
+      {
+        "major": 252,
+        "minor": 0,
+        "op": "write",
+        "value": 159723520
+      }
+    ],
+    "io_serviced_recursive": null,
+    "io_queue_recursive": null,
+    "io_service_time_recursive": null,
+    "io_wait_time_recursive": null,
+    "io_merged_recursive": null,
+    "io_time_recursive": null,
+    "sectors_recursive": null
+  },
+  "num_procs": 0,
+  "storage_stats": {},
+  "preread": "0001-01-01T00:00:00Z",
+  "precpu_stats": {
+    "cpu_usage": {
+      "total_usage": 0,
+      "usage_in_kernelmode": 0,
+      "usage_in_usermode": 0
+    },
+    "throttling_data": {
+      "periods": 0,
+      "throttled_periods": 0,
+      "throttled_time": 0
+    }
+  }
+}

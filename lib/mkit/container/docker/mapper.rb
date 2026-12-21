@@ -48,6 +48,24 @@ module MKIt
           )
         end
 
+        # GET /containers/{id}/stats?stream=false&one-shot=true. The CPU is in nanoseconds. The memory is what
+        # `docker stats` shows: the usage without the file cache that is inactive (cgroup v2 `inactive_file`, v1
+        # `total_inactive_file`); Podman does not break it down, so it is the usage.
+        def stats(payload)
+          memory = payload['memory_stats'] || {}
+          Stats.new(cpu_seconds: nanoseconds_to_seconds(payload.dig('cpu_stats', 'cpu_usage', 'total_usage')),
+                    memory_bytes: working_set(memory), **throttling(payload))
+        end
+
+        # What the daemon counted of the CPU quota of the container; none for one without a quota (no periods).
+        def throttling(payload)
+          data = payload.dig('cpu_stats', 'throttling_data')
+          return {} if data.nil? || data['periods'].to_i.zero?
+
+          { periods: data['periods'], throttled_periods: data['throttled_periods'],
+            throttled_seconds: nanoseconds_to_seconds(data['throttled_time']) }
+        end
+
         # an item of GET /networks, or GET /networks/{name} (which is the only one that says the containers)
         def network(payload)
           NetworkInfo.new(
@@ -132,6 +150,18 @@ module MKIt
           idle = objects.reject { |o| yield(o) }
           UsageCategory.new(total: objects.size, active: objects.size - idle.size,
                             bytes: objects.sum(&size), reclaimable: idle.sum(&size))
+        end
+
+        def nanoseconds_to_seconds(nanoseconds)
+          nanoseconds && nanoseconds / 1e9
+        end
+
+        def working_set(memory)
+          usage = memory['usage']
+          return nil if usage.nil?
+
+          cache = memory.dig('stats', 'inactive_file') || memory.dig('stats', 'total_inactive_file') || 0
+          [usage - cache, 0].max
         end
 
         def known(number)

@@ -10,6 +10,13 @@ module MKIt
     # work it out, which costs the runtime)
     ContainerSummary = Struct.new(:id, :name, :image, :state, :status, :created_at, :labels, :bytes, keyword_init: true)
 
+    # what a container uses now (one reading): the CPU it has used since it started, in seconds (a counter), and the
+    # memory it holds in bytes, without the cache the kernel can take back. nil: the runtime did not say.
+    # The throttling is what the cgroup says (see CpuStat): the periods of the CPU quota, the ones the container was held
+    # back in, and the seconds it was held; nil unless the daemon was told to read the cgroup (the runtime API's own
+    # numbers are zero on Podman).
+    Stats = Struct.new(:cpu_seconds, :memory_bytes, :periods, :throttled_periods, :throttled_seconds, keyword_init: true)
+
     # an image: tags are the "repo:tag" it is known by, containers how many use it
     Image = Struct.new(:id, :tags, :bytes, :shared_size, :containers, :created_at, keyword_init: true)
 

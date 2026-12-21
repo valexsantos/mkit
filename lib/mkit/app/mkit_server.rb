@@ -14,6 +14,9 @@ module MKIt
     helpers MKIt::WebSocketHelper
 
     before do
+      # GET /metrics is open: Prometheus reads it as it is, it has no key to send (docs/metrics.md)
+      next if request.path_info == '/metrics'
+
       api_key = request.env['HTTP_X_API_KEY']
       unless api_key && !api_key.empty? && MKIt::Config.client_ids.include?(api_key)
         error 401, 'Unauthorized - please add your client-id to authorized clients list'

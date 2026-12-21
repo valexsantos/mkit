@@ -1,0 +1,138 @@
+{
+  "read": "2026-01-01T00:00:00.000000000Z",
+  "preread": "0001-01-01T00:00:00Z",
+  "pids_stats": {
+    "current": 3
+  },
+  "blkio_stats": {
+    "io_service_bytes_recursive": [
+      {
+        "major": 0,
+        "minor": 8,
+        "op": "read",
+        "value": 6733824
+      },
+      {
+        "major": 0,
+        "minor": 8,
+        "op": "write",
+        "value": 0
+      },
+      {
+        "major": 0,
+        "minor": 8,
+        "op": "rios",
+        "value": 70
+      },
+      {
+        "major": 0,
+        "minor": 8,
+        "op": "wios",
+        "value": 0
+      },
+      {
+        "major": 0,
+        "minor": 8,
+        "op": "dbytes",
+        "value": 0
+      },
+      {
+        "major": 0,
+        "minor": 8,
+        "op": "dios",
+        "value": 0
+      },
+      {
+        "major": 0,
+        "minor": 252,
+        "op": "read",
+        "value": 6733824
+      },
+      {
+        "major": 0,
+        "minor": 252,
+        "op": "write",
+        "value": 0
+      },
+      {
+        "major": 0,
+        "minor": 252,
+        "op": "rios",
+        "value": 70
+      },
+      {
+        "major": 0,
+        "minor": 252,
+        "op": "wios",
+        "value": 0
+      },
+      {
+        "major": 0,
+        "minor": 252,
+        "op": "dbytes",
+        "value": 0
+      },
+      {
+        "major": 0,
+        "minor": 252,
+        "op": "dios",
+        "value": 0
+      }
+    ],
+    "io_serviced_recursive": null,
+    "io_queue_recursive": null,
+    "io_service_time_recursive": null,
+    "io_wait_time_recursive": null,
+    "io_merged_recursive": null,
+    "io_time_recursive": null,
+    "sectors_recursive": null
+  },
+  "num_procs": 0,
+  "storage_stats": {},
+  "cpu_stats": {
+    "cpu_usage": {
+      "total_usage": 663866000,
+      "usage_in_kernelmode": 659495,
+      "usage_in_usermode": 663206505
+    },
+    "system_cpu_usage": 23678540066000,
+    "online_cpus": 1,
+    "cpu": 0,
+    "throttling_data": {
+      "periods": 0,
+      "throttled_periods": 0,
+      "throttled_time": 0
+    }
+  },
+  "precpu_stats": {
+    "cpu_usage": {
+      "total_usage": 0,
+      "usage_in_kernelmode": 0,
+      "usage_in_usermode": 0
+    },
+    "cpu": 0,
+    "throttling_data": {
+      "periods": 0,
+      "throttled_periods": 0,
+      "throttled_time": 0
+    }
+  },
+  "memory_stats": {
+    "usage": 761856,
+    "limit": 536870912
+  },
+  "name": "web-1",
+  "id": "0000000000000000000000000000000000000000000000000000000000000001",
+  "networks": {
+    "network": {
+      "rx_bytes": 796338,
+      "rx_packets": 0,
+      "rx_errors": 0,
+      "rx_dropped": 0,
+      "tx_bytes": 497438,
+      "tx_packets": 0,
+      "tx_errors": 0,
+      "tx_dropped": 0
+    }
+  }
+}

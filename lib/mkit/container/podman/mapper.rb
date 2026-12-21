@@ -26,6 +26,12 @@ module MKIt
           Docker::Mapper.info(inspect.merge('NetworkSettings' => settings.merge('Networks' => both)))
         end
 
+        # The API of Podman says zero for the CPU throttling, with a quota or without it (4.9.3): what it says is left out,
+        # Containers#stats reads it from the cgroup.
+        def self.stats(payload)
+          Docker::Mapper.stats(payload.merge('cpu_stats' => payload['cpu_stats']&.except('throttling_data')))
+        end
+
         # A removed container is `remove` in Podman (and has `init` and `cleanup` events); for Docker it is `destroy`.
         def self.event(payload)
           removed = payload['Type'] == 'container' && payload['Action'] == 'remove'

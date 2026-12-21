@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'mkit/collector'
 require 'rack/test'
 require 'sinatra/base'
 require 'json'
@@ -25,14 +26,16 @@ describe ApiController do
   KEY = 'test-key'
   Frontend = Struct.new(:mode, :port, :ssl) { def ssl? = ssl } unless defined?(Frontend)
   ApiPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
-                      :creation_error, :crash_count) do
+                      :creation_error, :crash_count, :pod_id) do
     def restart_loop? = false
     def kill! = nil
     def ready? = ready
     def live? = live
   end
   ApiVolume = Struct.new(:name, :ctype)
-  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas)
+  ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas,
+                          :resource)
+  ApiResource = Struct.new(:memory_limits, :max_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
   Ingress = Struct.new(:frontends) unless defined?(Ingress)
 
@@ -579,6 +582,127 @@ describe ApiController do
         assert_equal false, body['docker']['available']
         assert_equal 1, body['services']['total']
       end
+    end
+  end
+
+  describe 'metrics' do
+    let(:readings) { [] }
+    let(:collector) { stub('collector', readings: readings, age: nil) }
+    let(:info) do
+      MKIt::Container::SystemInfo.new(name: 'h', version: '29', api_version: '1.57', os: 'L', kernel: '5', driver: 'overlay2',
+                                      root_dir: '/d', cpus: 1, memory: 1, containers_total: 2, containers_running: 1, images: 1)
+    end
+
+    before do
+      MKIt::Host.stubs(:new).returns(stub(snapshot: { 'cpus' => 1, 'load' => nil, 'memory' => nil }))
+      MKIt::Health.stubs(:of).returns(stub(to_h: { 'healthy' => true, 'loops' => [] }))
+      MKIt::DatabaseStatus.stubs(:current).returns(stub(to_h: { 'bytes' => 10, 'jobs' => {} }))
+      runtime = stub('runtime', system: system)
+      MKIt::Container::Registry.stubs(:api).returns(runtime)
+      MKIt::System.stubs(:[]).with(:collector).returns(collector)
+      collector.stubs(:utilization).returns(nil)
+    end
+
+    it 'does not ask the runtime about itself at every scrape (Podman takes a second to say it)' do
+      system.expects(:info).once.returns(info)
+      2.times { get '/metrics' }
+
+      assert_equal 200, last_response.status
+      assert_includes last_response.body, "mkit_runtime_up 1\n"
+    end
+
+    let(:system) { stub('system') }
+
+    describe 'the pods' do
+      let(:runtime) { stub('runtime', system: system) }
+      def reading(**values)
+        MKIt::Collector::Reading.new(**{ service: 'web', pod: 'web-1', container: 'c1', cpu_seconds: 3.5,
+                                         memory_bytes: 2048 }.merge(values))
+      end
+
+      before do
+        MKIt::Container::Registry.stubs(:api).returns(runtime)
+        system.stubs(:info).returns(info)
+        collector.stubs(:age).returns(4.0)
+      end
+
+      describe 'with the collector having read them' do
+        let(:readings) { [reading(cpu_request_cores: 0.25, memory_limit_bytes: 134_217_728), reading(pod: 'web-2', cpu_seconds: 1.0)] }
+
+        it 'says what the collector read, without asking the runtime for it' do
+          Service.stubs(:all).returns([service])
+          get '/metrics'
+
+          assert_equal 200, last_response.status
+          assert_includes last_response.body, %(mkit_pod_cpu_usage_seconds_total{service="web",pod="web-1"} 3.5\n)
+          assert_includes last_response.body, %(mkit_pod_memory_usage_bytes{service="web",pod="web-1"} 2048\n)
+          assert_includes last_response.body, %(mkit_pod_cpu_request_cores{service="web",pod="web-1"} 0.25\n)
+          assert_includes last_response.body, %(mkit_pod_memory_limit_bytes{service="web",pod="web-1"} 134217728\n)
+          assert_includes last_response.body, "mkit_collector_age_seconds 4.0\n"
+        end
+
+        it 'says the CPU utilization of each service, and the pods it may have' do
+          Service.stubs(:all).returns([service.tap { |s| s.resource = ApiResource.new('128m', 5)
+                                      s.min_replicas = 2 }])
+          collector.stubs(:utilization).with('web').returns(0.6)
+          get '/metrics'
+
+          assert_includes last_response.body, %(mkit_service_cpu_utilization_ratio{service="web"} 0.6\n)
+          assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="min"} 2\n)
+          assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="max"} 5\n)
+        end
+      end
+
+      describe 'with the collector having read none (the runtime is down, or nothing runs)' do
+        it 'answers without the pods' do
+          Service.stubs(:all).returns([service])
+          system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
+          collector.stubs(:age).returns(nil)
+          get '/metrics'
+
+          assert_equal 200, last_response.status
+          assert_includes last_response.body, "mkit_runtime_up 0\n"
+          refute_includes last_response.body, 'mkit_pod_cpu_usage'
+          refute_includes last_response.body, 'mkit_collector_age'
+        end
+      end
+    end
+
+    it 'answers in the text of Prometheus' do
+      system.stubs(:info).returns(info)
+      get '/metrics'
+
+      assert_equal 200, last_response.status
+      assert_match(%r{\Atext/plain; version=0\.0\.4}, last_response.content_type)
+      assert_includes last_response.body, %(mkit_services{status="RUNNING"} 1\n)
+      assert_includes last_response.body, "mkit_runtime_up 1\n"
+    end
+
+    it 'is open: it asks for no key, and a key does not change it' do
+      system.stubs(:info).returns(info)
+      get '/metrics'
+      assert_equal 200, last_response.status
+
+      authorized
+      get '/metrics'
+      assert_equal 200, last_response.status
+    end
+
+    it 'is the only path that is open: the API still asks for a key, and a bearer token does not open it' do
+      get '/api/v1/services'
+      assert_equal 401, last_response.status
+
+      header 'Authorization', "Bearer #{KEY}"
+      get '/api/v1/services'
+      assert_equal 401, last_response.status
+    end
+
+    it 'still answers, with the runtime down, when it does not answer' do
+      system.stubs(:info).raises(MKIt::Container::Error, 'cannot reach socket')
+      get '/metrics'
+
+      assert_equal 200, last_response.status
+      assert_includes last_response.body, "mkit_runtime_up 0\n"
     end
   end
 

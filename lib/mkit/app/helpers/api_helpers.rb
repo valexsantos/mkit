@@ -51,6 +51,11 @@ module MKIt
       MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?)
     end
 
+    # { service name => { min:, max: } }: the pods a service has at least, and at most (see `mkit scale`)
+    def replicas_of(srvs)
+      srvs.to_h { |srv| [srv.name, { min: srv.min_replicas, max: srv.resource&.max_replicas }] }
+    end
+
     # the YAML of a service in the body of the request (what `mkit create` reads from a file)
     def service_yaml
       yaml = YAML.safe_load(request.body.read.to_s)
@@ -79,6 +84,15 @@ module MKIt
 
     # the container runtime may be down: that is a 503 of the endpoint that needs it. A 409 of the runtime is a
     # conflict (something is still using what was asked to go), and says so in its own words.
+    # what the runtime says of itself, nil when it does not answer (for what must not fail because of it)
+    # what the runtime says of itself is worked out by the runtime when asked, and Podman takes a second to say it: a
+    # scrape every few seconds must not wait for it (the same cache as the overview)
+    def runtime_info
+      MKIt::ApiPresenters.system(settings.runtime_cache.fetch(:system_info) { runtime.system.info })
+    rescue MKIt::Container::Error
+      nil
+    end
+
     def from_runtime
       yield
     rescue MKIt::Container::Error => e
