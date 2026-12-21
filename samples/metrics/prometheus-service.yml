@@ -27,7 +27,7 @@ service:
     max_replicas: 1
     limits:
       cpu: 500m
-      memory: 512m
+      memory: 512Mi
   probes:
     startup:
       type: http
@@ -49,4 +49,4 @@ service:
       path: /-/ready
   volumes:
     - /etc/mkit/metrics:/etc/prometheus          # prometheus.yml and alerts.yml
-    - docker://prometheus-data:/prometheus       # the data
+    - volume://prometheus-data:/prometheus       # the data

@@ -77,23 +77,23 @@ describe Resource do
 
     it 'rejects a request above its limit, in any unit' do
       invalid({ 'requests' => { 'cpu' => '500m' }, 'limits' => { 'cpu' => '250m' } }, 'cpu requests must be less or equal than its limits')
-      invalid({ 'requests' => { 'memory' => '2Gi' }, 'limits' => { 'memory' => '1024m' } }, 'memory requests must be less or equal')
+      invalid({ 'requests' => { 'memory' => '2Gi' }, 'limits' => { 'memory' => '1024Mi' } }, 'memory requests must be less or equal')
     end
 
     it 'accepts a request equal to its limit, or with no limit to compare' do
-      assert build('requests' => { 'memory' => '1Gi' }, 'limits' => { 'memory' => '1024m' })
+      assert build('requests' => { 'memory' => '1Gi' }, 'limits' => { 'memory' => '1024Mi' })
       assert build('requests' => { 'cpu' => '500m' })
     end
   end
 
   describe 'limits' do
     it 'reads cpu and memory' do
-      r = build('limits' => { 'cpu' => '250m', 'memory' => '512m' })
-      assert_equal %w[250m 512m], [r.cpu_limits, r.memory_limits]
+      r = build('limits' => { 'cpu' => '250m', 'memory' => '512Mi' })
+      assert_equal %w[250m 512Mi], [r.cpu_limits, r.memory_limits]
     end
 
     it 'refuses memory_swap: limits.memory is already the total, memory and swap' do
-      invalid({ 'limits' => { 'memory' => '512m', 'memory_swap' => '1024m' } },
+      invalid({ 'limits' => { 'memory' => '512Mi', 'memory_swap' => '1024Mi' } },
               "resource limits has an invalid field 'memory_swap', use limits.memory: it is already the total (memory and swap)")
     end
 
@@ -119,6 +119,11 @@ describe Resource do
       assert_equal %w[1Gi 2048Mi], %w[1Gi 2048Mi].map { |m| build('limits' => { 'memory' => m }).memory_limits }
     end
 
+    it 'does not take an m for the memory (it is a milli: write Mi)' do
+      invalid({ 'limits' => { 'memory' => '512m' } }, "memory limits must match '\\d+Mi' or '\\d+Gi'")
+      invalid({ 'requests' => { 'memory' => '256m' } }, "memory requests must match '\\d+Mi' or '\\d+Gi'")
+    end
+
     it 'does not take Mi or Gi for a cpu' do
       invalid({ 'limits' => { 'cpu' => '1Gi' } }, 'cpu limits must match')
     end
@@ -132,8 +137,8 @@ describe Resource do
     end
 
     it 'accepts a single limit' do
-      r = build('limits' => { 'memory' => '64m' })
-      assert_equal '64m', r.memory_limits
+      r = build('limits' => { 'memory' => '64Mi' })
+      assert_equal '64Mi', r.memory_limits
       assert_nil r.cpu_limits
     end
   end

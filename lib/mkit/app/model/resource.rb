@@ -96,7 +96,7 @@ class Resource < ActiveRecord::Base
   end
 
   def self.format_of(name)
-    name == 'cpu' ? "'\\d+m'" : "'\\d+m', '\\d+Mi' or '\\d+Gi'"
+    name == 'cpu' ? "'\\d+m'" : "'\\d+Mi' or '\\d+Gi'"
   end
 
   # a request is what the service needs, a limit is what it may not pass: a request above its limit makes no sense

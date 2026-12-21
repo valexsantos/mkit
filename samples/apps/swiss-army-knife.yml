@@ -30,7 +30,7 @@ service:
     max_replicas: 1
     limits:
       cpu: 500m
-      memory: 512m
+      memory: 512Mi
   volumes: []
   environment:
     LOG4J_LEVEL: WARN

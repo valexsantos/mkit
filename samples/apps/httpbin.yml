@@ -53,7 +53,7 @@ service:
       memory: 128Mi
     limits:                     # what a pod may not pass
       cpu: 250m                 # 1000m is one core
-      memory: 256Mi             # 256m (MiB), 256Mi or 1Gi: all the memory of a pod, with no swap on top
+      memory: 256Mi             # 256Mi or 1Gi: all the memory of a pod, with no swap on top
   # optional: with it the autoscaler is on: it keeps the pods between min_replicas and max_replicas so that the CPU they
   # use stays near target % of requests.cpu (`mkit hpa off httpbin` turns it off); see docs/autoscaling.md
   autoscale:
@@ -86,7 +86,7 @@ service:
       path: /get
       initial_delay: 5
   volumes: []
-    # - docker://mkit_httpbin_data:/data     # a managed volume, created if it does not exist
+    # - volume://mkit_httpbin_data:/data     # a managed volume, created if it does not exist
     # - /var/log/httpbin:/var/log/httpbin    # a host path
   environment:                # the containers also get mkit.pod.environment (the service wins when both define one)
     LOG4J_LEVEL: WARN

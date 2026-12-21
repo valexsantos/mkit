@@ -89,7 +89,7 @@ describe MKIt::Container::Spec do
   end
 
   it 'reads limits expressed as <n>m' do
-    res = stub(cpu_limits: '500m', memory_limits: '512m', cpu_requests: nil, memory_requests: nil)
+    res = stub(cpu_limits: '500m', memory_limits: '512Mi', cpu_requests: nil, memory_requests: nil)
     s = described_class.new(name: 'p', service: service(resource: res))
     assert_equal 500, s.cpu_millicores
     assert_equal 512, s.memory_mib

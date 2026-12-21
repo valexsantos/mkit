@@ -7,8 +7,8 @@ service:
     max_replicas: 1
     min_replicas: 1
   volumes:
-  - docker://mkit_rabbitmq_data:/var/lib/rabbitmq
-  - docker://mkit_rabbitmq_logs:/var/log/rabbitmq
+  - volume://mkit_rabbitmq_data:/var/lib/rabbitmq
+  - volume://mkit_rabbitmq_logs:/var/log/rabbitmq
   environment:
     RABBITMQ_DEFAULT_USER: admin
     RABBITMQ_DEFAULT_PASS: admin

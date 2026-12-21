@@ -7,7 +7,7 @@ service:
     max_replicas: 1
     min_replicas: 1
   volumes:
-  - docker://nexus_data:/nexus-data
+  - volume://nexus_data:/nexus-data
   ingress:
     frontend:
     - name: frontend-80

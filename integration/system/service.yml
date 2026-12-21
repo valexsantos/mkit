@@ -29,7 +29,7 @@ service:
     max_replicas: 2
     limits:
       cpu: 250m
-      memory: 250m
+      memory: 256Mi
 __PROBES__
   volumes: []
   environment:

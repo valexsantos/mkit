@@ -1,12 +1,11 @@
 # frozen_string_literal: true
 
 module MKIt
-  # The amounts of a service definition: `250m` of cpu is a quarter of a core; memory is `256m` (MiB, the way the
-  # definitions always said it), `256Mi` or `1Gi`.
+  # The amounts of a service definition: `250m` of cpu is a quarter of a core; memory is `256Mi` or `1Gi`.
   module Quantity
     CPU = /\A(\d+)m\z/.freeze
-    MEMORY = /\A(\d+)(m|Mi|Gi)\z/.freeze
-    MEBIBYTES = { 'm' => 1, 'Mi' => 1, 'Gi' => 1024 }.freeze
+    MEMORY = /\A(\d+)(Mi|Gi)\z/.freeze
+    MEBIBYTES = { 'Mi' => 1, 'Gi' => 1024 }.freeze
 
     def self.cpu?(value)
       value.to_s.match?(CPU)

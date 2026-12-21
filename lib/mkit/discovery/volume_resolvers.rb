@@ -5,17 +5,18 @@ require 'mkit/discovery/registry'
 
 module MKIt
   module Discovery
-    # `docker://name:/path`: a named volume of the container runtime, created on deploy.
+    # `volume://name:/path`: a named volume of the container runtime, created on deploy. `docker://` is the name it had
+    # (it still answers to it).
     class DockerVolumeResolver
       def initialize(volumes: nil)
         @volumes = volumes
       end
 
-      def scheme = 'docker'
+      def scheme = 'volume'
       def ctype = MKIt::CType::DOCKER_STORAGE
       def deploy(ref) = volumes.create(ref.name)
       def remove(ref) = volumes.remove(ref.name)
-      def uri(ref) = "docker://#{ref.name}:#{ref.path}"
+      def uri(ref) = "volume://#{ref.name}:#{ref.path}"
 
       private
 
@@ -34,7 +35,7 @@ module MKIt
     end
 
     def self.registry
-      @registry ||= Registry.new.register(DockerVolumeResolver.new).register(LocalVolumeResolver.new)
+      @registry ||= Registry.new.register(DockerVolumeResolver.new, aliases: ['docker']).register(LocalVolumeResolver.new)
     end
   end
 end

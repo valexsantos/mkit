@@ -11,8 +11,9 @@ module MKIt
         @resolvers = {}
       end
 
-      def register(resolver)
-        @resolvers[resolver.scheme] = resolver
+      # aliases: other schemes the resolver answers to (a name that was used before it got its current one)
+      def register(resolver, aliases: [])
+        [resolver.scheme, *aliases].each { |scheme| @resolvers[scheme] = resolver }
         self
       end
 
@@ -21,7 +22,7 @@ module MKIt
       end
 
       def for_ctype(ctype)
-        @resolvers.values.find { |r| r.ctype.to_s == ctype.to_s } ||
+        @resolvers.values.uniq.find { |r| r.ctype.to_s == ctype.to_s } ||
           raise(UnknownScheme, "no resolver for #{ctype.inspect}")
       end
 

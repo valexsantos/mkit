@@ -17,10 +17,16 @@ ActiveRecord::Schema.define do
 end
 
 describe Volume do
-  it 'builds a docker volume and keeps its public format' do
+  it 'builds a volume and keeps its public format' do
+    v = Volume.create(nil, 'volume://data:/var/data')
+    assert_equal ['data', '/var/data', 'docker'], [v.name, v.path, v.ctype.to_s]
+    assert_equal 'volume://data:/var/data', v.uri
+  end
+
+  it 'takes docker:// for the same volume, and says it as volume://' do
     v = Volume.create(nil, 'docker://data:/var/data')
     assert_equal ['data', '/var/data', 'docker'], [v.name, v.path, v.ctype.to_s]
-    assert_equal 'docker://data:/var/data', v.uri
+    assert_equal 'volume://data:/var/data', v.uri
   end
 
   it 'builds a local volume' do
@@ -33,7 +39,7 @@ describe Volume do
     volumes = mock('volumes')
     volumes.expects(:create).with('data')
     MKIt::Container::Registry.stubs(:api).returns(stub(volumes: volumes))
-    Volume.create(nil, 'docker://data:/x').deploy
+    Volume.create(nil, 'volume://data:/x').deploy
     Volume.create(nil, '/srv:/x').deploy
   end
 

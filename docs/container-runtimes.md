@@ -50,8 +50,9 @@ What changes, and how MKIt hides it from the rest of the code:
 | `/system/df` gives neither the driver nor the mountpoint of the volumes | driver `local`, no mountpoint |
 | a network has a DNS of its own (aardvark-dns), the nameserver of its containers, and the server given to a container only gets the names with two labels or more | the networks MKIt makes have no DNS of Podman (`dns_enabled: false`): the container asks the DNS of MKIt itself, so `web` and `web.internal` resolve, in any network. A network made by an older MKIt keeps it: the log says so once, and the services on it only resolve `<service>.internal`. Stop them, remove the network (`podman network rm`) and MKIt makes it again |
 
-The names `DOCKER_STORAGE`, `DOCKER_BUILD` and the `docker://` volume prefix of a service definition are the same with
-Podman: they are the format of the service, not the name of a runtime.
+The names `DOCKER_STORAGE` and `DOCKER_BUILD` are the same with Podman, and so is the `volume://` of a service definition (a
+managed volume; `docker://` is the name it had, and is still accepted): they are the format of the service, not the name of a
+runtime.
 
 Not supported: rootless Podman, and Docker and Podman at the same time on one `mkitd`.
 

@@ -10,7 +10,7 @@ service:
   command: server
   volumes:
   - /etc/mkit/openbao:/openbao/config      # openbao.hcl, next to this file
-  - docker://openbao_data:/openbao/file    # the data
+  - volume://openbao_data:/openbao/file    # the data
   restart: always
   resources:
     max_replicas: 1

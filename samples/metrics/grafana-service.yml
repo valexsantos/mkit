@@ -29,7 +29,7 @@ service:
     max_replicas: 1
     limits:
       cpu: 500m
-      memory: 512m
+      memory: 512Mi
   probes:
     startup:                # Grafana takes a few seconds to open its database: liveness and readiness wait for it
       type: http
@@ -52,7 +52,7 @@ service:
   volumes:
     - /etc/mkit/metrics/grafana-provisioning:/etc/grafana/provisioning   # the data source and where the dashboard is
     - /etc/mkit/metrics:/etc/mkit-metrics                                # grafana-dashboard.json
-    - docker://grafana-data:/var/lib/grafana                             # users and what is made by hand
+    - volume://grafana-data:/var/lib/grafana                             # users and what is made by hand
   environment:
     GF_USERS_ALLOW_SIGN_UP: 'false'
     GF_ANALYTICS_REPORTING_ENABLED: 'false'

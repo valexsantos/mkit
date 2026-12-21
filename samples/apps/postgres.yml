@@ -8,7 +8,7 @@ service:
     POSTGRES_PASSWORD: postgres
     POSTGRES_DB: postgres
   volumes:
-  - docker://postgresql_14_data:/var/lib/postgresql/data
+  - volume://postgresql_14_data:/var/lib/postgresql/data
   restart: always
   resources:
     max_replicas: 1

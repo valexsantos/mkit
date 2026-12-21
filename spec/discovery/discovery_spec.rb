@@ -6,9 +6,9 @@ require 'mkit/discovery/volume_resolvers'
 describe MKIt::Discovery do
   let(:registry) { MKIt::Discovery.registry }
 
-  it 'parses a docker volume' do
-    ref = registry.parse('docker://data:/var/lib/data')
-    assert_equal %w[docker data /var/lib/data], ref.to_a
+  it 'parses a volume' do
+    ref = registry.parse('volume://data:/var/lib/data')
+    assert_equal %w[volume data /var/lib/data], ref.to_a
   end
 
   it 'parses a bare absolute path as local' do
@@ -25,13 +25,19 @@ describe MKIt::Discovery do
   end
 
   it 'finds the resolver by scheme and by ctype' do
-    assert_equal 'docker', registry.resolver_for('docker://a:/b').scheme
+    assert_equal 'volume', registry.resolver_for('volume://a:/b').scheme
+    assert_equal 'volume', registry.for_ctype(MKIt::CType::DOCKER_STORAGE).scheme
     assert_equal 'local', registry.for_ctype(MKIt::CType::LOCAL_STORAGE).scheme
   end
 
-  it 'keeps the public format of a docker volume' do
-    resolver = registry.for_scheme('docker')
-    assert_equal 'docker://a:/b', resolver.uri(registry.parse('docker://a:/b'))
+  it 'still takes docker:// for the same volume, and says it as volume://' do
+    assert_same registry.for_scheme('volume'), registry.for_scheme('docker')
+    assert_equal 'volume://a:/b', registry.resolver_for('docker://a:/b').uri(registry.parse('docker://a:/b'))
+  end
+
+  it 'keeps the public format of a volume' do
+    resolver = registry.for_scheme('volume')
+    assert_equal 'volume://a:/b', resolver.uri(registry.parse('volume://a:/b'))
     assert_equal '/h:/b', registry.for_scheme('local').uri(registry.parse('/h:/b'))
   end
 
@@ -40,7 +46,7 @@ describe MKIt::Discovery do
     volumes.expects(:create).with('a')
     volumes.expects(:remove).with('a')
     resolver = MKIt::Discovery::DockerVolumeResolver.new(volumes: volumes)
-    ref = registry.parse('docker://a:/b')
+    ref = registry.parse('volume://a:/b')
     resolver.deploy(ref)
     resolver.remove(ref)
   end

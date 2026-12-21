@@ -43,7 +43,7 @@ describe MKIt::Container::Docker::Payload do
   end
 
   it 'maps resource limits to NanoCpus and bytes' do
-    hc = payload(resource: stub(cpu_limits: '500m', memory_limits: '512m',
+    hc = payload(resource: stub(cpu_limits: '500m', memory_limits: '512Mi',
                                 cpu_requests: '250m', memory_requests: '256Mi'))['HostConfig']
     assert_equal 500_000_000, hc['NanoCpus']
     assert_equal 512 * 1024 * 1024, hc['Memory']
