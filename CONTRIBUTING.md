@@ -71,8 +71,8 @@ for a pull request, but say so when a change needs them.
    **not** test (a real Docker or Podman, a real HAProxy, a browser).
 5. Answer the review, and push the changes to the same branch.
 
-The pull request is squashed into one commit, and **its title is what the release notes say**: keep it short and start with the kind of
-change, as the history does: `feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`.
+The pull request is squashed into one commit, and **its title is what the release notes say**: keep it short and start with the type, as a
+commit subject does: `feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`.
 
 ### Commit messages
 
@@ -84,8 +84,9 @@ have the text in that column stay. The focus survives the refresh
 of the page.
 ```
 
-* The **subject** is `<type>: <summary>`, in the imperative, **up to 50 characters**, with no full stop. The type is `feat`, `fix`,
-  `docs`, `chore`, `refactor` or `test`.
+* The messages follow [Conventional Commits](https://www.conventionalcommits.org/). The **subject** is `<type>: <summary>`, in the
+  imperative, **up to 50 characters**, with no full stop. The type is one of those of the convention: `feat`, `fix`, `docs`,
+  `refactor`, `test`, `chore`, `perf`, `build`, `ci` or `style`.
 * A **blank line**, then the **body**, wrapped at **72 characters**. It says what changed and **why** (what was wrong, what you chose
   and what you left out), not a list of the files. A trivial change can have no body.
 * One subject per commit. A fix and the test that proves it go together.
