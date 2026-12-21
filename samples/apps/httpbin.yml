@@ -47,7 +47,7 @@ service:
         - check
   resources:
     min_replicas: 1             # default 1
-    max_replicas: 3             # default min_replicas; the most the autoscaler (or `mkit scale`) may keep
+    max_replicas: 5             # default min_replicas; the most the autoscaler (or `mkit scale`) may keep
     requests:                   # what a pod needs (a weight when the host is short of cpu); the autoscale target is a share of it
       cpu: 100m
       memory: 128Mi
