@@ -44,7 +44,7 @@ service:
         - check
   resources:
     min_replicas: 1
-    max_replicas: 1
+    max_replicas: 3
     requests:
       cpu: 100m
       memory: 128Mi
@@ -52,6 +52,14 @@ service:
       cpu: 250m
       memory: 256Mi
       memory_swap: 256Mi
+  # optional: the autoscaler (`mkit hpa on httpbin`) keeps the pods between min_replicas and max_replicas so that the CPU
+  # they use stays near target % of requests.cpu. It starts off; see docs/autoscaling.md
+  autoscale:
+    target: 70
+    scale_up:
+      window: 30
+    scale_down:
+      window: 300
   # optional: without probes a pod is live while its container runs and ready as soon as it has an ip
   probes:
     # startup:              # optional, for slow starts: liveness and readiness wait for it (failure_threshold * interval to start)
