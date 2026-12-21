@@ -365,6 +365,97 @@ describe ApiController do
       end
     end
 
+    # what the runtime says of one thing, as it says it (the runtime's own JSON: it is what the dashboard shows as its details)
+    describe 'the inspect of a container, an image, a volume and a network' do
+      let(:raw) { { 'Id' => 'abc', 'Config' => { 'Env' => ['DB_PASS=secret'] }, 'Anything' => [1, 2] } }
+
+      before { authorized }
+
+      it 'gives the JSON of a container as the runtime says it, the environment too' do
+        containers.stubs(:find).with('web-1').returns(stub('info'))
+        containers.stubs(:inspect_raw).with('web-1').returns(raw)
+        get '/api/v1/containers/web-1/inspect'
+
+        assert_equal 200, last_response.status
+        assert_equal raw, body
+      end
+
+      it 'answers 404 for a container that is not there, or a name the runtime would not accept' do
+        containers.stubs(:find).with('gone').returns(nil)
+        containers.expects(:inspect_raw).never
+        get '/api/v1/containers/gone/inspect'
+        assert_equal 404, last_response.status
+
+        get '/api/v1/containers/bad%20name/inspect'
+        assert_equal 404, last_response.status
+      end
+
+      it 'gives the JSON of an image by its id' do
+        images.stubs(:list).returns([MKIt::Container::Image.new(id: 'sha256:abc', tags: [])])
+        images.stubs(:find).with('sha256:abc').returns(raw)
+        get '/api/v1/images/sha256:abc/inspect'
+
+        assert_equal raw, body
+      end
+
+      it 'answers 404 for an image that is not there, and does not ask the runtime for it' do
+        images.stubs(:list).returns([])
+        images.expects(:find).never
+        get '/api/v1/images/sha256:gone/inspect'
+
+        assert_equal 404, last_response.status
+      end
+
+      it 'gives the JSON of a volume, and 404 for one that is not there' do
+        volumes.stubs(:find).with('data').returns(raw)
+        volumes.stubs(:find).with('gone').returns(nil)
+        get '/api/v1/volumes/data/inspect'
+        assert_equal raw, body
+
+        get '/api/v1/volumes/gone/inspect'
+        assert_equal 404, last_response.status
+      end
+
+      it 'gives the JSON of a network, and 404 for one that is not there or a name the runtime would not accept' do
+        networks.stubs(:find).with('mkit').returns(raw)
+        networks.stubs(:find).with('gone').returns(nil)
+        get '/api/v1/networks/mkit/inspect'
+        assert_equal raw, body
+
+        get '/api/v1/networks/gone/inspect'
+        assert_equal 404, last_response.status
+
+        get '/api/v1/networks/bad%20name/inspect'
+        assert_equal 404, last_response.status
+      end
+
+      # the server cleans `..%2F` out of the path before the route (rack-protection), and a name that is a path never reaches the runtime
+      it 'does not ask the runtime for a name that is a path (%2F)' do
+        images.expects(:find).never
+        volumes.expects(:find).never
+        containers.stubs(:find).with('json').returns(nil)
+        get '/api/v1/images/..%2Fcontainers%2Fjson/inspect'
+        assert_equal 404, last_response.status
+
+        get '/api/v1/volumes/..%2Fcontainers%2Fjson/inspect'
+        assert_equal 404, last_response.status
+      end
+
+      it 'answers 503 when the runtime is down' do
+        images.stubs(:list).raises(MKIt::Container::Error, 'cannot reach socket')
+        get '/api/v1/images/sha256:abc/inspect'
+
+        assert_equal 503, last_response.status
+      end
+
+      it 'asks for the key like the rest of the API' do
+        header 'X-API-KEY', 'wrong'
+        get '/api/v1/images/sha256:abc/inspect'
+
+        assert_equal 401, last_response.status
+      end
+    end
+
     describe 'controlling a container' do
       before do
         containers.stubs(:find).with('ext-httpbin').returns(stub('info'))

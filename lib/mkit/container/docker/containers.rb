@@ -99,6 +99,11 @@ module MKIt
           ExecSession.new(stream, status: -> { @client.get("/exec/#{exec_id}/json") })
         end
 
+        # what the runtime says of the container, as it says it (nil when there is none)
+        def inspect_raw(id)
+          @client.get("/containers/#{id}/json")
+        end
+
         private
 
         # tty streams are raw bytes, the others are multiplexed frames
@@ -118,10 +123,6 @@ module MKIt
             text = decoder.flush
             yield text unless text.empty?
           end
-        end
-
-        def inspect_raw(id)
-          @client.get("/containers/#{id}/json")
         end
 
         def tty?(id)

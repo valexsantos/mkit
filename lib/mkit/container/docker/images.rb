@@ -14,6 +14,10 @@ module MKIt
           @mapper = mapper
         end
 
+        def find(ref)
+          @client.get("/images/#{ref}/json")
+        end
+
         def list
           Array(@client.get('/images/json')).map { |payload| @mapper.image(payload) }
         end

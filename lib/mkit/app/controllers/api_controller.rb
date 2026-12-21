@@ -187,6 +187,24 @@ class ApiController < MKIt::Server
     end
   end
 
+  # what the runtime says of a container, an image, a volume or a network, as it says it: the details of the dashboard
+  get "#{PREFIX}/containers/:name/inspect" do
+    json(from_runtime { runtime.containers.inspect_raw(existing_container(params[:name])) })
+  end
+
+  get "#{PREFIX}/images/:id/inspect" do
+    # by an id the runtime lists, as when one is removed (a reference that is not one is not asked: Podman answers 500 to it)
+    json(inspected('Image', params[:id], /./) { |id| runtime.images.list.any? { |i| i.id == id } ? runtime.images.find(id) : nil })
+  end
+
+  get "#{PREFIX}/volumes/:name/inspect" do
+    json(inspected('Volume', params[:name], RUNTIME_NAME) { |name| runtime.volumes.find(name) })
+  end
+
+  get "#{PREFIX}/networks/:name/inspect" do
+    json(inspected('Network', params[:name], RUNTIME_NAME) { |name| runtime.networks.find(name) })
+  end
+
   delete "#{PREFIX}/containers/:name" do
     from_runtime { runtime.containers.remove(existing_container(params[:name])) }
     halt 204

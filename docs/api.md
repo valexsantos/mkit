@@ -24,6 +24,8 @@ mkit manages comes first in Containers, Images and Volumes (by service, then wha
 first. Inside those the order is by name (images and volumes by size, then name), so the lists keep their order when the page asks
 again.
 
+The arrow of a container, an image, a volume or a network has two tabs: **Operations** (the buttons and what the page knows) and **Inspect**, the JSON the runtime says of it (`GET .../inspect`, as the runtime says it: the environment of a container is in it, so the secrets that were put there too). The page does not redraw itself while an Inspect is open.
+
 The services that own an image, a volume, a network or a container (**Used by**, **Pod of**) are links to the service, a pod in **Pods** is a link to its container, and a `volume://` volume in **Details** to the volume: the page opens that row and marks it (`#/services/3`, `#/containers/<name>`, `#/volumes/<name>`; the back button comes back, and a search that would hide the row is cleared).
 
 The text columns can be searched: their title is a field (it says the name of the column until something is typed, with a magnifier on
@@ -79,6 +81,10 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | `GET /api/v1/networks/:name` | one network, with the containers attached, their address and the service whose pod each one is (`used_by`, `null` for a container that is not a pod): `404` when there is none |
 | `DELETE /api/v1/networks/:name` | remove a network: `204`, `404`, or `409` while containers are attached (and for `bridge`, `host` and `none`) |
 | `POST /api/v1/networks/prune` | remove the empty networks that nothing needs (see below) |
+| `GET /api/v1/containers/:name/inspect` | what the runtime says of the container, as it says it (its own JSON, the environment too: the same as `docker inspect`): `404` when there is none |
+| `GET /api/v1/images/:id/inspect` | the same for an image, by id (`sha256:...`) |
+| `GET /api/v1/volumes/:name/inspect` | the same for a volume |
+| `GET /api/v1/networks/:name/inspect` | the same for a network (the other one, `GET /networks/:name`, is the one with its containers and the services) |
 | `POST /api/v1/containers/:name/start` | start a container (any container of the runtime, a pod of mkit or not): `204`, or `404` |
 | `POST /api/v1/containers/:name/stop` | stop a container: `204`, or `404` |
 | `DELETE /api/v1/containers/:name` | remove a container, running or not: `204`, or `404` |

@@ -6,11 +6,11 @@ require 'mkit/container/podman/api'
 
 # Every runtime implementation must provide the whole contract.
 CONTRACTS = {
-  MKIt::Container::Containers => %i[run start stop remove find list exec logs log_path follow_logs attach_exec stats],
+  MKIt::Container::Containers => %i[run start stop remove find inspect_raw list exec logs log_path follow_logs attach_exec stats],
   MKIt::Container::Networks => %i[create find list detail attach detach remove exists?],
   MKIt::Container::Volumes => %i[create find list remove],
   MKIt::Container::Events => %i[each],
-  MKIt::Container::Images => %i[list remove],
+  MKIt::Container::Images => %i[find list remove],
   MKIt::Container::System => %i[info usage ping]
 }.freeze
 
@@ -53,6 +53,7 @@ describe 'container contracts' do
 
             owner = impl.instance_method(m).owner
             assert owner < contract, "#{impl} must implement ##{m} (it is #{owner})"
+            assert impl.public_method_defined?(m), "#{impl}##{m} must be public (the API calls it)"
           end
         end
       end
