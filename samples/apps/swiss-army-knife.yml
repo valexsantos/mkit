@@ -18,6 +18,8 @@ service:
       bind:
         port: 8080
         mode: http
+        options:
+        - no-check   # this service has no port to serve: the ingress is only a placeholder (it is mandatory), nothing answers here
   resources:
     min_replicas: 1
     max_replicas: 1
