@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs one spec file (make test runs several at a time). What it prints stays together: the summary line of a file that
+# passed, the whole output of one that did not.
+file="$1"
+out=$(RACK_ENV=test bundle exec ruby -Ilib -Ispec "$file" 2>&1)
+status=$?
+summary=$(printf '%s\n' "$out" | grep -E '^[0-9]+ runs, ' | tail -1)
+if [ "$status" -eq 0 ]; then
+  printf '== %s: %s\n' "$file" "${summary:-no tests}"
+else
+  printf '== %s: FAILED\n%s\n' "$file" "$out"
+fi
+exit "$status"
