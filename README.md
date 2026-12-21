@@ -213,7 +213,7 @@ service:
     readiness: { type: http, port: 8080, path: / }
 ```
 
-More examples, ready to use (httpbin, postgres, mongo, redis, rabbitmq, kafka, minio, nexus...): [samples/apps](samples/apps).
+More examples, ready to use (httpbin, postgres, mongo, redis, rabbitmq, kafka, rustfs, nexus...): [samples/apps](samples/apps).
 
 ### [Updates and rollouts](docs/rollouts.md)
 

@@ -1,13 +1,14 @@
 ---
 service:
-  name: minio
-  image: minio/minio
-  command: server /data --console-address ":9001"
+  name: rustfs
+  image: rustfs/rustfs
   environment:
-    MINIO_ACCESS_KEY: minio
-    MINIO_SECRET_KEY: minio123
+    RUSTFS_ACCESS_KEY: rustfs
+    RUSTFS_SECRET_KEY: rustfs123
+    RUSTFS_VOLUMES: /data
+    RUSTFS_CONSOLE_ENABLE: 'true'
   volumes:
-  - volume://minio_data:/data
+  - volume://rustfs_data:/data
   ingress:
     frontend:
     - name: frontend-9001
