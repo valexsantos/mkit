@@ -53,7 +53,7 @@ A `<service>` is the id or the name of a service.
 | `mkit logs <service> [-p <pod>] [-f] [-n <lines>] [-t]` | the logs of a pod (the first by default). `-f` follows, `-n` lines from the end (10), `-t` timestamps |
 | `mkit exec <service> [-p <pod>] [-d] -- <command> [args...]` | runs a command in a pod (the first by default). `-d` in the background. Without a terminal (a script, CI, a pipe) it needs none: stdin is sent until its end, stdout and stderr stay apart, and `mkit` exits with the exit code of the command, so `mkit exec web -- cmd && other` works |
 | `mkit vault <set\|get\|ls\|rm\|test> <vault://name/mount/path[#key]>` | the secrets of a vault (OpenBao or HashiCorp Vault), by the same reference a service uses. The value of `set` is asked for without echo or read from the standard input, and `get` shows the value only with `--show`. See [secrets in a vault](vault.md#the-command-line) |
-| `mkit migrate <service.yaml>` | converts a local definition to the schema of the current version |
+| `mkit migrate <service.yaml>` | prints a local definition in the form of the current version: the old `ports` as an `ingress`, the memory in `Mi` (an `m` was MiB) with no `memory_swap`, `volume://` for `docker://`, and no `restart`. A definition that is already in it comes back the same (the comments are not kept) |
 | `mkit health` | whether the loops of the daemon are running |
 | `mkit ready` | whether the daemon can do its work now (the container runtime answers): alive is not the same as ready |
 | `mkit proxy <start\|stop\|restart\|status>` | controls HAProxy |
