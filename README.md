@@ -29,6 +29,13 @@ This is a simple ruby gem, so to install execute:
 # gem install mkit
 ```
 
+There are two other ways to have a server:
+
+* **A container** with `mkitd` and HAProxy, kept running by daemontools: the `Dockerfile` of the repository, see [Running in a container](docs/container-image.md).
+* **A VM on a Mac** (no Linux needed): a [Lima](https://lima-vm.io) file, `docs/lima/mkit-ubuntu.yaml`, makes an Ubuntu VM with rootful Podman and
+  MKIt installed from its gem (`mkitd` and HAProxy under daemontools, the complete configuration in `/etc/mkit`, and the `svc-start`, `svc-stop`,
+  `svc-restart` and `svc-status` commands). See [On a Mac: a VM with Lima](docs/container-image.md#on-a-mac-a-vm-with-lima).
+
 ## Quick start
 
 ```
@@ -134,7 +141,7 @@ Usage: mkitd [options]
         --ssl-cert-file PATH         Path to certificate (default mkit internal)
 ```
 
-To run it as a service, see the samples for [systemd](samples/systemd) and [daemontools](samples/daemontools).
+To run it as a service, see the samples for [systemd](samples/systemd) and [daemontools](samples/daemontools) (`samples/daemontools/install` sets it up on Debian and Ubuntu: the helpers, the services of `mkitd` and HAProxy, and the complete configuration).
 
 ## Client
 
@@ -237,13 +244,14 @@ reaches them from the command line. [`samples/vault`](samples/vault) runs OpenBa
 
 ## [JSON API and web dashboard](docs/api.md)
 
-`mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and phases
-(create, start / stop / restart / roll out, edit and remove), the images, volumes, containers and networks of the runtime
-and what uses them, the cpu and memory of the server, the health of the daemon loops, and the database (where it is, what it holds, and a warning when it would not survive a reboot). It is read from the JSON API
-(`/api/v1`, see [docs/api.md](docs/api.md)).
+`mkitd` serves a dashboard at `/ui/` (for example `https://<server>:4567/ui/`): the services with their pods and status
+(create, start / stop / restart / roll out, scale, switch the autoscaler, edit and remove), the images, volumes, containers and networks of
+the runtime and what uses them, the cpu and memory of the server, the health of the daemon loops, and the database (where it is, what it
+holds, and a warning when it would not survive a reboot). It is read from the JSON API (`/api/v1`, see [docs/api.md](docs/api.md)).
 
-* **Services:** **Create service** takes a definition pasted or from a file. The arrow of a row has the pods and the
-  definition (editable: saving it is an update) and Remove.
+* **Services:** **Create service** takes a definition pasted or from a file. The arrow of a row has **Pods**, **Details** (what the service
+  asked for: the requests and limits of cpu and memory, the replicas and the volumes) and **Config** (the definition, editable: saving it is
+  an update), and Remove. The **HPA** column is a switch that turns the [autoscaler](docs/autoscaling.md) of the service on and off.
 * **Images and volumes** can be removed one by one (from the arrow of their row) or pruned ("Prune unused" lists what goes
   and asks first). The runtime only knows containers, so the prune of mkit only takes what no container and no service of
   mkit needs: the volume of a service is never removed, even a stopped one, and the image of a stopped service only by
@@ -254,6 +262,8 @@ and what uses them, the cpu and memory of the server, the health of the daemon l
 * **Networks:** the networks of the runtime and the services that run in each. The arrow shows the containers attached,
   and a network can be removed (the runtime refuses one that has containers) or pruned when it is empty and no service
   needs it.
+* **Search and links:** the title of a text column is a field that filters the rows (the columns filter together), and the services
+  that own an image, a volume, a network or a container, a pod and a volume of a service are links to their row (`#/services/3`).
 
 The page asks for a client key once (the client id that `mkit init` made, the same one the
 CLI uses) and keeps it in the browser; the page itself loads without it, the data does not.
@@ -264,18 +274,16 @@ CLI uses) and keeps it in the browser; the page itself loads without it, the dat
   * `rake package`
 * console
   * `rake console`
+* how it works inside, where the code is and how to add a runtime: [Architecture](docs/architecture.md)
 * tests
-  * `make test`: the specs (fast, no Docker)
+  * `make test`: the specs (fast, no Docker) and, when `node` is installed, the tests of the dashboard (`spec/ui`, `node --test`)
   * `make integration`: the Docker runtime against a real daemon (`docker:dind`, isolated from the host's)
   * `MKIT_SSH=user@host make system-test`: a real `mkitd` with its HAProxy and Docker, with requests going through
     the proxy while pods are replaced, stopped and updated (see [integration/system](integration/system/README.md))
 
 # Contributing
- * Fork it
- * Create your feature branch (git checkout -b my-new-feature)
- * Commit your changes (git commit -am 'Add some feature')
- * Push to the branch (git push origin my-new-feature)
- * Create new Pull Request
+
+Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) (how to set it up, where things are, what a change has, and how to send it).
 
 # Thanks
 
