@@ -1,0 +1,49 @@
+#!/bin/bash
+
+# Installs what runs MKIt from its gem under daemontools: the helpers (svc-start, svc-stop, svc-restart, svc-status), the services of
+# mkitd and HAProxy in /service, svscan under systemd, and the complete configuration in /etc/mkit.
+# Needs root, `daemontools` and `haproxy` (apt), and the gem installed. It is safe to run again: it never replaces a service or a
+# configuration that is there.
+
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+
+install -d /usr/local/lib /usr/local/bin /service
+install -m 644 "$here/daemontools-functions" /usr/local/lib/daemontools-functions
+for command in start stop restart status; do
+  cat > "/usr/local/bin/svc-$command" <<SCRIPT
+#!/bin/bash
+# svc-$command <service>: the service of /service with its log (daemontools-functions)
+. /usr/local/lib/daemontools-functions
+if [ \$# -eq 0 ]; then
+  if [ "$command" = status ]; then for s in \$(cd "\${SVSCANDIR-/service}" && ls); do svc_status "\$s"; done; exit; fi
+  echo "usage: svc-$command <service>" >&2; exit 2
+fi
+svc_$command "\$1"
+SCRIPT
+  chmod 755 "/usr/local/bin/svc-$command"
+done
+
+# the services; HAProxy starts down, mkitd starts it
+for service in mkitd haproxy; do
+  [ -d "/service/$service" ] && continue
+  cp -r "$here/$service" /service/
+  chmod 755 "/service/$service/run" "/service/$service/log/run"
+done
+[ -e /service/haproxy/down ] || touch /service/haproxy/down
+
+# the configuration (the directory and mkit_config.yml are private: it has the ids of the clients)
+install -d -m 700 /etc/mkit
+[ -e /etc/mkit/mkit_config.yml ] || install -m 600 "$here/mkit_config.yml" /etc/mkit/mkit_config.yml
+[ -e /etc/mkit/mkitd_config.sh ] || install -m 644 "$here/mkitd_config.sh" /etc/mkit/mkitd_config.sh
+[ -e /etc/mkit/database.yml ] || install -m 644 "$root/config/database.yml" /etc/mkit/database.yml
+
+# svscan under systemd; the HAProxy of the distribution does not run: it is the one of /service
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl disable --now haproxy >/dev/null 2>&1 || true
+  install -m 644 "$here/svscan.service" /etc/systemd/system/svscan.service
+  systemctl daemon-reload
+  systemctl enable --now svscan
+fi

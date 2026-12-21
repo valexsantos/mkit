@@ -102,9 +102,10 @@ limactl shell mkit sudo env MKIT_CLIENTS=<the id of your client> sh -c \
 Then set the address of the VM (`lima0` above) as the server of a profile in `~/.mkit/mkitc_config.yml`
 (`server.uri: https://<address>:4567`) and use `mkit` as usual.
 
-Without the image, `limactl shell mkit` opens a shell in the VM, where you install the gem as on any Linux
-(`gem install mkit` and what it needs, see [Install](../README.md#install): the native gems need a compiler and the
-development packages of OpenSSL and SQLite, and HAProxy); Podman and its socket are already there.
+Without the image, the same Lima file has already installed MKIt in the VM, from its gem: `mkitd` and HAProxy run under
+daemontools (`svscan` is a systemd unit), the complete configuration is in `/etc/mkit` (add the id of your client to
+`clients`), and `svc-status`, `svc-start`, `svc-stop` and `svc-restart` control them (`sudo svc-restart mkitd`). The files are in
+[`samples/daemontools`](../samples/daemontools); `install` there does it on any Debian or Ubuntu with `daemontools` and `haproxy`.
 
 ### The socket on the Mac
 
