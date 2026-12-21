@@ -250,6 +250,12 @@ main.stale { opacity: 0.55; }
 .hpa-on { background: var(--good); border-color: var(--good); }
 .hpa-on .knob { transform: translateX(14px); background: #fff; }
 .id { font-variant-numeric: tabular-nums; user-select: all; }
+.facts-grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 0; padding: 4px 2px; font-size: 14px; }
+.facts-grid dt { color: var(--ink-2); font-size: 12px; font-weight: 600; padding-top: 2px; }
+.facts-grid dd { margin: 0; }
+.amounts { display: inline-flex; flex-wrap: wrap; gap: 4px 20px; font-variant-numeric: tabular-nums; }
+.volume-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.volume-list .tag { margin-left: 6px; }
 .scale-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 .scale .button { padding-inline: 10px; }
 .tab { font: inherit; padding: 4px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); cursor: pointer; }

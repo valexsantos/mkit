@@ -20,8 +20,18 @@ module MKIt
         'id' => srv.id, 'name' => srv.name, 'ip' => srv.lease&.ip, 'ports' => ports(srv),
         'status' => known ? srv.status : UNKNOWN,
         'replicas' => srv.replicas, 'max_replicas' => srv.max_replicas, 'pods_ready' => known ? pods.count(&:ready?) : 0, 'pods_total' => pods.size,
-        'pods_in_loop' => pods.count(&:restart_loop?), 'hpa' => hpa, 'pods' => pods.map { |p| pod(p, now: now, known: known) }
+        'pods_in_loop' => pods.count(&:restart_loop?), 'hpa' => hpa, 'pods' => pods.map { |p| pod(p, now: now, known: known) },
+        'resources' => resources(srv), 'volumes' => srv.volume.map { |v| service_volume(v) }
       }
+    end
+
+    # what the service asked for: the bounds of its replicas, and the requests and the limits it defined (only those)
+    def resources(srv)
+      srv.resource&.to_h || { 'min_replicas' => srv.min_replicas, 'max_replicas' => srv.max_replicas }
+    end
+
+    def service_volume(volume)
+      { 'uri' => volume.uri, 'name' => volume.name, 'path' => volume.path, 'read_only' => volume.read_only ? true : false }
     end
 
     def pod(pod, now:, known: true)

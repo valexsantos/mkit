@@ -29,7 +29,9 @@ describe MKIt::ApiPresenters do
       live
     end
   end
-  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas) do
+  PResource = Struct.new(:to_h) # the Resource of the database, which tells itself like this
+  PVolume = Struct.new(:uri, :name, :path, :read_only)
+  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas, :resource, :volume) do
     def replicas = min_replicas
 
     def max_replicas = min_replicas + 2
@@ -45,7 +47,7 @@ describe MKIt::ApiPresenters do
   def service(pods, **opts)
     PService.new(opts.fetch(:id, 1), 'web', PLease.new('10.0.0.2'),
                  PIngress.new([PFrontend.new('http', 80, false), PFrontend.new('http', 443, true)]), pods,
-                 opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1))
+                 opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1), opts[:resource], opts.fetch(:volumes, []))
   end
 
   describe 'what is not known' do
@@ -129,6 +131,32 @@ describe MKIt::ApiPresenters do
 
       assert_nil described_class.service(service([pod('a')]), now: NOW_P)['hpa']
       assert_equal status, described_class.service(service([pod('a')]), now: NOW_P, hpa: status)['hpa']
+    end
+
+    it 'has the resources of the service as it was defined: the bounds, the requests and the limits it has' do
+      resource = PResource.new({ 'min_replicas' => 2, 'max_replicas' => 4, 'requests' => { 'cpu' => '500m', 'memory' => '512Mi' },
+                                 'limits' => { 'memory' => '1Gi' } })
+      h = described_class.service(service([pod('a')], resource: resource), now: NOW_P)
+
+      assert_equal({ 'min_replicas' => 2, 'max_replicas' => 4, 'requests' => { 'cpu' => '500m', 'memory' => '512Mi' },
+                     'limits' => { 'memory' => '1Gi' } }, h['resources'])
+    end
+
+    it 'has the bounds of a service that defined no resources, and no requests or limits' do
+      h = described_class.service(service([pod('a')], replicas: 1), now: NOW_P)
+
+      assert_equal({ 'min_replicas' => 1, 'max_replicas' => 3 }, h['resources'])
+    end
+
+    it 'has the volumes: where each one comes from, where it goes in the container, and whether it is read only' do
+      volumes = [PVolume.new('volume://data:/var/lib/data', 'data', '/var/lib/data', false),
+                 PVolume.new('/srv/conf:/etc/app:ro', '/srv/conf', '/etc/app', true)]
+      h = described_class.service(service([pod('a')], volumes: volumes), now: NOW_P)
+
+      assert_equal [{ 'uri' => 'volume://data:/var/lib/data', 'name' => 'data', 'path' => '/var/lib/data', 'read_only' => false },
+                    { 'uri' => '/srv/conf:/etc/app:ro', 'name' => '/srv/conf', 'path' => '/etc/app', 'read_only' => true }],
+                   h['volumes']
+      assert_equal [], described_class.service(service([pod('a')]), now: NOW_P)['volumes']
     end
 
     it 'has the most pods the service may keep' do
