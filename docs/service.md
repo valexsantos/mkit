@@ -168,6 +168,30 @@ resources:
 The runtime may enforce its own bounds on top of these (e.g. Docker rejects less than `10m` of cpu). With the
 Docker runtime `memory_swap` is the total memory + swap, so it must not be lower than `memory`.
 
+## Autoscale
+
+The optional `autoscale` block says how the number of pods may follow the CPU the pods use, between `min_replicas` and
+`max_replicas` (the bounds of [resources](#resources)). It needs `resources.requests.cpu`: the target is a share of it.
+
+```yaml
+autoscale:
+  target: 70            # % of requests.cpu the average use of the pods should stay at (default 70)
+  scale_up:
+    window: 30          # seconds to wait before adding pods (default 30; 0 acts on the first recommendation)
+  scale_down:
+    window: 300         # seconds to wait before removing pods (default 300)
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `target` | `70` | a whole number, 1 or more (over 100 is valid: a pod may use more than it requested) |
+| `scale_up.window` | `30` | a whole number of seconds, 0 or more |
+| `scale_down.window` | `300` | a whole number of seconds, 0 or more |
+
+A service without the block is not autoscaled. The block is refused (`400`) without `resources.requests.cpu`, with a value
+that is not a whole number as above, or with a key that is not in the table. Describing how a service may be autoscaled
+never turns the autoscaler on: an update keeps it as it was, and an update without the block turns it off.
+
 ## Probes
 
 Optional checks that tell MKIt whether a pod works and can take traffic: `startup` (has it finished starting?),

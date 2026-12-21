@@ -5,7 +5,7 @@ require 'mkit/collector'
 
 describe MKIt::Collector do
   Resource = Struct.new(:cpu_limits, :cpu_requests, :memory_limits, :memory_requests, :min_replicas, :max_replicas)
-  CollectedPod = Struct.new(:name, :pod_id, :live) do
+  CollectedPod = Struct.new(:name, :pod_id, :live, :ready_at) do
     def live? = live
   end
   CollectedService = Struct.new(:name, :pod, :resource)
@@ -49,8 +49,8 @@ describe MKIt::Collector do
                         clock: -> { now[0] }, timeout: 0.5)
   end
 
-  def pod(name, container, live: true)
-    CollectedPod.new(name, container, live)
+  def pod(name, container, live: true, ready_at: nil)
+    CollectedPod.new(name, container, live, ready_at)
   end
 
   def service(name, pods, resource: Resource.new)
@@ -171,7 +171,9 @@ describe MKIt::Collector do
       containers.uses('c1', periods: 82, throttled_periods: 81, throttled_seconds: 1.5)
       tick(0)
 
-      assert_equal [82, 81, 1.5], reading('web-1').to_a.last(3)
+      r = reading('web-1')
+
+      assert_equal [82, 81, 1.5], [r.periods, r.throttled_periods, r.throttled_seconds]
     end
   end
 
@@ -270,6 +272,47 @@ describe MKIt::Collector do
       containers.uses('c1', cpu_seconds: 6.0) # still 0.2 cores
       containers.uses('c2', cpu_seconds: 12.0) # still 0.4 cores
       tick(15)
+
+      assert_in_delta 0.6, collector.utilization('web'), 1e-9
+    end
+  end
+
+  describe 'the CPU utilization of the pods that are ready since a time' do
+    let(:long_ago) { Time.at(1_000) }
+    let(:just_now) { Time.at(1_090) }
+    let(:since) { Time.at(1_030) } # what the autoscaler passes: now minus the warm-up
+
+    def pods_and_rates(ready_a, ready_b)
+      services << service('web', [pod('web-1', 'c1', ready_at: ready_a), pod('web-2', 'c2', ready_at: ready_b)],
+                          resource: Resource.new(nil, '500m', nil, nil, 1, 3))
+      containers.uses('c1', cpu_seconds: 0.0)
+      containers.uses('c2', cpu_seconds: 0.0)
+      tick(0)
+      containers.uses('c1', cpu_seconds: 3.0) # 0.2 cores
+      containers.uses('c2', cpu_seconds: 6.0) # 0.4 cores
+      tick(15)
+    end
+
+    it 'counts the pods that were ready by then, and leaves out the ones that became ready after' do
+      pods_and_rates(long_ago, just_now)
+
+      assert_in_delta 0.4, collector.utilization('web', ready_since: since), 1e-9 # 0.2 over 0.5
+    end
+
+    it 'leaves out a pod that is not ready' do
+      pods_and_rates(long_ago, nil)
+
+      assert_in_delta 0.4, collector.utilization('web', ready_since: since), 1e-9
+    end
+
+    it 'is nil when none was ready by then' do
+      pods_and_rates(just_now, nil)
+
+      assert_nil collector.utilization('web', ready_since: since)
+    end
+
+    it 'counts every pod with a rate when it is not asked for the warm-up' do
+      pods_and_rates(just_now, nil)
 
       assert_in_delta 0.6, collector.utilization('web'), 1e-9
     end

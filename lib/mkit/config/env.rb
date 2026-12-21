@@ -33,6 +33,7 @@ module MKIt
       },
       'jobs' => { 'interval' => :leaf, 'threads' => :leaf },
       'collector' => { 'interval' => :leaf, 'window' => :leaf, 'rate_window' => :leaf },
+      'hpa' => { 'interval' => :leaf, 'tolerance' => :leaf, 'warmup' => :leaf },
       'pod' => { 'drain_seconds' => :leaf, 'termination_grace_seconds' => :leaf, 'environment' => :free },
       'tls' => { 'names' => :leaf, 'validity_days' => :leaf },
       'vault' => :vaults,

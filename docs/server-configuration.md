@@ -174,6 +174,19 @@ mkit:
 
 Where the CPU throttling comes from depends on the runtime ([metrics](metrics.md#cpu-throttling)): there is nothing to set.
 
+### HPA
+
+What decides how many pods a service has from the CPU they use ([autoscaling](autoscaling.md)); the target and the
+windows are the service's own (the [`autoscale`](service.md#autoscale) block):
+
+```yaml
+mkit:
+  hpa:
+    interval: 15        # seconds between the decisions
+    tolerance: 10       # % around the target inside which nothing changes (a target of 70 acts above 77)
+    warmup: 60          # seconds a pod is ready before its CPU counts
+```
+
 ### Pod
 
 What every pod gets, and how it leaves ([rollouts](rollouts.md#how-a-pod-leaves)):
