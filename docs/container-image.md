@@ -145,7 +145,7 @@ container: they are there after `compose down` and after a new image.
 
 There is no syslog in the image, so HAProxy logs to its standard output: on the first start
 `/etc/haproxy/haproxy.d/0000_defaults.cfg` is made from [`docker/haproxy/0000_defaults.cfg`](../docker/haproxy/0000_defaults.cfg),
-the default of MKIt with `log stdout format raw local0` in place of the syslog address. That gives one line per connection
+the default of MKIt with `log stdout format raw local0 info err` in place of the syslog address. That gives one line per connection
 (`option tcplog`) or request (`option httplog`). A volume that already has a `0000_defaults.cfg` with the defaults of MKIt
 (`defaults mkit-http`) keeps it: change its `log` line, or remove the file and start the container again. One from an older image
 is replaced, and kept as `0000_defaults.cfg.previous`.

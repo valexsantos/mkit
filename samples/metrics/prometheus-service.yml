@@ -20,8 +20,6 @@ service:
         bind:
           port: 9090
           mode: http
-          options:
-            - check
   resources:
     min_replicas: 1
     max_replicas: 1

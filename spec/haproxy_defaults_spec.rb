@@ -32,6 +32,12 @@ describe 'haproxy/0000_defaults.cfg' do
     assert_match(/^\s*timeout tunnel 1h$/, section('mkit-http'))
   end
 
+  it 'takes a server of http out of the way when its port stops answering, and does not probe the ones of tcp' do
+    assert_match(/^\s*default-server check inter 3s fall 3 rise 2$/, section('mkit-http'))
+    refute_match(/default-server check/, section('mkit-tcp'))
+    assert_match(/^\s*default-server inter 3s fall 3 rise 2$/, section('mkit-tcp'))
+  end
+
   it 'tries another server when one fails to connect' do
     assert_match(/^\s*option redispatch$/, section('mkit-http'))
     assert_match(/^\s*option redispatch$/, section('mkit-tcp'))
@@ -43,8 +49,8 @@ describe 'haproxy/0000_defaults.cfg' do
     assert_match(/^frontend mkit-stats from mkit-http\n\s+bind 127\.0\.0\.1:\d+/, text)
   end
 
-  it 'logs to syslog, where the system keeps what HAProxy says' do
-    assert_match(%r{^\s*log /dev/log local0$}, text)
+  it 'logs to syslog, where the system keeps what HAProxy says, and never as an emergency (systemd broadcasts it to every terminal)' do
+    assert_match(%r{^\s*log /dev/log local0 info err$}, text)
     refute_match(/127\.0\.0\.1\s+local2/, text)
   end
 end

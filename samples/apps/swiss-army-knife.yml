@@ -7,7 +7,6 @@ service:
     frontend:
       - name: http-in
         options:
-          - option httpclose
           - option forwardfor
         bind:
           port: 80
@@ -16,14 +15,9 @@ service:
     backend:
     - name: server
       balance: round_robin
-      options:
-      - cookie JSESSIONID prefix
       bind:
         port: 8080
         mode: http
-        options:
-        - cookie A
-        - check
   resources:
     min_replicas: 1
     max_replicas: 1

@@ -36,10 +36,6 @@ service:
       bind:
         port: '15672'
         mode: http
-        options:
-        - cookie A check
       balance: round_robin
       options:
-      - option httpclose
       - option forwardfor
-      - cookie JSESSIONID prefix

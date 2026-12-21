@@ -28,21 +28,13 @@ service:
       bind:
         port: '8081'
         mode: http
-        options:
-        - cookie A check
       balance: round_robin
       options:
-      - option httpclose
       - option forwardfor
-      - cookie JSESSIONID prefix
     - name: backend-443
       bind:
         port: '8081'
         mode: http
-        options:
-        - cookie A check
       balance: round_robin
       options:
-      - option httpclose
       - option forwardfor
-      - cookie JSESSIONID prefix

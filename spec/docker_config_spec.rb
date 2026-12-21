@@ -56,12 +56,12 @@ describe 'docker/haproxy/0000_defaults.cfg' do
   let(:run_script) { File.read(File.expand_path('../docker/service/mkitd/run', __dir__)) }
 
   it 'sends the logs of HAProxy to stdout' do
-    assert_match(/^\s*log stdout format raw local0$/, image_defaults)
+    assert_match(/^\s*log stdout format raw local0 info err$/, image_defaults)
     refute_match(%r{/dev/log}, image_defaults)
   end
 
   it 'is the default of MKIt, but for where it logs' do
-    assert_equal mkit_defaults.sub(%r{log /dev/log local0}, 'log stdout format raw local0'), image_defaults
+    assert_equal mkit_defaults.sub(%r{log /dev/log local0 info err}, 'log stdout format raw local0 info err'), image_defaults
   end
 
   it 'is put in the configuration directory before mkitd starts, unless there is one' do

@@ -22,8 +22,6 @@ service:
         bind:
           port: 3000
           mode: http
-          options:
-            - check
   resources:
     min_replicas: 1
     max_replicas: 1

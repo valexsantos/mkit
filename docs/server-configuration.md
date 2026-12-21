@@ -111,10 +111,10 @@ defaults).
 | TCP keepalive (`option clitcpka`, `option srvtcpka`) | | on |
 | `timeout connect`, `http-request`, `http-keep-alive` | 5 s, 10 s, 10 s | 5 s |
 | on a failed connection | `option redispatch`, `retries 3` | the same |
-| servers with `check` | `inter 3s fall 3 rise 2` | the same |
+| health check of the servers | `check inter 3s fall 3 rise 2` (a TCP connect; `no-check` in the options of a backend turns it off) | none; `check` in the options of a backend turns it on (`inter 3s fall 3 rise 2`) |
 
 A service that needs other values puts them in the `options` of its backend (`timeout server 5m` for a slow API). The log goes to
-syslog (`log /dev/log local0`), where Ubuntu keeps it in `/var/log/haproxy.log`; the container image logs to its standard output.
+syslog (`log /dev/log local0 info err`: what HAProxy calls an emergency, like "backend has no server available", is capped at `err`, because journald broadcasts an emergency to every terminal), where Ubuntu keeps it in `/var/log/haproxy.log`; the container image logs to its standard output.
 
 The statistics and the metrics of HAProxy are in `127.0.0.1:8404` (`/` and `/metrics`, in the Prometheus format), not in the port of a
 service.

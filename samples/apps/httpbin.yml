@@ -15,16 +15,13 @@ service:
     frontend:
       - name: http-in-ssl       # unique
         options:               # options of the frontend section
-          - option httpclose
           - option forwardfor
         bind:
           port: 443
           mode: http
           ssl: true            # default false
           # cert: /etc/ssl/certs/server.crt   # used when ssl is on; default: the MKIt certificate (mkit.pem)
-          options:
-            - accept-proxy
-            - transparent
+          options:             # options of the bind line (accept-proxy, when another proxy in front sends the PROXY protocol)
             - defer-accept
         default_backend: server   # the backend that receives the traffic
       - name: http-in
@@ -37,14 +34,10 @@ service:
     backend:
     - name: server
       balance: round_robin     # round_robin (default) or least_conn
-      options:
-      - cookie JSESSIONID prefix
       bind:
         port: 8080             # the port of the container
         mode: http             # tcp or http
         options:               # options of the server lines
-        - cookie A
-        - check
   resources:
     min_replicas: 1             # default 1
     max_replicas: 5             # default min_replicas; the most the autoscaler (or `mkit scale`) may keep
