@@ -28,4 +28,4 @@ service:
       bind:
         port: '9092'
         mode: tcp
-      balance: round_robin
+      balance: least_conn   # long lived connections

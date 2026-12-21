@@ -15,4 +15,11 @@ service:
       bind:
         port: '6379'
         mode: tcp
-      balance: round_robin
+        options:
+        - check              # a tcp mode backend is not checked by default
+      balance: least_conn
+      options:               # a PING must be answered (+PONG, or -NOAUTH when a password is set: the server is there)
+      - option tcp-check
+      - tcp-check send PING\r\n
+      - tcp-check expect rstring ^(\+PONG|-NOAUTH)
+      - tcp-check send QUIT\r\n

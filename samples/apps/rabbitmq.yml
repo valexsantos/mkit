@@ -31,7 +31,7 @@ service:
       bind:
         port: '5672'
         mode: tcp
-      balance: round_robin
+      balance: least_conn   # long lived connections (the heartbeat of 60 s keeps them alive: the timeout of tcp is 1 h)
     - name: backend-80
       bind:
         port: '15672'
