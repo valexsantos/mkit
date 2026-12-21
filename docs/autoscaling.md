@@ -18,13 +18,14 @@ autoscale:
 ```
 
 ```
-mkit hpa on web        # the service must have the block, and room: min_replicas below max_replicas
+mkit hpa on web        # turn it back on (the service must have the block, and room: min_replicas below max_replicas)
 mkit hpa status web
 mkit hpa off web
 ```
 
-A definition only says **how** a service may be autoscaled: it starts with the autoscaler off, and `mkit hpa on` turns it
-on (an update keeps it as it was).
+Defining the block is asking for the autoscaler: a `create` or an `update` with it turns it on (unless `min_replicas` and
+`max_replicas` are the same: there is nothing to scale), and one without it turns it off. `mkit hpa on|off` and
+`mkit scale` change it afterwards, until the next update.
 
 ## What it does
 

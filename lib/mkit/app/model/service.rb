@@ -131,14 +131,15 @@ class Service < ActiveRecord::Base
     MKIt::HPA::Autoscale.parse(config['autoscale'], requests_cpu: config.dig('resources', 'requests', 'cpu'))
   end
 
-  # Keeps the block, after the resources (the bounds are theirs). A definition says how a service may be autoscaled,
-  # never that it is: the autoscaler stays as it was (off for a new service) and turns off with the block. Its desired
-  # replicas go on only while it is on, inside the new bounds; otherwise the service is back to its min_replicas.
+  # Keeps the block, after the resources (the bounds are theirs). Defining it is asking for it: the autoscaler goes on with
+  # the block (when there is room to scale, min_replicas below max_replicas) and off without it, on a create and on an update
+  # alike; `mkit hpa` and `mkit scale` change it afterwards. Its desired replicas stay, inside the new bounds, only while
+  # it is on; otherwise the service is back to its min_replicas.
   def configure_autoscale(autoscale)
     self.autoscale_target = autoscale&.target
     self.autoscale_scale_up_window = autoscale&.scale_up_window
     self.autoscale_scale_down_window = autoscale&.scale_down_window
-    self.hpa_enabled = false if autoscale.nil?
+    self.hpa_enabled = !autoscale.nil? && self.resource.min_replicas < self.resource.max_replicas
     keep = self.hpa_enabled && self.desired_replicas
     self.desired_replicas = keep ? self.desired_replicas.clamp(self.resource.min_replicas, self.resource.max_replicas) : nil
     self.save if self.persisted?

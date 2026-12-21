@@ -85,18 +85,35 @@ describe Service do
       assert_equal 4, service.desired_replicas
     end
 
-    it 'clears the desired replicas when the autoscaler is off (the replicas are the min of the definition again)' do
-      service.update_columns(hpa_enabled: false, desired_replicas: 4)
+    it 'turns the autoscaler on with the block, even when the operator had turned it off' do
+      service.update_columns(hpa_enabled: false)
       service.configure_autoscale(parsed(block))
 
-      refute service.hpa_enabled
+      assert service.hpa_enabled
+    end
+
+    it 'turns the autoscaler on for a new service with the block' do
+      service.configure_autoscale(parsed(block))
+
+      assert service.hpa_enabled
       assert_nil service.desired_replicas
     end
 
-    it 'does not turn the autoscaler on by itself' do
+    it 'keeps the pods a service has, inside the new bounds, when the block turns the autoscaler on' do
+      service.update_columns(hpa_enabled: false, desired_replicas: 9)
       service.configure_autoscale(parsed(block))
 
+      assert_equal 6, service.desired_replicas
+    end
+
+    it 'leaves the autoscaler off when there is nothing to scale (min and max are the same)' do
+      service.stubs(:resource).returns(Struct.new(:min_replicas, :max_replicas).new(3, 3))
+      service.update_columns(desired_replicas: 3)
+      service.configure_autoscale(parsed(block))
+
+      assert service.autoscaled?
       refute service.hpa_enabled
+      assert_nil service.desired_replicas
     end
   end
 end

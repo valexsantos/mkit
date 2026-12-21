@@ -52,8 +52,8 @@ service:
       cpu: 250m
       memory: 256Mi
       memory_swap: 256Mi
-  # optional: the autoscaler (`mkit hpa on httpbin`) keeps the pods between min_replicas and max_replicas so that the CPU
-  # they use stays near target % of requests.cpu. It starts off; see docs/autoscaling.md
+  # optional: with it the autoscaler is on: it keeps the pods between min_replicas and max_replicas so that the CPU they
+  # use stays near target % of requests.cpu (`mkit hpa off httpbin` turns it off); see docs/autoscaling.md
   autoscale:
     target: 70
     scale_up:
