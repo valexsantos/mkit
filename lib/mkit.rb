@@ -38,6 +38,7 @@ require 'mkit/database'
 require 'mkit/job_manager'
 require 'mkit/job_janitor'
 require 'mkit/collector'
+require 'mkit/autoscaler'
 require 'mkit/workers/worker_manager'
 require 'mkit/sagas/saga_manager'
 require 'mkit/app/helpers/haproxy'
@@ -206,6 +207,9 @@ module MKIt
     System.register(:collector, memoize: true) do
       MKIt::Collector.new(containers: MKIt::Collector::RuntimeContainers.new)
     end
+    System.register(:autoscaler, memoize: true) do
+      MKIt::Autoscaler.new(collector: System[:collector], ready: -> { System[:runtime_health].reconciled? })
+    end
     System.register(:mkit_dns, memoize: true) do
       Thread.new do
         dns = MKIt::DNS.new
@@ -246,6 +250,7 @@ module MKIt
     System[:job_manager].start
     System[:job_janitor].start
     System[:collector].start
+    System[:autoscaler].start
     System[:container_listener].start # listens to the runtime health before it starts probing
     System[:runtime_health].start
     System[:watchdog].start

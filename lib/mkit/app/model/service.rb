@@ -2,6 +2,9 @@ require 'mkit/app/model/volume'
 require 'mkit/app/model/ingress'
 require 'mkit/app/model/resource'
 require 'mkit/hpa/autoscale'
+require 'mkit/quantity'
+require 'etc'
+require 'time'
 require 'mkit/app/model/probe'
 require 'mkit/app/model/service_port'
 require 'mkit/app/model/service_config'
@@ -128,14 +131,15 @@ class Service < ActiveRecord::Base
     MKIt::HPA::Autoscale.parse(config['autoscale'], requests_cpu: config.dig('resources', 'requests', 'cpu'))
   end
 
-  # Keeps the block, after the resources (the bounds are theirs). A definition says how a service may be autoscaled,
-  # never that it is: the autoscaler stays as it was (off for a new service) and turns off with the block. Its desired
-  # replicas go on only while it is on, inside the new bounds; otherwise the service is back to its min_replicas.
+  # Keeps the block, after the resources (the bounds are theirs). Defining it is asking for it: the autoscaler goes on with
+  # the block (when there is room to scale, min_replicas below max_replicas) and off without it, on a create and on an update
+  # alike; `mkit hpa` and `mkit scale` change it afterwards. Its desired replicas stay, inside the new bounds, only while
+  # it is on; otherwise the service is back to its min_replicas.
   def configure_autoscale(autoscale)
     self.autoscale_target = autoscale&.target
     self.autoscale_scale_up_window = autoscale&.scale_up_window
     self.autoscale_scale_down_window = autoscale&.scale_down_window
-    self.hpa_enabled = false if autoscale.nil?
+    self.hpa_enabled = !autoscale.nil? && self.resource.min_replicas < self.resource.max_replicas
     keep = self.hpa_enabled && self.desired_replicas
     self.desired_replicas = keep ? self.desired_replicas.clamp(self.resource.min_replicas, self.resource.max_replicas) : nil
     self.save if self.persisted?
@@ -216,7 +220,9 @@ class Service < ActiveRecord::Base
   # replicas off and the pods missing are created and the ones in excess retired, one at a time (a service that is stopped
   # has them settled when it starts). A number of pods is the operator taking over: the autoscaler goes off. The desired
   # replicas stay inside the bounds.
-  def scale!(replicas: nil, min_replicas: nil, max_replicas: nil)
+  def scale!(replicas: nil, min_replicas: nil, max_replicas: nil, source: nil)
+    return autoscale_to!(replicas) if source.to_s == 'hpa'
+
     check_scale(replicas: replicas, min_replicas: min_replicas, max_replicas: max_replicas)
     transaction do
       self.resource.bounds!(min_replicas || self.resource.min_replicas, max_replicas || self.resource.max_replicas)
@@ -226,6 +232,56 @@ class Service < ActiveRecord::Base
         update_column(:desired_replicas, desired_replicas.clamp(self.resource.min_replicas, self.resource.max_replicas))
       end
     end
+  end
+
+  # Turns the autoscaler on: the service must have the block and room to scale. The replicas it has are held to the bounds.
+  def enable_hpa!
+    raise_bad_configuration "service #{self.name} has no autoscale block" unless self.autoscaled?
+    raise_bad_configuration "min_replicas and max_replicas are the same (#{self.resource.min_replicas}): there is nothing to scale" \
+      if self.resource.min_replicas == self.resource.max_replicas
+
+    update_columns(hpa_enabled: true, desired_replicas: self.replicas.clamp(self.resource.min_replicas, self.resource.max_replicas))
+  end
+
+  # Turns it off; the service keeps the pods it has (the desired replicas stay).
+  def disable_hpa!
+    update_column(:hpa_enabled, false)
+  end
+
+  # What `mkit hpa status` says: utilization is what the Collector has (a ratio of the CPU requested, nil: no reading).
+  def hpa_status(utilization:, cpus: Etc.nprocessors)
+    {
+      'configured' => self.autoscaled?, 'enabled' => self.hpa_enabled, 'current' => self.active_pods.size,
+      'desired' => self.replicas, 'min' => self.resource.min_replicas, 'max' => self.resource.max_replicas,
+      'target' => self.autoscale&.target, 'utilization' => utilization && (utilization * 100).round(1),
+      'last_scaled_at' => self.last_scaled_at&.utc&.iso8601, 'warnings' => hpa_warnings(cpus)
+    }
+  end
+
+  # the most pods asking for more CPU than the host has: a warning, not a refusal (a request is not a reservation)
+  def hpa_warnings(cpus)
+    millicores = MKIt::Quantity.millicores(self.resource.cpu_requests)
+    return [] unless self.autoscaled? && millicores&.positive?
+
+    cores = self.resource.max_replicas * millicores / 1000.0
+    return [] if cores <= cpus
+
+    ["max_replicas (#{self.resource.max_replicas}) x requests.cpu (#{self.resource.cpu_requests}) is #{cores} cores, the host has #{cpus}"]
+  end
+
+  # What the autoscaler asks for: the desired replicas, held to the bounds, and when. Nothing when the autoscaler was
+  # turned off since it decided (the operator took over).
+  def autoscale_to!(replicas)
+    return unless self.hpa_enabled
+
+    update_columns(desired_replicas: replicas.clamp(self.resource.min_replicas, self.resource.max_replicas),
+                   last_scaled_at: Time.now)
+  end
+
+  # The pods are what the service wants: it runs, none is of an older version, none is missing or in excess. What the
+  # autoscaler waits for before it counts them.
+  def settled?
+    wanted_running? && !replicas_off? && self.pod.reload.none? { |p| p.version.to_i < self.version.to_i }
   end
 
   # Rolling replacement, one pod at a time (one more than wanted at most, never one less): each pod of an
@@ -440,6 +496,10 @@ class Service < ActiveRecord::Base
 
   def min_replicas
     self.resource&.min_replicas || 1
+  end
+
+  def max_replicas
+    self.resource&.max_replicas || min_replicas
   end
 
   # The pods the service keeps: what was asked for (`mkit scale`, or the autoscaler), else its min_replicas.

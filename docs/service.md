@@ -189,8 +189,9 @@ autoscale:
 | `scale_down.window` | `300` | a whole number of seconds, 0 or more |
 
 A service without the block is not autoscaled. The block is refused (`400`) without `resources.requests.cpu`, with a value
-that is not a whole number as above, or with a key that is not in the table. Describing how a service may be autoscaled
-never turns the autoscaler on: an update keeps it as it was, and an update without the block turns it off.
+that is not a whole number as above, or with a key that is not in the table. Defining the block is asking for the
+autoscaler: a create or an update with it turns it on (unless `min_replicas` and `max_replicas` are the same: there is nothing
+to scale), and one without it turns it off. `mkit hpa on|off` and `mkit scale` change it afterwards, until the next update.
 
 ## Probes
 

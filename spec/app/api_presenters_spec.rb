@@ -31,6 +31,8 @@ describe MKIt::ApiPresenters do
   end
   PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas) do
     def replicas = min_replicas
+
+    def max_replicas = min_replicas + 2
   end
 
   def pod(name = 'web-1', **opts)
@@ -120,6 +122,19 @@ describe MKIt::ApiPresenters do
       h = described_class.service(service([pod('a'), pod('b'), pod('c')], replicas: 2), now: NOW_P)
 
       assert_equal [2, 3], h.values_at('replicas', 'pods_total')
+    end
+
+    it 'has no autoscaler without its status, and the status as it was given with it' do
+      status = { 'enabled' => true, 'desired' => 3, 'min' => 1, 'max' => 5, 'target' => 70, 'utilization' => 62.5 }
+
+      assert_nil described_class.service(service([pod('a')]), now: NOW_P)['hpa']
+      assert_equal status, described_class.service(service([pod('a')]), now: NOW_P, hpa: status)['hpa']
+    end
+
+    it 'has the most pods the service may keep' do
+      h = described_class.service(service([pod('a')], replicas: 2), now: NOW_P)
+
+      assert_equal 4, h['max_replicas']
     end
 
     it 'is 0 of 0 for a service without pods' do

@@ -47,13 +47,19 @@ module MKIt
     end
 
     # a service as the API says it: its state is UNKNOWN while the daemon is not ready (what it has may be stale)
+    # a service with an autoscale block also tells what its autoscaler sees (see `mkit hpa status`)
     def present(srv)
-      MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?)
+      MKIt::ApiPresenters.service(srv, now: now, known: readiness.ready?, hpa: (hpa_status_of(srv) if srv.autoscaled?))
     end
 
-    # { service name => { min:, max: } }: the pods a service has at least, and at most (see `mkit scale`)
+    # { service name => { min:, max:, desired: } }: the pods a service has at least, at most, and keeps (see `mkit scale`)
     def replicas_of(srvs)
-      srvs.to_h { |srv| [srv.name, { min: srv.min_replicas, max: srv.resource&.max_replicas }] }
+      srvs.to_h { |srv| [srv.name, { min: srv.min_replicas, max: srv.resource&.max_replicas, desired: srv.replicas }] }
+    end
+
+    # { service name => 1 or 0 } for the services that have an autoscale block: whether its autoscaler is on
+    def hpa_of(srvs)
+      srvs.select(&:autoscaled?).to_h { |srv| [srv.name, srv.hpa_enabled ? 1 : 0] }
     end
 
     # the YAML of a service in the body of the request (what `mkit create` reads from a file)
@@ -73,6 +79,17 @@ module MKIt
       { replicas: body['replicas'], min_replicas: body['min_replicas'], max_replicas: body['max_replicas'] }
     rescue JSON::ParserError
       {}
+    end
+
+    # true or false of { "enabled": ... }; anything else is a 400
+    def hpa_enabled_of_body
+      body = JSON.parse(request.body.read.to_s)
+      enabled = body.is_a?(Hash) ? body['enabled'] : nil
+      return enabled if [true, false].include?(enabled)
+
+      raise MKIt::InvalidConfigurationException, 'enabled must be true or false'
+    rescue JSON::ParserError
+      raise MKIt::InvalidConfigurationException, 'enabled must be true or false'
     end
 
     def find_service

@@ -246,6 +246,38 @@ describe Service do
     end
   end
 
+  describe '#settled?' do
+    it 'is true when the pods are what the service wants: none missing, none in excess, none of an older version' do
+      add_pod('aaaaaaaaaaaa')
+      add_pod('bbbbbbbbbbbb')
+
+      assert service.settled?
+    end
+
+    it 'is false with pods missing or in excess' do
+      add_pod('aaaaaaaaaaaa')
+      refute service.settled?
+
+      2.times { |i| add_pod("more#{i}") }
+      refute service.settled?
+    end
+
+    it 'is false while a pod of an older version is left (a rollout)' do
+      add_pod('aaaaaaaaaaaa', version: 1)
+      add_pod('bbbbbbbbbbbb')
+
+      refute service.settled?
+    end
+
+    it 'is false for a service that is stopped' do
+      add_pod('aaaaaaaaaaaa')
+      add_pod('bbbbbbbbbbbb')
+      service.update_column(:desired_state, 'stopped')
+
+      refute service.settled?
+    end
+  end
+
   describe '#check_scale' do
     let(:resource) { Struct.new(:min_replicas, :max_replicas).new(2, 4) }
 
@@ -308,6 +340,33 @@ describe Service do
       service.scale!(max_replicas: 3)
 
       assert_equal 3, service.reload.desired_replicas
+    end
+
+    describe 'when it is the autoscaler that asks (source: hpa)' do
+      it 'sets the desired replicas and the time, and leaves the autoscaler on' do
+        Time.stubs(:now).returns(Time.at(5_000))
+        service.scale!(replicas: 3, source: 'hpa')
+        service.reload
+
+        assert_equal 3, service.desired_replicas
+        assert_equal Time.at(5_000), service.last_scaled_at
+        assert service.hpa_enabled
+      end
+
+      it 'keeps it inside the bounds' do
+        service.scale!(replicas: 9, source: 'hpa')
+
+        assert_equal 4, service.reload.desired_replicas
+      end
+
+      it 'does nothing when the autoscaler was turned off meanwhile (the operator took over)' do
+        service.update_columns(hpa_enabled: false, desired_replicas: 2)
+        service.scale!(replicas: 4, source: 'hpa')
+        service.reload
+
+        assert_equal 2, service.desired_replicas
+        assert_nil service.last_scaled_at
+      end
     end
 
     it 'saves nothing when it is refused' do

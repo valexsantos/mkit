@@ -37,7 +37,17 @@ describe ApiController do
                           :resource) do
     def replicas = min_replicas
 
+    def max_replicas = min_replicas
+
     def check_scale(_request) = nil
+
+    def autoscaled? = false
+
+    def hpa_status(utilization:) = { 'configured' => true, 'enabled' => true, 'utilization' => utilization && (utilization * 100) }
+
+    def enable_hpa! = nil
+
+    def disable_hpa! = nil
   end
   ApiResource = Struct.new(:memory_limits, :max_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
@@ -138,6 +148,27 @@ describe ApiController do
       assert_equal ['web'], body.map { |s| s['name'] }
       assert_equal [1, 1], body.first.values_at('pods_ready', 'pods_total')
       assert_equal 'web-1', body.first['pods'].first['name']
+    end
+
+    it 'says the autoscaler of a service that has one, and none for the others' do
+      collector = stub('collector')
+      collector.expects(:utilization).with('web', has_key(:ready_since)).returns(0.5)
+      MKIt::System.stubs(:[]).with(:collector).returns(collector)
+      @services.first.stubs(:autoscaled?).returns(true)
+      authorized
+      get '/api/v1/services'
+
+      assert_equal [true, 50.0], body.first['hpa'].values_at('enabled', 'utilization')
+    end
+
+    it 'has no autoscaler for a service without the block' do
+      Service.stubs(:find_by_id).with('1').returns(@services.first)
+      authorized
+      get '/api/v1/services/1'
+
+      assert_equal 200, last_response.status
+      assert body.key?('hpa')
+      assert_nil body['hpa']
     end
 
     it 'is an empty list without services' do
@@ -589,6 +620,68 @@ describe ApiController do
     end
   end
 
+  describe 'the autoscaler of a service' do
+    let(:collector) { stub('collector') }
+
+    before do
+      MKIt::System.stubs(:[]).with(:collector).returns(collector)
+      Service.stubs(:find_by_id).with('1').returns(@services.first)
+    end
+
+    it 'says its status, with the CPU of the pods the autoscaler counts' do
+      collector.expects(:utilization).with('web', has_key(:ready_since)).returns(0.5)
+      authorized
+      get '/api/v1/services/1/hpa'
+
+      assert_equal 200, last_response.status
+      assert_equal [true, true, 50.0], body.values_at('configured', 'enabled', 'utilization')
+    end
+
+    it 'turns it on and answers with the status' do
+      collector.stubs(:utilization).returns(nil)
+      @services.first.expects(:enable_hpa!)
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: true }.to_json
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'turns it off' do
+      collector.stubs(:utilization).returns(nil)
+      @services.first.expects(:disable_hpa!)
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: false }.to_json
+
+      assert_equal 200, last_response.status
+    end
+
+    it 'refuses a body that does not say true or false' do
+      @services.first.expects(:enable_hpa!).never
+      @services.first.expects(:disable_hpa!).never
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: 'maybe' }.to_json
+
+      assert_equal 400, last_response.status
+      assert_match(/enabled must be true or false/, body['error']['message'])
+    end
+
+    it 'gives the reason when the service cannot have it on: 400' do
+      @services.first.expects(:enable_hpa!).raises(MKIt::InvalidConfigurationException, 'service web has no autoscale block')
+      authorized
+      put '/api/v1/services/1/hpa', { enabled: true }.to_json
+
+      assert_equal 400, last_response.status
+      assert_match(/no autoscale block/, body['error']['message'])
+    end
+
+    it 'answers 404 for a service that is not there' do
+      authorized
+      get '/api/v1/services/9/hpa'
+
+      assert_equal 404, last_response.status
+    end
+  end
+
   describe 'metrics' do
     let(:readings) { [] }
     let(:collector) { stub('collector', readings: readings, age: nil) }
@@ -654,6 +747,7 @@ describe ApiController do
           assert_includes last_response.body, %(mkit_service_cpu_utilization_ratio{service="web"} 0.6\n)
           assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="min"} 2\n)
           assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="max"} 5\n)
+          assert_includes last_response.body, %(mkit_service_replicas{service="web",kind="desired"} 2\n)
         end
       end
 

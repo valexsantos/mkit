@@ -70,6 +70,31 @@ describe CommandParser do
     end
   end
 
+  describe 'hpa' do
+    it 'turns the autoscaler of a service on' do
+      parsed = parser.parse(%w[hpa on web])
+      assert_equal :put, parsed[:request][:verb].to_sym
+      assert_equal '/services/<%=id%>/hpa/on', parsed[:request][:uri]
+      assert_equal({ id: 'web' }, parsed[:data])
+    end
+
+    it 'turns it off' do
+      parsed = parser.parse(%w[hpa off web])
+      assert_equal '/services/<%=id%>/hpa/off', parsed[:request][:uri]
+    end
+
+    it 'asks for its status' do
+      parsed = parser.parse(%w[hpa status web])
+      assert_equal :get, parsed[:request][:verb].to_sym
+      assert_equal '/services/<%=id%>/hpa', parsed[:request][:uri]
+    end
+
+    it 'needs the service, and one of on, off and status' do
+      assert_raises(InvalidParametersException) { parser.parse(%w[hpa on]) }
+      assert_raises(InvalidParametersException) { parser.parse(%w[hpa web]) }
+    end
+  end
+
   describe 'vault' do
     it 'takes the reference of set, get, ls and rm' do
       %w[set get ls rm].each do |verb|

@@ -12,14 +12,16 @@ module MKIt
     # services: [ApiPresenters.service]; host, health, database: the hashes of the overview; runtime:
     # ApiPresenters.system, nil when the runtime does not answer; uptime in seconds. What the pods use comes from the
     # collector (MKIt::Collector): readings are its Readings, age the seconds since it read, utilization the CPU in use
-    # over the requested of each service ({ name => ratio or nil }), replicas { name => { min:, max: } }.
+    # over the requested of each service ({ name => ratio or nil }), replicas { name => { min:, max:, desired: } }, hpa { name => 1 or 0 } for
+    # the services that have an autoscaler (1: on).
     # rubocop:disable Metrics/ParameterLists -- each one is a different source of the picture, injected to be tested
-    def initialize(services:, host:, health:, database:, runtime:, uptime:, readings: [], age: nil, utilization: {}, replicas: {})
+    def initialize(services:, host:, health:, database:, runtime:, uptime:, readings: [], age: nil, utilization: {}, replicas: {}, hpa: {})
       @services = services
       @readings = readings
       @age = age
       @utilization = utilization
       @replicas = replicas
+      @hpa = hpa
       @host = host
       @health = health
       @database = database
@@ -112,8 +114,10 @@ module MKIt
     def service_scale
       gauge('service_cpu_utilization_ratio', 'CPU the pods of a service use over what they requested (1: all of it).',
             @utilization.map { |service, ratio| [{ service: service }, ratio] })
-      gauge('service_replicas', 'Least and most pods of a service.',
+      gauge('service_replicas', 'Least, most and desired (the pods it keeps) pods of a service.',
             @replicas.flat_map { |service, range| range.map { |kind, value| [{ service: service, kind: kind }, value] } })
+      gauge('service_hpa_enabled', '1 when the autoscaler of a service is on, 0 when it is off.',
+            @hpa.map { |service, enabled| [{ service: service }, enabled] })
     end
 
     def collector

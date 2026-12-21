@@ -37,6 +37,12 @@ describe MKIt::ServiceWorker do
     worker.do_the(stub(topic: :scale_service, service_id: 7, data: { 'replicas' => 4 }))
   end
 
+  it 'tells who asked, when the job says it' do
+    Service.stubs(:find).with(7).returns(service)
+    service.expects(:scale!).with(replicas: 4, source: 'hpa')
+    worker.do_the(stub(topic: :scale_service, service_id: 7, data: { 'replicas' => 4, 'source' => 'hpa' }))
+  end
+
   it 'passes the bounds the job has' do
     Service.stubs(:find).with(7).returns(service)
     service.expects(:scale!).with(min_replicas: 2, max_replicas: 6)

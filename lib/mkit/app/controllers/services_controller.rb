@@ -4,6 +4,7 @@ require 'mkit/app/model/service'
 require 'mkit/app/helpers/services_helper'
 require 'mkit/app/helpers/params_helper'
 require 'mkit/app/helpers/scale_helper'
+require 'mkit/app/helpers/hpa_helper'
 require 'mkit/app/helpers/migrations_helper'
 require 'mkit/pods/container_log_listener'
 require 'mkit/pods/container_exec_command'
@@ -12,6 +13,7 @@ class ServicesController < MKIt::Server
   helpers MKIt::ServicesHelper
   helpers MKIt::ParamsHelper
   helpers MKIt::ScaleHelper
+  helpers MKIt::HpaHelper
   helpers MKIt::MigrationsHelper
 
   # curl localhost:4567/services
@@ -144,6 +146,21 @@ class ServicesController < MKIt::Server
     srv = find_by_id_or_name
     publish_scale(srv, replicas: params[:replicas], min_replicas: params[:min_replicas], max_replicas: params[:max_replicas])
     format_response(srv)
+  end
+
+  # turns the autoscaler of the service on or off
+  put '/services/:id/hpa/:state' do
+    srv = find_by_id_or_name
+    error 400, "the autoscaler goes on or off\n" unless %w[on off].include?(params[:state])
+
+    params[:state] == 'on' ? srv.enable_hpa! : srv.disable_hpa!
+    format_response(srv)
+  end
+
+  # what the autoscaler of the service sees and wants
+  get '/services/:id/hpa' do
+    srv = find_by_id_or_name
+    hpa_text(srv, hpa_status_of(srv))
   end
 
   get '/services/:id/pods/exec' do
