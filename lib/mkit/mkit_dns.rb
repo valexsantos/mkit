@@ -30,10 +30,14 @@ module MKIt
         [:tcp, addr, 53],
       ]
       super(listen_addr)
+      # the pool of MKIt is always a /24 (load_default_configs), and it does not change while the daemon runs
+      @network = IPAddr.new(addr).mask(24)
       @logger.info!
       @resolver = RubyDNS::Resolver.new(Async::DNS::System.nameservers)
     end
     def process(name, resource_class, transaction)
+      ip = reverse_ip(name) if resource_class == IN::PTR
+      return reverse(ip, transaction) if ip
       host = DnsHost.find_by_name(name)
       if host.nil?
         transaction.passthrough!(@resolver)
@@ -47,6 +51,20 @@ module MKIt
           transaction.fail!(:NoError)
         end
       end
+    end
+    # The IPv4 behind a PTR query of an address in the network of MKit, nil for anything else (the LAN and the public
+    # ones still go to the system resolver). These are answered here: forwarding them took seconds (7s measured).
+    def reverse_ip(name)
+      octets = name.to_s.match(/\A(\d+)\.(\d+)\.(\d+)\.(\d+)\.in-addr\.arpa\.?\z/i)&.captures
+      ip = IPAddr.new(octets.reverse.join('.')) if octets
+      ip.to_s if ip && @network.include?(ip)
+    rescue IPAddr::InvalidAddressError
+      nil
+    end
+
+    def reverse(ip, transaction)
+      host = DnsHost.find_by(ip: ip)
+      host ? transaction.respond!(Name.create("#{host.name}.")) : transaction.fail!(:NXDomain)
     end
   end
 end
