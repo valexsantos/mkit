@@ -44,4 +44,45 @@ describe MKIt::DNS do
 
     dns.process('example.org', Resolv::DNS::Resource::IN::A, transaction)
   end
+
+  # The PTR of an address of the network of MKit is answered here; the system resolver took seconds for them
+  describe 'reverse lookup (PTR)' do
+    let(:ptr) { Resolv::DNS::Resource::IN::PTR }
+
+    before { dns.instance_variable_set(:@network, IPAddr.new('10.210.198.0/24')) }
+
+    it 'answers the name of the host that has the address' do
+      DnsHost.stubs(:find_by).with(ip: '10.210.198.7').returns(stub(name: 'web.internal'))
+      transaction.expects(:respond!).with(Resolv::DNS::Name.create('web.internal.'))
+
+      dns.process('7.198.210.10.in-addr.arpa.', ptr, transaction)
+    end
+
+    it 'says NXDOMAIN for an address of the network that no host has' do
+      DnsHost.stubs(:find_by).with(ip: '10.210.198.9').returns(nil)
+      transaction.expects(:fail!).with(:NXDomain)
+
+      dns.process('9.198.210.10.in-addr.arpa', ptr, transaction)
+    end
+
+    it 'leaves the other addresses (LAN, public) to the resolver of the system' do
+      resolver = Object.new
+      dns.instance_variable_set(:@resolver, resolver)
+      DnsHost.stubs(:find_by_name).returns(nil)
+      transaction.expects(:passthrough!).with(resolver).times(3)
+
+      %w[5.1.168.192 8.8.8.8 1.0.210.10].each do |ip|
+        dns.process("#{ip}.in-addr.arpa.", ptr, transaction)
+      end
+    end
+
+    it 'leaves a malformed name to the resolver of the system' do
+      resolver = Object.new
+      dns.instance_variable_set(:@resolver, resolver)
+      DnsHost.stubs(:find_by_name).returns(nil)
+      transaction.expects(:passthrough!).with(resolver)
+
+      dns.process('999.198.210.10.in-addr.arpa.', ptr, transaction)
+    end
+  end
 end
