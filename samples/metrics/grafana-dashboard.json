@@ -2,7 +2,7 @@
   "title": "MKIt",
   "uid": "mkit-overview",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "30s",
   "time": {
@@ -711,13 +711,97 @@
       }
     },
     {
+      "id": 35,
+      "type": "timeseries",
+      "title": "Why the pods restart (10 min)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (service, reason) (increase(mkit_service_restarts_total{service=~\"$service\"}[10m])) > 0",
+          "legendFormat": "{{service}}: {{reason}}"
+        }
+      ],
+      "description": "Restarts of the pods of the services, by why the container ended: liveness, startup, oom, crash, exit, requested or unknown (only what happened in the window)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 36,
+      "type": "timeseries",
+      "title": "Time to be ready",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_pod_time_to_ready_seconds{service=~\"$service\"}",
+          "legendFormat": "{{service}} / {{pod}}"
+        }
+      ],
+      "description": "Seconds each pod took to be ready since its container started (a startup that takes longer than its liveness allows ends in a restart)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
       "id": 30,
       "type": "row",
       "title": "Autoscaler (filtered by service)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 39,
         "w": 24,
         "h": 1
       },
@@ -733,7 +817,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -784,7 +868,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 32,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -819,13 +903,199 @@
       }
     },
     {
+      "id": 37,
+      "type": "timeseries",
+      "title": "What the autoscaler is doing",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_hpa_state{service=~\"$service\"} == 1",
+          "legendFormat": "{{service}}: {{reason}}"
+        }
+      ],
+      "description": "The state of the autoscaler of each service: scaling_up, scaling_down, waiting_window, steady, no_reading or busy",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 38,
+      "type": "timeseries",
+      "title": "CPU against the target",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_service_cpu_utilization_ratio{service=~\"$service\"}",
+          "legendFormat": "{{service}} uses"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_hpa_target_ratio{service=~\"$service\"}",
+          "legendFormat": "{{service}} target"
+        }
+      ],
+      "description": "The CPU the pods use over what they requested, and the one the autoscaler aims at (1 is all of the request)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 39,
+      "type": "timeseries",
+      "title": "Pods it recommends and keeps",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_hpa_recommended_replicas{service=~\"$service\"}",
+          "legendFormat": "{{service}} recommended"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_service_replicas{service=~\"$service\", kind=\"desired\"}",
+          "legendFormat": "{{service}} desired"
+        }
+      ],
+      "description": "What the CPU asks for before the windows hold it, and the number the service keeps; how many times it changed is changes() of the desired",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "Seconds it waits",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "mkit_hpa_blocked_seconds{service=~\"$service\"}",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "description": "Seconds the autoscaler still waits before it acts on what it wants (a window to fill, or the time since the last change)",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
       "id": 31,
       "type": "row",
       "title": "CPU (filtered by service)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 64,
         "w": 24,
         "h": 1
       },
@@ -841,7 +1111,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 65,
         "w": 12,
         "h": 8
       },
@@ -911,7 +1181,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 41,
+        "y": 65,
         "w": 12,
         "h": 8
       },
@@ -981,7 +1251,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 73,
         "w": 12,
         "h": 8
       },
@@ -1023,7 +1293,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 49,
+        "y": 73,
         "w": 12,
         "h": 8
       },
@@ -1083,7 +1353,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 57,
+        "y": 81,
         "w": 24,
         "h": 8
       },
@@ -1122,7 +1392,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 65,
+        "y": 89,
         "w": 24,
         "h": 1
       },
@@ -1138,7 +1408,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 90,
         "w": 12,
         "h": 8
       },
@@ -1200,7 +1470,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 66,
+        "y": 90,
         "w": 12,
         "h": 8
       },
@@ -1262,7 +1532,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 74,
+        "y": 98,
         "w": 24,
         "h": 8
       },
@@ -1301,7 +1571,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 82,
+        "y": 106,
         "w": 24,
         "h": 1
       },
@@ -1317,7 +1587,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 83,
+        "y": 107,
         "w": 6,
         "h": 8
       },
@@ -1358,7 +1628,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 83,
+        "y": 107,
         "w": 6,
         "h": 8
       },
@@ -1400,7 +1670,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 83,
+        "y": 107,
         "w": 6,
         "h": 8
       },
@@ -1441,7 +1711,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 83,
+        "y": 107,
         "w": 6,
         "h": 8
       },
@@ -1484,6 +1754,26 @@
         "current": {}
       },
       {
+        "name": "tag",
+        "label": "Tag",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(mkit_service_tag, tag)",
+          "refId": "tag"
+        },
+        "definition": "label_values(mkit_service_tag, tag)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {},
+        "refresh": 2,
+        "sort": 1
+      },
+      {
         "name": "service",
         "label": "Service",
         "type": "query",
@@ -1492,15 +1782,16 @@
           "uid": "${datasource}"
         },
         "query": {
-          "query": "label_values(mkit_pod_memory_usage_bytes, service)",
+          "query": "query_result(group by (service) (mkit_pod_memory_usage_bytes) unless on (service) (group by (service) (mkit_service_tag) unless on (service) group by (service) (mkit_service_tag{tag=~\"$tag\"})))",
           "refId": "service"
         },
-        "definition": "label_values(mkit_pod_memory_usage_bytes, service)",
+        "definition": "query_result(group by (service) (mkit_pod_memory_usage_bytes) unless on (service) (group by (service) (mkit_service_tag) unless on (service) group by (service) (mkit_service_tag{tag=~\"$tag\"})))",
         "includeAll": true,
         "multi": true,
         "current": {},
         "refresh": 2,
-        "sort": 1
+        "sort": 1,
+        "regex": "/service=\"([^\"]+)\"/"
       }
     ]
   }

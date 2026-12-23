@@ -75,6 +75,58 @@ describe MKIt::Autoscaler do
     tick
   end
 
+  describe 'what it found of each service (#observations)' do
+    def found(name = 'web')
+      observation = autoscaler.observations.fetch(name)
+      [observation.state, observation.recommended]
+    end
+
+    before { MkitJob.stubs(:publish) }
+
+    it 'says what the policy found: no reading, steady, scaling up' do
+      services << web
+      collector.stubs(:utilization).returns(nil, 0.7, 1.4)
+
+      tick
+      assert_equal ['no_reading', nil], found
+      tick
+      assert_equal ['steady', 2], found
+      tick
+      assert_equal ['scaling_up', 4], found
+    end
+
+    it 'says busy while the pods are not what the service wants, or a job is changing them' do
+      services << web(settled: false)
+      tick
+      assert_equal ['busy', nil], found
+
+      services.replace([web])
+      collector.stubs(:utilization).returns(1.4)
+      MkitJob.stubs(:pending?).with(:rollout_service, 7).returns(true)
+      tick
+      assert_equal ['busy', nil], found
+    end
+
+    it 'says nothing of a service that left, and does not count the ones that were never looked at' do
+      services << web << web(id: 8, name: 'api')
+      collector.stubs(:utilization).returns(0.7)
+      tick
+      services.shift
+      tick
+
+      assert_equal ['api'], autoscaler.observations.keys
+    end
+
+    it 'does not let the one who asks change it' do
+      services << web
+      collector.stubs(:utilization).returns(0.7)
+      tick
+      autoscaler.observations.clear
+
+      assert_equal ['web'], autoscaler.observations.keys
+    end
+  end
+
   it 'does nothing while the daemon is not ready' do
     services << web
     ready[0] = false

@@ -27,23 +27,36 @@ module MKIt
       def reset
         @history = []
         @started_at = nil
+        @last = nil
       end
+
+      # What the last call to #decide found: the state (STATES), the recommendation before it was stabilized (nil without a
+      # reading) and the seconds the policy still has to wait to act on what it wants (nil when it is not waiting for
+      # time: a window to fill, or the one since the last change).
+      Observation = Struct.new(:state, :recommended, :blocked_seconds)
+
+      # why nothing is done now (or what is): see Observation. `busy` is said by whoever asks, when a job is changing the pods
+      STATES = %w[scaling_up scaling_down waiting_window steady no_reading busy].freeze
+
+      attr_reader :last
 
       # current: pods the service has; utilization: the CPU the pods use over what they requested (1.0 is all of it), nil
       # when it is not known; now: seconds; last_scaled_at: seconds of the last change of the number, or nil.
-      # The number of pods it should have, or nil to leave them as they are.
+      # The number of pods it should have, or nil to leave them as they are (#last says why).
       def decide(current:, utilization:, now:, last_scaled_at:)
-        return nil if utilization.nil? || current < 1
+        return note('no_reading') if utilization.nil? || current < 1
 
         @started_at ||= now
-        remember(now, recommend(current, utilization))
+        recommended = recommend(current, utilization)
+        remember(now, recommended)
         up = stabilized(now, @autoscale.scale_up_window, :min)
-        return up if up && up > current
+        return act('scaling_up', recommended, up) if up && up > current
 
         down = stabilized(now, @autoscale.scale_down_window, :max)
-        return nil unless down && down < current && allowed_down?(now, last_scaled_at)
+        return act('scaling_down', recommended, current - 1) if down && down < current && down_wait(now, last_scaled_at).zero?
+        return note('waiting_window', recommended, down_wait(now, last_scaled_at)) if down && down < current
 
-        current - 1
+        wait_or_steady(recommended, current, now)
       end
 
       private
@@ -67,8 +80,30 @@ module MKIt
         @history.select { |at, _| at >= now - window }.map(&:last).public_send(pick)
       end
 
-      def allowed_down?(now, last_scaled_at)
-        last_scaled_at.nil? || now - last_scaled_at >= @autoscale.scale_down_window
+      # seconds until a change down is allowed: a whole window after the last change
+      def down_wait(now, last_scaled_at)
+        return 0 if last_scaled_at.nil?
+
+        [@autoscale.scale_down_window - (now - last_scaled_at), 0].max
+      end
+
+      # it wants a number but the windows do not agree yet (or the one of the history is not full), or it is where it wants
+      def wait_or_steady(recommended, current, now)
+        return note('steady', recommended) if recommended == current
+
+        window = recommended > current ? @autoscale.scale_up_window : @autoscale.scale_down_window
+        filling = [window - (now - @started_at), 0].max
+        note('waiting_window', recommended, filling.positive? ? filling : nil)
+      end
+
+      def act(state, recommended, replicas)
+        @last = Observation.new(state, recommended, nil)
+        replicas
+      end
+
+      def note(state, recommended = nil, blocked_seconds = nil)
+        @last = Observation.new(state, recommended, blocked_seconds)
+        nil
       end
     end
   end

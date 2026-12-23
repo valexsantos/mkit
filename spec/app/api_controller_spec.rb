@@ -792,6 +792,7 @@ describe ApiController do
       runtime = stub('runtime', system: system)
       MKIt::Container::Registry.stubs(:api).returns(runtime)
       MKIt::System.stubs(:[]).with(:collector).returns(collector)
+      MKIt::System.stubs(:[]).with(:autoscaler).returns(stub('autoscaler', observations: {}))
       collector.stubs(:utilization).returns(nil)
     end
 

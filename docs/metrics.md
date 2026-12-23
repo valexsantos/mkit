@@ -44,6 +44,10 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_service_cpu_utilization_ratio` | `service` | the CPU its pods use over what they requested (1 is all of it); the pods that have no rate yet do not count, and a service that requested no CPU has none |
 | `mkit_service_replicas` | `service`, `kind` (`min`, `max`, `desired`) | the least and the most pods of a service, and the ones it keeps (`desired`: [`mkit scale`](rollouts.md#mkit-scale), or the [autoscaler](autoscaling.md)) |
 | `mkit_service_hpa_enabled` | `service` | 1 when the [autoscaler](autoscaling.md) of a service is on, 0 when it is off; only the services that have an `autoscale` block |
+| `mkit_hpa_state` | `service`, `reason` | what the [autoscaler](autoscaling.md#what-it-is-doing) of a service is doing: 1 for the state it is in, 0 for the others (`scaling_up`, `scaling_down`, `waiting_window`, `steady`, `no_reading`, `busy`); only the services that have it on |
+| `mkit_hpa_recommended_replicas` | `service` | the pods the CPU asks for, before the windows hold it (no sample without a reading) |
+| `mkit_hpa_target_ratio` | `service` | the CPU it aims at, over what the pods requested (`0.7` for a target of 70); the services that have an `autoscale` block |
+| `mkit_hpa_blocked_seconds` | `service` | seconds it still waits before it acts on what it wants (a window to fill, or the time since the last change); no sample when it is not waiting |
 | `mkit_collector_age_seconds` | | seconds since the pods were read for the numbers above |
 | `mkit_loop_healthy` | `loop` | 1 when a loop of the daemon is ticking, 0 when it is stuck |
 | `mkit_loop_last_tick_timestamp_seconds` | `loop` | when it last ticked |
