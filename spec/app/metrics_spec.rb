@@ -23,6 +23,21 @@ describe MKIt::Metrics do
     MKIt::Metrics.new(**{ services: services, host: host, health: health, database: database, runtime: runtime, uptime: 90 }.merge(over)).to_s
   end
 
+  describe 'the tags of a service' do
+    it 'says each one as a series of its own with the value 1, to join to the others by service' do
+      text = metrics(services: [services.first.merge('tags' => %w[load-test kafka]), services.last.merge('tags' => [])])
+
+      assert_includes text, "# TYPE mkit_service_tag gauge\n"
+      assert_includes text, %(mkit_service_tag{service="web",tag="load-test"} 1\n)
+      assert_includes text, %(mkit_service_tag{service="web",tag="kafka"} 1\n)
+      refute_includes text, 'mkit_service_tag{service="db"'
+    end
+
+    it 'says nothing when no service has tags' do
+      refute_includes metrics, 'mkit_service_tag'
+    end
+  end
+
   describe 'what each pod uses' do
     def reading(**values)
       MKIt::Collector::Reading.new(**{ service: 'web', pod: 'web-1', container: 'c1', cpu_seconds: 12.5, memory_bytes: 4096 }.merge(values))

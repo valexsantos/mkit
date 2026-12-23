@@ -69,6 +69,8 @@ module MKIt
       gauge('services', 'Services by status.', counted(@services.map { |s| s['status'] }, :status))
       gauge('service_pods', 'Pods of a service.', per_service('pods_total'))
       gauge('service_pods_ready', 'Pods of a service that are ready.', per_service('pods_ready'))
+      gauge('service_tag', 'A tag of a service (always 1): join it to the other series by service.',
+            @services.flat_map { |s| Array(s['tags']).map { |tag| [{ service: s['name'], tag: tag }, 1] } })
     end
 
     def pods
