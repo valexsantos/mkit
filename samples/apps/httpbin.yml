@@ -4,6 +4,7 @@
 service:
   name: httpbin                 # unique; also its DNS name
   image: mccutchen/go-httpbin
+  tags: [test, load-test]       # optional: labels to find a group of services (`mkit ps --tag test`, `mkit stop --tag load-test`)
   command:                      # optional, shell-style quoting is understood; empty keeps the one of the image
   # network: my-network       # optional: the container network, created when missing. Without it the pods are in `mkit`, the network mkit makes
   # optional, in seconds: how a pod leaves (a rollout, a removal). Without them the values of `mkit.pod` in
@@ -46,7 +47,7 @@ service:
       memory: 128Mi
     limits:                     # what a pod may not pass
       cpu: 250m                 # 1000m is one core
-      memory: 256Mi             # 256Mi or 1Gi: all the memory of a pod, with no swap on top
+      memory: 128Mi             # all the memory of a pod, with no swap on top; the same as the request
   # optional: with it the autoscaler is on: it keeps the pods between min_replicas and max_replicas so that the CPU they
   # use stays near target % of requests.cpu (`mkit hpa off httpbin` turns it off); see docs/autoscaling.md
   autoscale:

@@ -2,9 +2,18 @@
 service:
   name: nexus
   image: sonatype/nexus3
+  tags: [tools]
   resources:
     max_replicas: 1
     min_replicas: 1
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  environment:
+    INSTALL4J_ADD_VM_PARAMS: -Xms512m -Xmx512m -XX:MaxDirectMemorySize=256m  # the default heap is 2.7g
   volumes:
   - volume://nexus_data:/nexus-data
   ingress:

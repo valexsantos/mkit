@@ -15,7 +15,7 @@ Prometheus scrapes the daemon and keeps the alerts; Grafana already has Promethe
 
 | file | |
 |---|---|
-| [prometheus-service.yml](prometheus-service.yml) | Prometheus as a service of MKIt: it reads `prometheus.yml` and `alerts.yml` from the directory above and keeps its data in a volume |
+| [prometheus-service.yml](prometheus-service.yml) | Prometheus as a service of MKIt: it reads `prometheus.yml` and `alerts.yml` from the directory above and keeps its data in a volume, up to 1GB (`--storage.tsdb.retention.size`: then it drops the oldest data, so the disk does not fill up; change it in `command`) |
 | [prometheus.yml](prometheus.yml) | scrapes the daemon (`/metrics`, which asks for no key) at the address of MKIt's network. The collector job is commented: uncomment it when there is one |
 | [alerts.yml](alerts.yml) | the rules Prometheus loads: daemon down, loop stuck, runtime down, pods not ready or restarting, pod memory near its limit, pod CPU high, job stuck |
 | [grafana-service.yml](grafana-service.yml) | Grafana as a service of MKIt, with the provisioning below, probes on `/api/health` and a volume for its data |

@@ -7,6 +7,18 @@
 service:
   name: prometheus
   image: prom/prometheus:v2.55.1
+  # the defaults of the image, and the data is kept up to 1GB: Prometheus then drops the oldest blocks (the disk does not fill up)
+  command: --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.size=1GB --web.console.libraries=/usr/share/prometheus/console_libraries --web.console.templates=/usr/share/prometheus/consoles
+  tags: [metrics]
+  resources:
+    min_replicas: 1
+    max_replicas: 1
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
   ingress:
     frontend:
       - name: http-in
@@ -20,12 +32,6 @@ service:
         bind:
           port: 9090
           mode: http
-  resources:
-    min_replicas: 1
-    max_replicas: 1
-    limits:
-      cpu: 500m
-      memory: 512Mi
   probes:
     startup:
       type: http

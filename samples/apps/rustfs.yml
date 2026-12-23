@@ -2,6 +2,14 @@
 service:
   name: rustfs
   image: rustfs/rustfs
+  tags: [storage]
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 256Mi
   environment:
     RUSTFS_ACCESS_KEY: rustfs
     RUSTFS_SECRET_KEY: rustfs123

@@ -7,16 +7,20 @@ service:
   name: openbao
   network: mkit
   image: openbao/openbao:2.7.4
+  tags: [vault, secrets]
+  resources:
+    max_replicas: 1
+    min_replicas: 1
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi
   command: server
   volumes:
   - /etc/mkit/openbao:/openbao/config      # openbao.hcl, next to this file
   - volume://openbao_data:/openbao/file    # the data
-  resources:
-    max_replicas: 1
-    min_replicas: 1
-    limits:
-      cpu: 500m
-      memory: 512Mi
   ingress:
     frontend:
     - name: frontend-8200
