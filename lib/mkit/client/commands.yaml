@@ -50,40 +50,84 @@
     uri: "/services"
 - cmd: start
   usage:
-    - "<service_id_or_name>"
-  help: start service
+    - "<service_id_or_name> | --tag <tag[,tag...]>"
+  help: start service; with --tag, every service that has all of the tags (it lists them first)
   args:
     - name: id
       help:
         - id
         - Service id or name
-      mandatory: true
+      mandatory: false
+    - name: tag
+      help:
+        - --tag <a,b>
+        - Every service that has all of these tags, instead of one service (it lists them first)
+      mandatory: false
+      type: option
+      switch:
+        - "--tag"
   request:
     verb: put
     uri: "/services/<%=id%>/start"
 - cmd: stop
   usage:
-    - "<service_id_or_name>"
-  help: stop service
+    - "<service_id_or_name> | --tag <tag[,tag...]> [-y]"
+  help: stop service; with --tag, every service that has all of the tags (it lists them first, and asks unless -y)
   args:
     - name: id
       help:
         - id
         - Service id or name
-      mandatory: true
+      mandatory: false
+    - name: tag
+      help:
+        - --tag <a,b>
+        - Every service that has all of these tags, instead of one service (it lists them first, and asks unless -y)
+      mandatory: false
+      type: option
+      switch:
+        - "--tag"
+    - name: "yes"
+      help:
+        - -y, --yes
+        - With --tag, do not ask
+      mandatory: false
+      param: "true"
+      type: flag
+      switch:
+        - "--yes"
+        - "-y"
   request:
     verb: put
     uri: "/services/<%=id%>/stop"
 - cmd: restart
   usage:
-    - "<service_id_or_name>"
-  help: restart service
+    - "<service_id_or_name> | --tag <tag[,tag...]> [-y]"
+  help: restart service; with --tag, every service that has all of the tags (it lists them first, and asks unless -y)
   args:
     - name: id
       help:
         - id
         - Service id or name
-      mandatory: true
+      mandatory: false
+    - name: tag
+      help:
+        - --tag <a,b>
+        - Every service that has all of these tags, instead of one service (it lists them first, and asks unless -y)
+      mandatory: false
+      type: option
+      switch:
+        - "--tag"
+    - name: "yes"
+      help:
+        - -y, --yes
+        - With --tag, do not ask
+      mandatory: false
+      param: "true"
+      type: flag
+      switch:
+        - "--yes"
+        - "-y"
   request:
     verb: put
     uri: "/services/<%=id%>/restart"
@@ -179,14 +223,32 @@
         - "-d"
 - cmd: rm
   usage:
-    - "<service_id_or_name>"
-  help: remove service
+    - "<service_id_or_name> | --tag <tag[,tag...]> [-y]"
+  help: remove service; with --tag, every service that has all of the tags (it lists them first, and asks unless -y)
   args:
     - name: id
       help:
         - id
         - Service id or name
-      mandatory: true
+      mandatory: false
+    - name: tag
+      help:
+        - --tag <a,b>
+        - Every service that has all of these tags, instead of one service (it lists them first, and asks unless -y)
+      mandatory: false
+      type: option
+      switch:
+        - "--tag"
+    - name: "yes"
+      help:
+        - -y, --yes
+        - With --tag, do not ask
+      mandatory: false
+      param: "true"
+      type: flag
+      switch:
+        - "--yes"
+        - "-y"
   request:
     verb: delete
     uri: "/services/<%=id%>"
