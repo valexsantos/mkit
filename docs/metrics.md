@@ -29,6 +29,7 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_uptime_seconds` | | since the daemon started |
 | `mkit_services` | `status` | services by status |
 | `mkit_service_pods`, `mkit_service_pods_ready` | `service` | pods of a service, and the ones that are ready |
+| `mkit_service_tag` | `service`, `tag` | 1 for each [tag](service.md#tags) of a service (a service without tags has none): it is not a label of the other series, so a tag does not multiply them; [join it](#tags-of-a-service) to the ones you want |
 | `mkit_pods` | `phase` | pods by [phase](probes.md#phases) |
 | `mkit_pod_restarts_total` | `service`, `pod` | restarts of a pod (a counter) |
 | `mkit_pod_cpu_usage_seconds_total` | `service`, `pod` | the CPU the container of a pod has used, in seconds (a counter: `rate()` of it is the cores in use) |
@@ -78,6 +79,20 @@ the runtime, and there is nothing to configure:
 A pod with no CPU limit has no quota, so no counters. `rate(mkit_pod_cpu_throttled_periods_total[5m]) /
 rate(mkit_pod_cpu_periods_total[5m])` is the share of time a pod was held back. `mkit_pod_cpu_saturation_ratio` says the same without
 them (the CPU in use over the limit: near 1 it is held back), on any runtime.
+
+### Tags of a service
+
+`mkit_service_tag{service="web",tag="load-test"} 1` is there for each [tag](service.md#tags) of a service. A tag is not a label of the
+other series (it would multiply them, and every `mkit tag` would start new ones), so to look at a group you join it by `service`. The CPU
+the pods of the services with the tag `load-test` use:
+
+```
+sum by (service) (rate(mkit_pod_cpu_usage_seconds_total[1m]))
+  * on (service) group_left () mkit_service_tag{tag="load-test"}
+```
+
+A service with several tags has a series for each, so ask for **one** tag in the selector (`tag="load-test"`), as above, or the join
+counts the service once per tag. In Grafana a variable with `label_values(mkit_service_tag, tag)` gives the list to pick from.
 
 Two alerts that come to mind:
 
