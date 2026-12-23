@@ -24,14 +24,13 @@ describe MKIt::Metrics do
   end
 
   describe 'why pods restart' do
-    it 'says the last exit code and the time to be ready of each pod, and the restarts of a service by reason' do
+    it 'says the time to be ready of each pod, and the restarts of a service by reason' do
       text = metrics(services: [services.first.merge('restart_reasons' => { 'liveness' => 2, 'oom' => 1 },
-                                                    'pods' => [pod.merge('last_exit_code' => 137, 'time_to_ready_seconds' => 12.5)])])
+                                                    'pods' => [pod.merge('time_to_ready_seconds' => 12.5)])])
 
       assert_includes text, "# TYPE mkit_service_restarts_total counter\n"
       assert_includes text, %(mkit_service_restarts_total{service="web",reason="liveness"} 2\n)
       assert_includes text, %(mkit_service_restarts_total{service="web",reason="oom"} 1\n)
-      assert_includes text, %(mkit_pod_last_exit_code{service="web",pod="web-1"} 137\n)
       assert_includes text, %(mkit_pod_time_to_ready_seconds{service="web",pod="web-1"} 12.5\n)
     end
 
@@ -39,7 +38,6 @@ describe MKIt::Metrics do
       text = metrics
 
       refute_includes text, 'mkit_service_restarts_total'
-      refute_includes text, 'mkit_pod_last_exit_code'
       refute_includes text, 'mkit_pod_time_to_ready_seconds'
     end
   end

@@ -33,7 +33,6 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_pods` | `phase` | pods by [phase](probes.md#phases) |
 | `mkit_pod_restarts_total` | `service`, `pod` | restarts of a pod (a counter) |
 | `mkit_service_restarts_total` | `service`, `reason` | restarts of the pods of a service by why the container ended: `liveness`, `startup` (a [probe](probes.md) failed), `oom` (the kernel killed it for its memory), `crash` (it ended with a code that is not 0), `exit` (it ended with 0), `requested` (mkit stopped it: `mkit stop`, `restart`) or `unknown` ([why](#why-a-pod-restarts)). Kept by service, so a rollout does not lose it |
-| `mkit_pod_last_exit_code` | `service`, `pod` | the exit code of the last time the container of a pod ended (no sample before it ended once) |
 | `mkit_pod_time_to_ready_seconds` | `service`, `pod` | seconds the pod took to be ready since its container started (no sample while it is not ready) |
 | `mkit_pod_cpu_usage_seconds_total` | `service`, `pod` | the CPU the container of a pod has used, in seconds (a counter: `rate()` of it is the cores in use) |
 | `mkit_pod_memory_usage_bytes` | `service`, `pod` | the memory the container holds, without the cache the kernel can take back |
@@ -85,8 +84,8 @@ them (the CPU in use over the limit: near 1 it is held back), on any runtime.
 
 ### Why a pod restarts
 
-`mkit_pod_restarts_total` says how many times, `mkit_service_restarts_total{reason}` says why, and `mkit_pod_last_exit_code` says the code of the
-last one. The reason is the one of the container that ended, and it counts when the pod starts again:
+`mkit_pod_restarts_total` says how many times a pod restarted, and `mkit_service_restarts_total{reason}` says why the pods of a service did. The
+reason is the one of the container that ended, and it counts when the pod starts again:
 
 - `liveness` and `startup`: the probe failed and mkit stopped the container. This wins over what the exit code says (a container that
   does not stop in time is killed, and ends with 137).

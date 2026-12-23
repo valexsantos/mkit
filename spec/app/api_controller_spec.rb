@@ -26,7 +26,7 @@ describe ApiController do
   KEY = 'test-key'
   Frontend = Struct.new(:mode, :port, :ssl) { def ssl? = ssl } unless defined?(Frontend)
   ApiPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
-                      :creation_error, :crash_count, :pod_id, :last_exit_code, :time_to_ready) do
+                      :creation_error, :crash_count, :pod_id, :time_to_ready) do
     def restart_loop? = false
     def kill! = nil
     def ready? = ready

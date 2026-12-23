@@ -40,7 +40,7 @@ module MKIt
         'name' => pod.name, 'phase' => known ? pod.phase : UNKNOWN, 'ready' => known && pod.ready? ? true : false,
         'ip' => pod.ip,
         'restarts' => pod.restart_count, 'crash_count' => pod.crash_count, 'restart_loop' => pod.restart_loop?,
-        'creation_error' => pod.creation_error, 'last_exit_code' => pod.last_exit_code,
+        'creation_error' => pod.creation_error,
         'time_to_ready_seconds' => pod.time_to_ready&.round(3)
       }.merge(pod_times(pod, now))
     end
