@@ -34,7 +34,7 @@ describe ApiController do
   end
   ApiVolume = Struct.new(:name, :ctype)
   ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas,
-                          :resource) do
+                          :resource, :tags) do
     def replicas = min_replicas
 
     def max_replicas = min_replicas
@@ -48,6 +48,10 @@ describe ApiController do
     def enable_hpa! = nil
 
     def disable_hpa! = nil
+
+    def removed_tags = []
+
+    def retag!(add: nil, remove: nil) = tags.replace(((tags - Array(remove)) + Array(add)).uniq)
   end
   ApiResource = Struct.new(:memory_limits, :max_replicas)
   Lease = Struct.new(:ip) unless defined?(Lease)
@@ -68,9 +72,9 @@ describe ApiController do
     ApiPod.new(name, 'RUNNING', true, 0, '10.0.0.5', Time.now - 60, Time.now - 30, true, nil, nil, 0)
   end
 
-  def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [], network: 'mkit')
+  def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [], network: 'mkit', tags: [])
     ApiService.new(id, name, Lease.new('10.0.0.2'), Ingress.new([Frontend.new('http', 80, false)]), pods, 'RUNNING',
-                   image, volumes, network, 1)
+                   image, volumes, network, 1, nil, tags)
   end
 
   def authorized
@@ -955,6 +959,41 @@ describe ApiController do
     end
   end
 
+  describe 'the tags of a service' do
+    before do
+      Service.stubs(:find_by_id).with('1').returns(@services.first)
+      authorized
+    end
+
+    it 'adds and removes tags, and answers with the service' do
+      @services.first.tags << 'old'
+      put '/api/v1/services/1/tags', { add: %w[load-test], remove: %w[old] }.to_json
+
+      assert_equal 200, last_response.status
+      assert_equal %w[load-test], body['tags']
+    end
+
+    it 'answers 400 when a tag is not valid' do
+      @services.first.stubs(:retag!).raises(MKIt::InvalidConfigurationException, 'tag "X" must be lower case')
+      put '/api/v1/services/1/tags', { add: %w[X] }.to_json
+
+      assert_equal 400, last_response.status
+    end
+
+    it 'answers 400 for a body that is not JSON' do
+      put '/api/v1/services/1/tags', 'not json'
+
+      assert_equal 400, last_response.status
+    end
+
+    it 'lists only the services that have the tags asked for' do
+      Service.stubs(:tagged).with('a,b').returns([@services.first])
+      get '/api/v1/services?tag=a,b'
+
+      assert_equal %w[web], body.map { |s| s['name'] }
+    end
+  end
+
   describe 'the definition of a service' do
     let(:yaml) { "service:\n  name: web\n  image: nginx\n" }
     let(:yaml_header) { { 'CONTENT_TYPE' => 'text/yaml' } }
@@ -1015,6 +1054,14 @@ describe ApiController do
 
       assert_equal 202, last_response.status
       assert_equal 'web', body['name']
+    end
+
+    it 'says the tags a definition without them removed' do
+      @services.first.stubs(:update!)
+      @services.first.stubs(:removed_tags).returns(%w[load-test])
+      put '/api/v1/services/1', yaml, yaml_header
+
+      assert_equal %w[load-test], body['tags_removed']
     end
 
     it 'answers 400 when the YAML is of another service' do

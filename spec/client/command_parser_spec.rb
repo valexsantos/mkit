@@ -36,6 +36,44 @@ describe CommandParser do
     end
   end
 
+  describe 'tag and untag' do
+    it 'puts the tags to add, as the server reads them' do
+      parsed = parser.parse(%w[tag web load-test,kafka])
+
+      assert_equal :put, parsed[:request][:verb].to_sym
+      assert_equal '/services/<%=id%>/tags', parsed[:request][:uri]
+      assert_equal [:add], parsed[:request][:params]
+      assert_equal({ id: 'web', add: 'load-test,kafka' }, parsed[:data])
+    end
+
+    it 'puts the tags to remove' do
+      parsed = parser.parse(%w[untag web kafka])
+
+      assert_equal [:remove], parsed[:request][:params]
+      assert_equal({ id: 'web', remove: 'kafka' }, parsed[:data])
+    end
+
+    it 'needs the tags' do
+      assert_raises(InvalidParametersException) { parser.parse(%w[tag web]) }
+    end
+
+    it 'lists the services with the tags, for ps and for status' do
+      %w[ps status].each do |cmd|
+        parsed = parser.parse([cmd, '--tag', 'a,b'])
+
+        assert_equal [:tag], parsed[:request][:params]
+        assert_equal({ tag: 'a,b' }, parsed[:data])
+      end
+    end
+
+    it 'lists a service without the filter' do
+      parsed = parser.parse(%w[ps web])
+
+      assert_nil parsed[:request][:params]
+      assert_equal({ id: 'web' }, parsed[:data])
+    end
+  end
+
   describe 'scale' do
     it 'puts the number of pods of the service' do
       parsed = parser.parse(%w[scale web 4])

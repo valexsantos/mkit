@@ -81,6 +81,15 @@ module MKIt
       {}
     end
 
+    # { add:, remove: } of the body of a request to tag a service
+    def tags_body
+      body = JSON.parse(request.body.read.to_s)
+      body = {} unless body.is_a?(Hash)
+      { add: body['add'], remove: body['remove'] }
+    rescue JSON::ParserError
+      raise MKIt::InvalidConfigurationException, 'the body must be { "add": [...], "remove": [...] }'
+    end
+
     # true or false of { "enabled": ... }; anything else is a 400
     def hpa_enabled_of_body
       body = JSON.parse(request.body.read.to_s)

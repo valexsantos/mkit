@@ -24,7 +24,7 @@ class ServicesController < MKIt::Server
       srv = find_by_id_or_name
       format_response(srv)
     else
-      services = Service.all
+      services = params[:tag] ? Service.tagged(params[:tag]) : Service.all
       format_response(services)
     end
   end
@@ -65,6 +65,15 @@ class ServicesController < MKIt::Server
       yaml = YAML.safe_load(tempfile.read)
       srv.update!(yaml)
     end
+    # a definition without `tags` removes them: say which
+    removed = srv.removed_tags.to_a
+    (removed.empty? ? '' : "tags removed: #{removed.join(', ')}\n") + format_response(srv)
+  end
+
+  # curl -X PUT 'localhost:4567/services/1/tags?add=a,b&remove=c' (no new version: the pods do not change)
+  put '/services/:id/tags' do
+    srv = find_by_id_or_name
+    srv.retag!(add: params[:add], remove: params[:remove])
     format_response(srv)
   end
 

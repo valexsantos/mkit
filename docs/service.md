@@ -40,6 +40,7 @@ service:
 | [`probes`](#probes) | `startup`, `liveness` and `readiness` checks |
 | `volumes` | `volume://<name>:<path>` is a managed volume (`docker://`, the name it had, is still accepted and shown as `volume://`), `/host/path:<path>` a host path; either one takes `:ro` after the path to be read only (`/etc/app:/etc/app:ro`) |
 | `environment` | the environment variables of the containers |
+| [`tags`](#tags) | labels to find a group of services |
 | `drain_seconds` | seconds a pod keeps serving after it left the proxy, before it is stopped. Default `mkit.pod.drain_seconds` (5) |
 | `termination_grace_seconds` | seconds a container has to exit after the stop signal, before it is killed. Default `mkit.pod.termination_grace_seconds` (5) |
 
@@ -236,6 +237,24 @@ secret, and the definition keeps only the reference. See [secrets in a vault](va
 `drain_seconds` and `termination_grace_seconds` set how a pod leaves when it is replaced or removed. They are integers of
 0 or more, and a service that does not set them gets the ones of
 [`mkit.pod`](server-configuration.md#pod). See [rollouts](rollouts.md#how-a-pod-leaves).
+
+## Tags
+
+`tags` is a list of short labels (`load-test`, `kafka`) to find a group of services:
+
+```yaml
+service:
+  name: consumer
+  tags: [load-test, kafka]
+```
+
+A tag is lower case letters, digits, `.`, `-` and `_` (it starts with a letter or a digit), up to 16 characters; a service has up to 10, and
+the same tag twice is one. A value that does not follow this is refused (`400`). The tags change nothing in the pods.
+
+`mkit tag <service> <tag>[,<tag>...]` and `mkit untag <service> <tag>[,<tag>...]` add and remove tags with no new version.
+`mkit ps --tag <tag>[,<tag>...]` lists the services that have **all** of the tags. The tags are the whole list: an update with a
+definition that has no `tags` (or other ones) removes the rest, and says which (`tags removed: ...`), so keep them in the file if they
+are to stay.
 
 ## Changing a service
 

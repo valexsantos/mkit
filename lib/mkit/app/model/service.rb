@@ -15,6 +15,7 @@ require 'mkit/container/registry'
 require 'mkit/mkit_interface'
 require 'mkit/status'
 require 'mkit/termination'
+require 'mkit/tags'
 require 'mkit/vault/resolver'
 require 'mkit/utils'
 require 'mkit/ctypes'
@@ -42,6 +43,10 @@ class Service < ActiveRecord::Base
 
   before_destroy :clean_up
 
+  serialize :tags, coder: JSON
+  # the tags a definition left out (an update without `tags` removes them): the answer of an update says so
+  attr_reader :removed_tags
+
   validates :name, uniqueness: true
   validates :name, presence: true
 
@@ -50,7 +55,7 @@ class Service < ActiveRecord::Base
   # One creation at a time: the address it reserves (Pool.reserving) and the name it takes are only seen by the
   # others when the transaction commits, so two services created together could get the same address or name.
   # what a definition may say; a key that is not here is a typo (it would be ignored, and the service would not be what was written)
-  KEYS = (%w[name image command network ingress resources autoscale probes volumes environment] + MKIt::Termination::KEYS).freeze
+  KEYS = (%w[name image command network ingress resources autoscale probes volumes environment tags] + MKIt::Termination::KEYS).freeze
 
   def self.validate_keys(config)
     unknown = config.keys.map(&:to_s) - KEYS
@@ -104,6 +109,7 @@ class Service < ActiveRecord::Base
 
   def configure(config)
     self.configure_termination(config) # first: a bad value must not leave the service half configured
+    self.configure_tags(config)
     autoscale = self.parse_autoscale(config)
     self.image = config['image'] if config['image'] != self.image
     self.command = config['command'] if config['command'] != self.command
@@ -168,6 +174,29 @@ class Service < ActiveRecord::Base
   def configure_termination(config)
     MKIt::Termination.validate(config)
     MKIt::Termination::KEYS.each { |key| self[key] = config[key] }
+  end
+
+  # `tags` of the definition: it is the whole list, so a definition without them removes the ones the service had
+  def configure_tags(config)
+    wanted = MKIt::Tags.parse(config['tags'])
+    @removed_tags = self.tags - wanted
+    self.tags = wanted
+  end
+
+  # Adds and/or removes tags (what `mkit tag` / `mkit untag` ask for), with no new version: nothing in the pods changes.
+  # The whole list is checked before it is saved. Returns the tags of the service.
+  def retag!(add: [], remove: [])
+    added = MKIt::Tags.parse(add)
+    gone = MKIt::Tags.parse(remove)
+    self.tags = MKIt::Tags.parse((self.tags - gone) + added)
+    save!
+    self.tags
+  end
+
+  # the services that have every one of the tags (a list, or a text "a,b"); all of them when there are none
+  def self.tagged(tags)
+    wanted = MKIt::Tags.parse(tags)
+    all.to_a.select { |srv| (wanted - srv.tags).empty? }
   end
 
   # MKIt::Termination::Policy of the service: its own values, else the ones of mkit_config.yml
@@ -594,6 +623,7 @@ class Service < ActiveRecord::Base
     srv['image'] = self.image
     srv['command'] = self.command
     srv['network'] = self.pods_network
+    srv['tags'] = self.tags unless self.tags.empty?
     MKIt::Termination::KEYS.each { |key| srv[key] = self[key] unless self[key].nil? }
     if details
       srv['status'] = self.status

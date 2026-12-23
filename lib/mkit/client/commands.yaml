@@ -13,6 +13,15 @@
         - Service id or name
       mandatory: false
       uri: "/<%=id%>"
+    - name: tag
+      help:
+        - --tag <a,b>
+        - Only the services that have all of these tags
+      mandatory: false
+      param: "<%=tag%>"
+      type: option
+      switch:
+        - "--tag"
   request:
     verb: get
     uri: "/services"
@@ -27,6 +36,15 @@
         - Service id or name
       mandatory: false
       uri: "/<%=id%>"
+    - name: tag
+      help:
+        - --tag <a,b>
+        - Only the services that have all of these tags
+      mandatory: false
+      param: "<%=tag%>"
+      type: option
+      switch:
+        - "--tag"
   request:
     verb: get
     uri: "/services"
@@ -237,6 +255,44 @@
   request:
     verb: put
     uri: "/services/<%=id%>/scale"
+- cmd: tag
+  usage:
+    - "<service_id_or_name> <tag[,tag...]>"
+  help: add tags to a service (lower case letters, digits, '.', '-' and '_', up to 16 characters; up to 10 per service). The pods do not change
+  args:
+    - name: id
+      help:
+        - id
+        - Service id or name
+      mandatory: true
+    - name: add
+      help:
+        - tags
+        - The tags to add, separated by commas
+      mandatory: true
+      param: "<%=add%>"
+  request:
+    verb: put
+    uri: "/services/<%=id%>/tags"
+- cmd: untag
+  usage:
+    - "<service_id_or_name> <tag[,tag...]>"
+  help: remove tags from a service. An update with a definition that has no `tags` removes them all too
+  args:
+    - name: id
+      help:
+        - id
+        - Service id or name
+      mandatory: true
+    - name: remove
+      help:
+        - tags
+        - The tags to remove, separated by commas
+      mandatory: true
+      param: "<%=remove%>"
+  request:
+    verb: put
+    uri: "/services/<%=id%>/tags"
 - cmd: hpa
   usage:
     - "<on|off|status> <service_id_or_name>"

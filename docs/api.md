@@ -58,11 +58,12 @@ Any answer with a status of 400 or more, on a path of `/api/v1`, is
 | endpoint | answer |
 |---|---|
 | `GET /api/v1/overview` | mkit (its version and the container runtime it drives, `docker` or `podman`), services, pods, host and the container runtime in one answer |
-| `GET /api/v1/services` | the services |
+| `GET /api/v1/services` | the services; `?tag=a,b` only the ones that have all of the [tags](service.md#tags) |
 | `GET /api/v1/services/:id` | one service, by id or by name |
 | `GET /api/v1/services/:id/config` | the definition as the YAML of `mkit create`, in `config`; `?details=true` adds status, ip, version and pods |
 | `POST /api/v1/services` | create a service from the YAML in the body (`Content-Type: text/yaml`): `201` with the service, `400` when the body is not YAML or has no `service`, `409` when it exists |
-| `PUT /api/v1/services/:id` | update it from the YAML in the body, a rolling update: `202` with the service, `400` when it is of another service |
+| `PUT /api/v1/services/:id` | update it from the YAML in the body, a rolling update: `202` with the service (`tags_removed` has the tags the definition left out), `400` when it is of another service |
+| `PUT /api/v1/services/:id/tags` | `{"add": ["a"], "remove": ["b"]}` (any of them, a list or a text `"a,b"`): adds and removes [tags](service.md#tags) with no new version, and answers `200` with the service; `400` for a tag that is not valid or a body that is not JSON |
 | `DELETE /api/v1/services/:id` | remove it (a job): `202`. Its volumes, and their data, are kept |
 | `PUT /api/v1/services/:id/start` | start it: `202` with the service |
 | `PUT /api/v1/services/:id/stop` | stop it: `202` |
@@ -116,7 +117,7 @@ and says so in `docker`.
   }]
 }
 ```
-`resources` is what the service defined (`requests` and `limits` only have the amounts it gave; the bounds are always there), `volumes` its volumes (`name` is where it comes from, `path` where it goes in the container). `phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
+`tags` is the list of its [tags](service.md#tags). `resources` is what the service defined (`requests` and `limits` only have the amounts it gave; the bounds are always there), `volumes` its volumes (`name` is where it comes from, `path` where it goes in the container). `phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
 container last started, `null` while it is not running. `next_restart_at` is only there while the supervisor waits to
 restart the pod, `replicas` is the number of pods the service wants (`pods_total` is the number it has, which differs while a pod is replaced or retired), `max_replicas` is the most pods it may keep, `restart_loop` is true after 3 crashes in a row (`crash_count`), `creation_error` when the container could not be created. `hpa` is `null` for a service without an `autoscale` block, and for the others what `GET /api/v1/services/:id/hpa` says (`enabled`, `current`, `desired`, `min`, `max`, `target`, `utilization`, `last_scaled_at`, `warnings`).
 
