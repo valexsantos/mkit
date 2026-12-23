@@ -23,4 +23,13 @@ describe MKIt::HttpClient do
       assert_nil requests.last[:body]
     end
   end
+
+  it 'encodes the values of the query: a space or an & is part of the value' do
+    with_fake_vault({ ['PUT', '/services/1/tags'] => [200, 'ok'] }) do |address, requests|
+      described_class.new(address, 'id').request({ verb: 'put', uri: '/services/1/tags', params: %i[add] },
+                                                 { add: 'Bad Tag&x=1' })
+
+      assert_equal '/services/1/tags?add=Bad+Tag%26x%3D1', requests.last[:target]
+    end
+  end
 end
