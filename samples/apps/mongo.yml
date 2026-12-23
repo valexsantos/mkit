@@ -2,6 +2,14 @@
 service:
   name: mongo
   image: mongo:4.0
+  tags: [database]
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
   command: "--smallfiles"
   ingress:
     frontend:

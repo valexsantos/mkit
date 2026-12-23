@@ -2,12 +2,21 @@
 service:
   name: kafka-zookeeper
   image: confluentinc/cp-zookeeper:7.1.6
+  tags: [kafka]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
   network: kafka-cluster
   volumes:
   - volume://kafka_zookeeper_secrets:/etc/zookeeper/secrets
   - volume://kafka_zookeeper_data:/var/lib/zookeeper/data
   - volume://kafka_zookeeper_log:/var/lib/zookeeper/log
   environment:
+    KAFKA_HEAP_OPTS: -Xmx256M -Xms256M
     ZOOKEEPER_CLIENT_PORT: 2181
     ZOOKEEPER_TICK_TIME: 2000
   ingress:

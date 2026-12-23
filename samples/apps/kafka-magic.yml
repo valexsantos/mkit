@@ -3,6 +3,14 @@ service:
   name: kafka-magic
   network: kafka-cluster
   image: digitsy/kafka-magic
+  tags: [kafka, tools]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
   environment:
     KMAGIC_ALLOW_TOPIC_DELETE: 'true'
     KMAGIC_ALLOW_SCHEMA_DELETE: 'true'

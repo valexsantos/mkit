@@ -7,6 +7,16 @@
 service:
   name: grafana
   image: grafana/grafana:11.4.0
+  tags: [metrics]
+  resources:
+    min_replicas: 1
+    max_replicas: 1
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
   ingress:
     frontend:
       - name: http-in
@@ -22,12 +32,6 @@ service:
         bind:
           port: 3000
           mode: http
-  resources:
-    min_replicas: 1
-    max_replicas: 1
-    limits:
-      cpu: 500m
-      memory: 512Mi
   probes:
     startup:                # Grafana takes a few seconds to open its database: liveness and readiness wait for it
       type: http

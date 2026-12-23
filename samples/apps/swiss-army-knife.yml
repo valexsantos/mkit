@@ -2,6 +2,16 @@
 service:
   name: swiss-army-knife
   image: leodotcloud/swiss-army-knife
+  tags: [test, tools]
+  resources:
+    min_replicas: 1
+    max_replicas: 1
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi
   command: swiss-army-knife
   ingress:
     frontend:
@@ -20,12 +30,6 @@ service:
         mode: http
         options:
         - no-check   # this service has no port to serve: the ingress is only a placeholder (it is mandatory), nothing answers here
-  resources:
-    min_replicas: 1
-    max_replicas: 1
-    limits:
-      cpu: 500m
-      memory: 512Mi
   volumes: []
   environment:
     LOG4J_LEVEL: WARN

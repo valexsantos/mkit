@@ -3,10 +3,19 @@ service:
   name: kafka-cluster
   network: kafka-cluster
   image: confluentinc/cp-kafka:7.1.6
+  tags: [kafka, messaging]
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      cpu: 1000m
+      memory: 768Mi
   volumes:
   - volume://kafka_cluster_secrets:/etc/kafka/secrets
   - volume://kafka_cluster_data:/var/lib/kafka/data
   environment:
+    KAFKA_HEAP_OPTS: -Xmx512M -Xms512M
     KAFKA_BROKER_ID: 1
     KAFKA_ZOOKEEPER_CONNECT: kafka-zookeeper:2181
     KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
