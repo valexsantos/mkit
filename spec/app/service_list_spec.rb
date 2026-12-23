@@ -23,7 +23,7 @@ describe MKIt::ServiceList do
       live
     end
   end
-  FakeService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :autoscaled, :hpa_enabled) do
+  FakeService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :autoscaled, :hpa_enabled, :tags) do
     def autoscaled?
       autoscaled
     end
@@ -163,6 +163,24 @@ describe MKIt::ServiceList do
       it "formats #{secs}s as #{text}" do
         assert lines([service([pod('p', age: secs)])]).last.end_with?("age=#{text}  up=#{text}")
       end
+    end
+  end
+
+  describe 'tags' do
+    def tagged(tags, id: 1)
+      service([pod('a')], id: id).tap { |srv| srv.tags = tags }
+    end
+
+    it 'has no column when no service has tags' do
+      refute_match(/TAGS/, render([tagged([])]))
+    end
+
+    it 'has a TAGS column when one has them, and a dash for the others' do
+      rows = lines([tagged(%w[load-test kafka]), tagged([], id: 2)]).reject { |l| l.start_with?(' ') }
+
+      assert_match(/PODS\s+TAGS\z/, rows[0])
+      assert_match(/1\/1\s+load-test,kafka\z/, rows[1])
+      assert_match(/1\/1\s+-\z/, rows[2])
     end
   end
 

@@ -31,7 +31,7 @@ describe MKIt::ApiPresenters do
   end
   PResource = Struct.new(:to_h) # the Resource of the database, which tells itself like this
   PVolume = Struct.new(:uri, :name, :path, :read_only)
-  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas, :resource, :volume) do
+  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas, :resource, :volume, :tags) do
     def replicas = min_replicas
 
     def max_replicas = min_replicas + 2
@@ -47,7 +47,14 @@ describe MKIt::ApiPresenters do
   def service(pods, **opts)
     PService.new(opts.fetch(:id, 1), 'web', PLease.new('10.0.0.2'),
                  PIngress.new([PFrontend.new('http', 80, false), PFrontend.new('http', 443, true)]), pods,
-                 opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1), opts[:resource], opts.fetch(:volumes, []))
+                 opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1), opts[:resource], opts.fetch(:volumes, []), opts.fetch(:tags, []))
+  end
+
+  describe 'tags' do
+    it 'tells the tags of the service' do
+      assert_equal %w[load-test kafka], described_class.service(service([pod], tags: %w[load-test kafka]), now: NOW_P)['tags']
+      assert_equal [], described_class.service(service([pod]), now: NOW_P)['tags']
+    end
   end
 
   describe 'what is not known' do

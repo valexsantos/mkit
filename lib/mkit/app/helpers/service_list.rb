@@ -4,7 +4,7 @@ require 'mkit/app/helpers/api_presenters'
 
 module MKIt
   # Text output of `mkit ps` / `mkit status`: one aligned line per service (id, name, addr, ports, status and
-  # ready/total pods), each followed by one indented line per pod with its state.
+  # ready/total pods, and its tags when any of the services has them), each followed by one indented line per pod with its state.
   class ServiceList
     HEAD = %w[ID NAME ADDR PORTS STATUS PODS].freeze
     INDENT = '      '
@@ -26,7 +26,7 @@ module MKIt
 
     # the header, then each service line followed by the lines of its pods
     def lines
-      head, *services = aligned([HEAD, *@services.map { |srv| service_fields(srv) }])
+      head, *services = aligned([header, *@services.map { |srv| service_fields(srv) }])
       pods = pod_lines
       [head, *@services.zip(services).flat_map { |srv, line| [line, *pods.shift(srv.pod.size)] }]
     end
@@ -42,7 +42,22 @@ module MKIt
     end
 
     def service_fields(srv)
-      [srv.id.to_s, srv.name.to_s, srv.lease&.ip || '-', ports(srv), service_status(srv), ready_count(srv.pod, srv)]
+      fields = [srv.id.to_s, srv.name.to_s, srv.lease&.ip || '-', ports(srv), service_status(srv), ready_count(srv.pod, srv)]
+      tagged? ? fields << (tags_of(srv).join(',').then { |t| t.empty? ? '-' : t }) : fields
+    end
+
+    def header
+      tagged? ? HEAD + ['TAGS'] : HEAD
+    end
+
+    # the column of the tags is there only when a service in the list has tags
+    def tagged?
+      @tagged = @services.any? { |srv| tags_of(srv).any? } if @tagged.nil?
+      @tagged
+    end
+
+    def tags_of(srv)
+      Array(srv.tags)
     end
 
     def ports(srv)

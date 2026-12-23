@@ -79,8 +79,9 @@ class ApiController < MKIt::Server
     ).to_s
   end
 
+  # ?tag=a,b: only the services that have every one of the tags
   get "#{PREFIX}/services" do
-    json(services.map { |srv| present(srv) })
+    json((params[:tag] ? Service.tagged(params[:tag]) : services).map { |srv| present(srv) })
   end
 
   get "#{PREFIX}/services/:id" do
@@ -102,7 +103,14 @@ class ApiController < MKIt::Server
   put "#{PREFIX}/services/:id" do
     srv = find_service
     srv.update!(service_yaml)
-    json(present(srv), 202)
+    json(present(srv).merge('tags_removed' => srv.removed_tags.to_a), 202)
+  end
+
+  # { "add": ["a"], "remove": ["b"] }, any of them (a list, or a text "a,b"): no new version, the pods do not change
+  put "#{PREFIX}/services/:id/tags" do
+    srv = find_service
+    srv.retag!(**tags_body)
+    json(present(srv))
   end
 
   # asynchronous too: the pods and the proxy config go in the job

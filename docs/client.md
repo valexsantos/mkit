@@ -38,7 +38,7 @@ A `<service>` is the id or the name of a service.
 | command | |
 |---|---|
 | `mkit init` | initializes the client and prints its client id |
-| `mkit ps [service]` / `mkit status [service]` | the services with their pods |
+| `mkit ps [service] [--tag <tag>[,<tag>...]]` / `mkit status ...` | the services with their pods; with `--tag`, only the ones that have all of the [tags](service.md#tags) (a `TAGS` column shows when any of them has tags) |
 | `mkit create <service.yaml>` | creates a service |
 | `mkit update <service.yaml>` | updates a service: a new version, and its pods are replaced one at a time |
 | `mkit get <service> [-y\|-j\|-t] [-d]` | prints the definition of a service (yaml by default, `-j` json, `-t` as `mkit ps`). `-d` adds what changes while it runs |
@@ -48,6 +48,7 @@ A `<service>` is the id or the name of a service.
 | `mkit rollout <service>` | replaces every pod by a new one, one at a time and without a cut |
 | `mkit rm <service>` | removes a service |
 | `mkit scale <service> [replicas] [--min <n>] [--max <n>]` | changes the number of pods (between the min and the max of the service; to stop a service use `stop`), which turns its autoscaler off, and/or the bounds the autoscaler keeps it in (until the next update). The missing pods are created; the ones in excess are retired one at a time, with the drain. A stopped service only gets the number, and has it when it starts. See [scaling](rollouts.md#mkit-scale) |
+| `mkit tag <service> <tag>[,<tag>...]`, `mkit untag <service> <tag>[,<tag>...]` | adds or removes [tags](service.md#tags), with no new version; the pods do not change |
 | `mkit hpa <on\|off\|status> <service>` | turns the [autoscaler](autoscaling.md) of a service on or off (it needs an `autoscale` block), or says what it sees (the CPU of its pods against the target) and wants. `mkit scale <service> <replicas>` turns it off |
 | `mkit rm-pod <service> <pod> [-k\|--kill]` | removes a pod (the name `mkit ps` shows) without losing requests: a new pod comes first and the old one leaves with the drain. `-k` / `--kill` removes it now, with no drain and no time to exit; the service gets a new one, see [restart loops and replicas](probes.md#restart-loops-and-replicas) |
 | `mkit logs <service> [-p <pod>] [-f] [-n <lines>] [-t]` | the logs of a pod (the first by default). `-f` follows, `-n` lines from the end (10), `-t` timestamps |

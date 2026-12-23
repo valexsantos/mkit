@@ -47,7 +47,7 @@ module MKIt
       body = request_data[:body]
 
       unless request[:params].nil? || request[:params].empty?
-        uri = uri + '?' + request[:params].map { |k| "#{k}=#{request_data[k]}" }.join('&')
+        uri = uri + '?' + URI.encode_www_form(request[:params].map { |k| [k, request_data[k].to_s] })
       end
       uri = ERB.new(uri).result_with_hash(request_data)
       # puts "Request URI: #{uri}"

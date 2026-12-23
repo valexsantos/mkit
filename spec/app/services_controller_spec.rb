@@ -23,6 +23,7 @@ require_relative '../../db/migrate/024_pod_ready_at'
 require_relative '../../db/migrate/020_service_desired_state'
 require_relative '../../db/migrate/022_service_autoscale'
 require_relative '../../db/migrate/023_service_autoscale_config'
+require_relative '../../db/migrate/028_service_tags'
 
 ActiveRecord::Schema.define do
   create_table :services, force: true do |t|
@@ -59,6 +60,7 @@ ServiceTermination.new.up
 ServiceDesiredState.new.up
 ServiceAutoscale.new.up
 ServiceAutoscaleConfig.new.up
+ServiceTags.new.up
 Service.reset_column_information
 WorkflowRun.reset_column_information
 
@@ -123,6 +125,51 @@ describe ServicesController do
 
       assert_equal 404, last_response.status
       assert_equal "Couldn't find Service 'none'\n", last_response.body
+    end
+  end
+
+  describe 'the tags of a service' do
+    before do
+      MKIt::Config.stubs(:config_file).returns(self.class.config_file.path)
+      MKIt::Readiness.stubs(:current).returns(stub(ready?: true, notice: nil))
+      header 'X-API-KEY', KEY
+      Pod.delete_all
+      Service.delete_all
+      @srv = Service.create!(name: 'web', version: 1, tags: %w[old])
+      MKIt::ServiceList.stubs(:new).returns(stub(to_s: "ID  NAME\n"))
+    end
+
+    it 'adds and removes the tags of the service' do
+      put '/services/web/tags?add=load-test,kafka&remove=old'
+
+      assert_equal 200, last_response.status
+      assert_equal %w[load-test kafka], @srv.reload.tags
+    end
+
+    it 'answers 400 for a tag that is not valid, and keeps the ones it had' do
+      put '/services/web/tags?add=Not%20Valid'
+
+      assert_equal 400, last_response.status
+      assert_equal %w[old], @srv.reload.tags
+    end
+
+    it 'says the tags an update without them removed' do
+      @srv.stubs(:update!)
+      @srv.stubs(:removed_tags).returns(%w[old])
+      Service.stubs(:find_by_name).with('web').returns(@srv)
+      file = Tempfile.new(['web', '.yml']).tap { |f| f.write("service:\n  name: web\n"); f.flush }
+      put '/services/web', file: Rack::Test::UploadedFile.new(file.path, 'text/yaml')
+
+      assert_equal "tags removed: old\nID  NAME\n", last_response.body
+    end
+
+    it 'lists only the services that have the tags' do
+      Service.create!(name: 'other', version: 1)
+      MKIt::ServiceList.unstub(:new)
+      MKIt::ServiceList.expects(:new).with { |list, **| list.map(&:name) == %w[web] }.returns(stub(to_s: "ok\n"))
+      get '/services?tag=old'
+
+      assert_equal 200, last_response.status
     end
   end
 
