@@ -42,11 +42,11 @@ A `<service>` is the id or the name of a service.
 | `mkit create <service.yaml>` | creates a service |
 | `mkit update <service.yaml>` | updates a service: a new version, and its pods are replaced one at a time |
 | `mkit get <service> [-y\|-j\|-t] [-d]` | prints the definition of a service (yaml by default, `-j` json, `-t` as `mkit ps`). `-d` adds what changes while it runs |
-| `mkit start <service>` | starts a service, repairing what is missing |
-| `mkit stop <service>` | stops a service. It stays stopped |
-| `mkit restart <service>` | stops and starts it |
+| `mkit start <service>` | starts a service, repairing what is missing. `mkit start --tag a,b`: every service that has all of the [tags](service.md#tags) |
+| `mkit stop <service>` | stops a service. It stays stopped. `--tag a,b`: [every service with the tags](#by-tag) |
+| `mkit restart <service>` | stops and starts it. `--tag a,b`: [every service with the tags](#by-tag) |
 | `mkit rollout <service>` | replaces every pod by a new one, one at a time and without a cut |
-| `mkit rm <service>` | removes a service |
+| `mkit rm <service>` | removes a service. `--tag a,b`: [every service with the tags](#by-tag) |
 | `mkit scale <service> [replicas] [--min <n>] [--max <n>]` | changes the number of pods (between the min and the max of the service; to stop a service use `stop`), which turns its autoscaler off, and/or the bounds the autoscaler keeps it in (until the next update). The missing pods are created; the ones in excess are retired one at a time, with the drain. A stopped service only gets the number, and has it when it starts. See [scaling](rollouts.md#mkit-scale) |
 | `mkit tag <service> <tag>[,<tag>...]`, `mkit untag <service> <tag>[,<tag>...]` | adds or removes [tags](service.md#tags), with no new version; the pods do not change |
 | `mkit hpa <on\|off\|status> <service>` | turns the [autoscaler](autoscaling.md) of a service on or off (it needs an `autoscale` block), or says what it sees (the CPU of its pods against the target) and wants. `mkit scale <service> <replicas>` turns it off |
@@ -120,6 +120,27 @@ $ echo $?
 ```
 
 When the server said nothing readable, it prints the status (`404 Not Found`).
+
+### By tag
+
+`mkit start|stop|restart|rm --tag <tag>[,<tag>...]` does the operation on **every service that has all of the** [tags](service.md#tags)
+(`--tag load-test,kafka` is both), instead of one service:
+
+```
+$ mkit stop --tag load-test
+2 service(s) with all of the tags load-test:
+  consumer  RUNNING  3 pod(s)
+  producer  RUNNING  1 pod(s)
+Stop them? [y/N] y
+  consumer: ok
+  producer: ok
+stop: 2 of 2 stopped
+```
+
+It lists the services first. `stop`, `restart` and `rm` ask before they go on (anything but `y` or `yes` does nothing), and `-y` /
+`--yes` answers for you; without a terminal to ask in (a pipe, a script) they refuse unless `-y` is there. `start` asks nothing. A tag
+that no service has is an error (`1`), and so is a service that fails: it is said, the others go on, and the exit code is `1`. A service
+and `--tag` together are refused. This is a command line thing only: the dashboard works on one service at a time.
 
 ## See also
 

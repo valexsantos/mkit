@@ -74,6 +74,28 @@ describe CommandParser do
     end
   end
 
+  describe 'start, stop, restart and rm by tag' do
+    it 'take a service as always' do
+      parsed = parser.parse(%w[stop web])
+
+      assert_equal :put, parsed[:request][:verb].to_sym
+      assert_equal({ id: 'web' }, parsed[:data])
+    end
+
+    it 'take --tag instead of a service, and -y or --yes' do
+      %w[-y --yes].each do |yes|
+        parsed = parser.parse(['rm', '--tag', 'load-test,kafka', yes])
+
+        assert_equal :delete, parsed[:request][:verb].to_sym
+        assert_equal({ tag: 'load-test,kafka', yes: 'true' }, parsed[:data])
+      end
+    end
+
+    it 'start has no -y: it asks nothing' do
+      assert_equal({ tag: 'a' }, parser.parse(%w[start --tag a])[:data])
+    end
+  end
+
   describe 'scale' do
     it 'puts the number of pods of the service' do
       parsed = parser.parse(%w[scale web 4])

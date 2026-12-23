@@ -17,6 +17,7 @@ require 'mkit/client/connection_failed'
 require 'mkit/client/request_failed'
 require 'mkit/client/command_exited'
 require 'mkit/client/vault_command'
+require 'mkit/client/batch_command'
 require 'mkit/config/permissions'
 require 'mkit/version'
 
@@ -157,6 +158,25 @@ class MKItClient
   end
 
   # mkit vault <set|get|ls|rm|test> ...: see MKIt::VaultCommand
+  # start, stop, restart and rm take a service, or --tag: every service that has all of the tags (see MKIt::BatchCommand)
+  %w[start stop restart rm].each do |operation|
+    define_method(operation) { |request, request_data = {}| operate(operation, request, request_data) }
+  end
+
+  def operate(operation, request, request_data)
+    tags = request_data[:tag]
+    command = @parser.find_command(operation)
+    raise InvalidParametersException.new('Give a service or --tag, not both.', command) if tags && request_data[:id]
+    raise InvalidParametersException.new('Missing mandatory parameter: id', command) unless tags || request_data[:id]
+
+    unless tags
+      request[:params]&.delete(:yes) # -y is for --tag: the server has nothing to do with it
+      return request(request, request_data)
+    end
+    MKIt::BatchCommand.new(http: method(:request)).run(operation, tags, yes: request_data[:yes] == 'true')
+    nil
+  end
+
   def vault(request, request_data = {})
     http_request, data = MKIt::VaultCommand.new.build(request[:verb], request_data)
     request(http_request, data)
