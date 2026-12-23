@@ -8,12 +8,12 @@ service:
     min_replicas: 1
     requests:
       cpu: 500m
-      memory: 1536Mi
+      memory: 1Gi
     limits:
-      cpu: 2000m
-      memory: 1536Mi
+      cpu: 1000m
+      memory: 1Gi
   environment:
-    INSTALL4J_ADD_VM_PARAMS: -Xms768m -Xmx768m -XX:MaxDirectMemorySize=512m  # the default heap is 2.7g
+    INSTALL4J_ADD_VM_PARAMS: -Xms512m -Xmx512m -XX:MaxDirectMemorySize=256m  # the default heap is 2.7g
   volumes:
   - volume://nexus_data:/nexus-data
   ingress:
