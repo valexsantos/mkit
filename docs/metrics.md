@@ -32,6 +32,9 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_service_tag` | `service`, `tag` | 1 for each [tag](service.md#tags) of a service (a service without tags has none): it is not a label of the other series, so a tag does not multiply them; [join it](#tags-of-a-service) to the ones you want |
 | `mkit_pods` | `phase` | pods by [phase](probes.md#phases) |
 | `mkit_pod_restarts_total` | `service`, `pod` | restarts of a pod (a counter) |
+| `mkit_service_restarts_total` | `service`, `reason` | restarts of the pods of a service by why the container ended: `liveness`, `startup` (a [probe](probes.md) failed), `oom` (the kernel killed it for its memory), `crash` (it ended with a code that is not 0), `exit` (it ended with 0), `requested` (mkit stopped it: `mkit stop`, `restart`) or `unknown` ([why](#why-a-pod-restarts)). Kept by service, so a rollout does not lose it |
+| `mkit_pod_last_exit_code` | `service`, `pod` | the exit code of the last time the container of a pod ended (no sample before it ended once) |
+| `mkit_pod_time_to_ready_seconds` | `service`, `pod` | seconds the pod took to be ready since its container started (no sample while it is not ready) |
 | `mkit_pod_cpu_usage_seconds_total` | `service`, `pod` | the CPU the container of a pod has used, in seconds (a counter: `rate()` of it is the cores in use) |
 | `mkit_pod_memory_usage_bytes` | `service`, `pod` | the memory the container holds, without the cache the kernel can take back |
 | `mkit_pod_memory_limit_bytes` | `service`, `pod` | the memory limit of the service of the pod; a service without one has none, and the pod has no sample |
@@ -79,6 +82,23 @@ the runtime, and there is nothing to configure:
 A pod with no CPU limit has no quota, so no counters. `rate(mkit_pod_cpu_throttled_periods_total[5m]) /
 rate(mkit_pod_cpu_periods_total[5m])` is the share of time a pod was held back. `mkit_pod_cpu_saturation_ratio` says the same without
 them (the CPU in use over the limit: near 1 it is held back), on any runtime.
+
+### Why a pod restarts
+
+`mkit_pod_restarts_total` says how many times, `mkit_service_restarts_total{reason}` says why, and `mkit_pod_last_exit_code` says the code of the
+last one. The reason is the one of the container that ended, and it counts when the pod starts again:
+
+- `liveness` and `startup`: the probe failed and mkit stopped the container. This wins over what the exit code says (a container that
+  does not stop in time is killed, and ends with 137).
+- `oom`: the container was killed for passing its memory limit. Docker says it (`OOMKilled`). **Podman does not** (4.9: `OOMKilled` is
+  false, no event, and the cgroup goes with the container), so for a container that ended with 137 mkitd reads the log of the kernel
+  (`/dev/kmsg`: the `oom-kill:` line has the id of the container). That needs the permission to read it, which mkitd has as `root`; without
+  it the restart is a `crash` with code 137.
+- `crash` and `exit`: it ended by itself, with a code that is not 0 or with 0.
+- `requested`: mkit stopped it (`mkit stop` and `start`, `mkit restart`).
+- `unknown`: nobody saw it end (the daemon was down).
+
+`increase(mkit_service_restarts_total{reason="oom"}[1h]) > 0` is the alert that says a service needs more memory.
 
 ### Tags of a service
 

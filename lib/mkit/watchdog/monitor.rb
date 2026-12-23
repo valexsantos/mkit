@@ -131,11 +131,13 @@ module MKIt
         kind = probe.kind.to_sym
         MKItLogger.info("pod #{pod.name} #{kind} #{change}#{": #{tracker.last_message}" unless healthy}")
         pod.apply_probe(kind, healthy, tracker.last_message)
-        halt(pod) if HALTING.include?(kind) && !healthy
+        halt(pod, kind) if HALTING.include?(kind) && !healthy
         pod.sync(@containers.find(pod.name))
       end
 
-      def halt(pod)
+      # the reason is noted now: the container ends later, and the restart counts the reason the probe gave
+      def halt(pod, kind)
+        pod.note_exit(kind.to_s)
         MkitJob.publish(topic: :halt_pod, service_id: pod.service_id, pod_id: pod.id)
       end
     end

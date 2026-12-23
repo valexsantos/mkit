@@ -44,6 +44,7 @@ class Service < ActiveRecord::Base
   before_destroy :clean_up
 
   serialize :tags, coder: JSON
+  serialize :restart_reasons, coder: JSON
   # the tags a definition left out (an update without `tags` removes them): the answer of an update says so
   attr_reader :removed_tags
 
@@ -174,6 +175,16 @@ class Service < ActiveRecord::Base
   def configure_termination(config)
     MKIt::Termination.validate(config)
     MKIt::Termination::KEYS.each { |key| self[key] = config[key] }
+  end
+
+  # A pod of the service restarted for this reason (Pod::EXIT_REASONS): the counts are kept, so they outlive the pods
+  # that a rollout replaces.
+  def count_restart(reason)
+    with_lock do
+      counts = self.restart_reasons.dup
+      counts[reason] = counts.fetch(reason, 0) + 1
+      update_column(:restart_reasons, counts)
+    end
   end
 
   # `tags` of the definition: it is the whole list, so a definition without them removes the ones the service had

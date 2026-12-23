@@ -23,6 +23,27 @@ describe MKIt::Metrics do
     MKIt::Metrics.new(**{ services: services, host: host, health: health, database: database, runtime: runtime, uptime: 90 }.merge(over)).to_s
   end
 
+  describe 'why pods restart' do
+    it 'says the last exit code and the time to be ready of each pod, and the restarts of a service by reason' do
+      text = metrics(services: [services.first.merge('restart_reasons' => { 'liveness' => 2, 'oom' => 1 },
+                                                    'pods' => [pod.merge('last_exit_code' => 137, 'time_to_ready_seconds' => 12.5)])])
+
+      assert_includes text, "# TYPE mkit_service_restarts_total counter\n"
+      assert_includes text, %(mkit_service_restarts_total{service="web",reason="liveness"} 2\n)
+      assert_includes text, %(mkit_service_restarts_total{service="web",reason="oom"} 1\n)
+      assert_includes text, %(mkit_pod_last_exit_code{service="web",pod="web-1"} 137\n)
+      assert_includes text, %(mkit_pod_time_to_ready_seconds{service="web",pod="web-1"} 12.5\n)
+    end
+
+    it 'says nothing for what is not known' do
+      text = metrics
+
+      refute_includes text, 'mkit_service_restarts_total'
+      refute_includes text, 'mkit_pod_last_exit_code'
+      refute_includes text, 'mkit_pod_time_to_ready_seconds'
+    end
+  end
+
   describe 'the tags of a service' do
     it 'says each one as a series of its own with the value 1, to join to the others by service' do
       text = metrics(services: [services.first.merge('tags' => %w[load-test kafka]), services.last.merge('tags' => [])])

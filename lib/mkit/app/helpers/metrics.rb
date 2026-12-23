@@ -78,6 +78,12 @@ module MKIt
       gauge('pods', 'Pods by phase.', counted(all.map { |_, pod| pod['phase'] }, :phase))
       family('mkit_pod_restarts_total', 'counter', 'Times the daemon restarted a pod.',
              all.map { |service, pod| [{ service: service, pod: pod['name'] }, pod['restarts']] })
+      gauge('pod_last_exit_code', 'The exit code of the last time the container of a pod ended.',
+            all.map { |service, pod| [{ service: service, pod: pod['name'] }, pod['last_exit_code']] })
+      gauge('pod_time_to_ready_seconds', 'Seconds a pod took to be ready since its container started (none while it is not).',
+            all.map { |service, pod| [{ service: service, pod: pod['name'] }, pod['time_to_ready_seconds']] })
+      family('mkit_service_restarts_total', 'counter', 'Restarts of the pods of a service, by why the container ended.',
+             @services.flat_map { |s| (s['restart_reasons'] || {}).map { |reason, n| [{ service: s['name'], reason: reason }, n] } })
     end
 
     # what the container of each pod uses; the samples that are nil (no limit, nothing read) are not said

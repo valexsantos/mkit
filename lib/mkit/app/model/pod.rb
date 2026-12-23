@@ -67,7 +67,7 @@ class Pod < ActiveRecord::Base
   # The container started: a start after the first one is a restart. The probes begin again: the pod
   # is not ready until its readiness probe (if the service has one) passes.
   def mark_started
-    self.restart_count += 1 unless self.started_at.nil?
+    count_restart unless self.started_at.nil?
     self.started_at = Time.now
     self.liveness_ok = true
     self.draining = false # it serves again
@@ -95,6 +95,32 @@ class Pod < ActiveRecord::Base
 
   def mark_exited(exit_code)
     self.update(last_exit_code: exit_code)
+  end
+
+  # why a container ended: a failed startup or liveness probe, the runtime saying it ran out of memory, an exit of its own
+  # (a code that is not 0: crash; 0: exit), mkit stopping it (requested: stop, restart, a rollout) or nobody saw it
+  EXIT_REASONS = %w[startup liveness oom crash exit requested unknown].freeze
+
+  # Why the container ended (EXIT_REASONS), kept until the pod starts again: the first one noted counts, except that the
+  # runtime saying it ran out of memory (force) wins over whatever stopped it after.
+  def note_exit(reason, force: false)
+    return if self.exit_reason && !force
+
+    persisted? ? update_column(:exit_reason, reason) : self.exit_reason = reason
+  end
+
+  # A start after the first one: the restart counts, with the reason the container ended (unknown when nobody saw it).
+  def count_restart
+    self.restart_count += 1
+    self.service&.count_restart(self.exit_reason || 'unknown')
+    self.exit_reason = nil
+  end
+
+  # Seconds the pod took to be ready since its container started (nil while it is not ready).
+  def time_to_ready
+    return unless self.ready_at && self.started_at && self.ready_at >= self.started_at
+
+    self.ready_at - self.started_at
   end
 
   # the dns server cannot answer with an empty address
@@ -196,7 +222,8 @@ class Pod < ActiveRecord::Base
 
   # Stops the container but keeps the pod wanted running: the supervisor starts it again (liveness failed).
   # The container has the time its service allows to exit before it is killed.
-  def halt
+  def halt(reason = 'requested')
+    note_exit(reason)
     containers.stop(self.name, **stop_options) if container&.running?
   end
 

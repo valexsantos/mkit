@@ -26,7 +26,7 @@ describe ApiController do
   KEY = 'test-key'
   Frontend = Struct.new(:mode, :port, :ssl) { def ssl? = ssl } unless defined?(Frontend)
   ApiPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
-                      :creation_error, :crash_count, :pod_id) do
+                      :creation_error, :crash_count, :pod_id, :last_exit_code, :time_to_ready) do
     def restart_loop? = false
     def kill! = nil
     def ready? = ready
@@ -34,7 +34,7 @@ describe ApiController do
   end
   ApiVolume = Struct.new(:name, :ctype)
   ApiService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :image, :volume, :pods_network, :min_replicas,
-                          :resource, :tags) do
+                          :resource, :tags, :restart_reasons) do
     def replicas = min_replicas
 
     def max_replicas = min_replicas
@@ -74,7 +74,7 @@ describe ApiController do
 
   def service(id: 1, name: 'web', image: 'nginx:1.25', pods: [pod], volumes: [], network: 'mkit', tags: [])
     ApiService.new(id, name, Lease.new('10.0.0.2'), Ingress.new([Frontend.new('http', 80, false)]), pods, 'RUNNING',
-                   image, volumes, network, 1, nil, tags)
+                   image, volumes, network, 1, nil, tags, {})
   end
 
   def authorized

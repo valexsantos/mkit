@@ -110,16 +110,18 @@ and says so in `docker`.
   "status": "RUNNING", "replicas": 1, "pods_ready": 1, "pods_total": 1, "pods_in_loop": 0, "hpa": null,
   "resources": { "min_replicas": 1, "max_replicas": 1, "requests": { "cpu": "250m" }, "limits": { "memory": "256Mi" } },
   "volumes": [{ "uri": "volume://data:/data:ro", "name": "data", "path": "/data", "read_only": true }],
+  "tags": ["test"], "restart_reasons": { "liveness": 1 },
   "pods": [{
     "name": "ba4ef6f1d033", "phase": "RUNNING", "ready": true, "ip": "172.17.0.4", "restarts": 0,
     "crash_count": 0, "restart_loop": false, "created_at": "2026-11-30T11:57:00Z", "started_at": "2026-11-30T11:58:00Z",
-    "age_seconds": 180, "up_seconds": 120, "next_restart_at": null, "creation_error": null
+    "age_seconds": 180, "up_seconds": 120, "next_restart_at": null, "creation_error": null,
+    "last_exit_code": 137, "time_to_ready_seconds": 1.5
   }]
 }
 ```
 `tags` is the list of its [tags](service.md#tags). `resources` is what the service defined (`requests` and `limits` only have the amounts it gave; the bounds are always there), `volumes` its volumes (`name` is where it comes from, `path` where it goes in the container). `phase` is `CREATING`, `STARTING`, `RUNNING`, `RESTARTING`, `STOPPED` or `FAILED`. `up_seconds` is the time since the
 container last started, `null` while it is not running. `next_restart_at` is only there while the supervisor waits to
-restart the pod, `replicas` is the number of pods the service wants (`pods_total` is the number it has, which differs while a pod is replaced or retired), `max_replicas` is the most pods it may keep, `restart_loop` is true after 3 crashes in a row (`crash_count`), `creation_error` when the container could not be created. `hpa` is `null` for a service without an `autoscale` block, and for the others what `GET /api/v1/services/:id/hpa` says (`enabled`, `current`, `desired`, `min`, `max`, `target`, `utilization`, `last_scaled_at`, `warnings`).
+restart the pod, `replicas` is the number of pods the service wants (`pods_total` is the number it has, which differs while a pod is replaced or retired), `max_replicas` is the most pods it may keep, `restart_loop` is true after 3 crashes in a row (`crash_count`), `creation_error` when the container could not be created. `restart_reasons` is how many times its pods restarted, by [why](metrics.md#why-a-pod-restarts), `last_exit_code` the code of the last time a container ended (`null` before) and `time_to_ready_seconds` how long it took to be ready since it started (`null` while it is not). `hpa` is `null` for a service without an `autoscale` block, and for the others what `GET /api/v1/services/:id/hpa` says (`enabled`, `current`, `desired`, `min`, `max`, `target`, `utilization`, `last_scaled_at`, `warnings`).
 
 #### Prune
 The runtime only knows containers, so it takes the image or the volume of a service that is merely stopped for unused.

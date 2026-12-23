@@ -21,7 +21,8 @@ module MKIt
         'status' => known ? srv.status : UNKNOWN,
         'replicas' => srv.replicas, 'max_replicas' => srv.max_replicas, 'pods_ready' => known ? pods.count(&:ready?) : 0, 'pods_total' => pods.size,
         'pods_in_loop' => pods.count(&:restart_loop?), 'hpa' => hpa, 'pods' => pods.map { |p| pod(p, now: now, known: known) },
-        'resources' => resources(srv), 'volumes' => srv.volume.map { |v| service_volume(v) }, 'tags' => srv.tags
+        'resources' => resources(srv), 'volumes' => srv.volume.map { |v| service_volume(v) }, 'tags' => srv.tags,
+        'restart_reasons' => srv.restart_reasons
       }
     end
 
@@ -39,7 +40,8 @@ module MKIt
         'name' => pod.name, 'phase' => known ? pod.phase : UNKNOWN, 'ready' => known && pod.ready? ? true : false,
         'ip' => pod.ip,
         'restarts' => pod.restart_count, 'crash_count' => pod.crash_count, 'restart_loop' => pod.restart_loop?,
-        'creation_error' => pod.creation_error
+        'creation_error' => pod.creation_error, 'last_exit_code' => pod.last_exit_code,
+        'time_to_ready_seconds' => pod.time_to_ready&.round(3)
       }.merge(pod_times(pod, now))
     end
 
