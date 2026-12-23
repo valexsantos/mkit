@@ -278,6 +278,15 @@ main.stale { opacity: 0.55; }
 .clip { display: inline-block; max-width: 53ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .chips { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .chips > span { overflow-wrap: anywhere; }
+.tag-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0 18px; }
+.tag-chip { font: inherit; font-size: 11px; line-height: 1.5; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink-2); cursor: pointer; }
+button.tag-chip:hover { color: var(--series); border-color: var(--series); }
+.tag-chip.editable { display: inline-flex; align-items: center; gap: 2px; cursor: default; padding-right: 2px; }
+.tag-remove { font: inherit; line-height: 1; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 5px; border-radius: 999px; }
+.tag-remove:hover { color: var(--ink); }
+.tags-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tag-input { font: inherit; font-size: 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 1px 10px; width: 12ch; }
+.tag-input::placeholder { color: var(--ink-2); opacity: 1; }
 .ports { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; }
 /* services table: Address takes the free width (its ports wrap there), Service has a minimum and wraps its name, the others hug their content */
 @media (min-width: 641px) {
