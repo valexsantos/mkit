@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'mkit/version'
+require 'mkit/hpa/policy'
 
 module MKIt
   # What GET /metrics says, in the text format of Prometheus (version 0.0.4). It is made of the plain hashes the API
@@ -13,15 +14,19 @@ module MKIt
     # ApiPresenters.system, nil when the runtime does not answer; uptime in seconds. What the pods use comes from the
     # collector (MKIt::Collector): readings are its Readings, age the seconds since it read, utilization the CPU in use
     # over the requested of each service ({ name => ratio or nil }), replicas { name => { min:, max:, desired: } }, hpa { name => 1 or 0 } for
-    # the services that have an autoscaler (1: on).
+    # the services that have an autoscaler (1: on). autoscaler: what it found of each service that has it on ({ name =>
+    # HPA::Policy::Observation }), targets { name => the CPU target as a ratio } for the ones that have the block.
     # rubocop:disable Metrics/ParameterLists -- each one is a different source of the picture, injected to be tested
-    def initialize(services:, host:, health:, database:, runtime:, uptime:, readings: [], age: nil, utilization: {}, replicas: {}, hpa: {})
+    def initialize(services:, host:, health:, database:, runtime:, uptime:, readings: [], age: nil, utilization: {}, replicas: {}, hpa: {},
+                   autoscaler: {}, targets: {})
       @services = services
       @readings = readings
       @age = age
       @utilization = utilization
       @replicas = replicas
       @hpa = hpa
+      @autoscaler = autoscaler
+      @targets = targets
       @host = host
       @health = health
       @database = database
@@ -40,6 +45,7 @@ module MKIt
       pod_resources
       pod_throttling
       service_scale
+      autoscaler
       collector
       loops
       jobs
@@ -78,6 +84,10 @@ module MKIt
       gauge('pods', 'Pods by phase.', counted(all.map { |_, pod| pod['phase'] }, :phase))
       family('mkit_pod_restarts_total', 'counter', 'Times the daemon restarted a pod.',
              all.map { |service, pod| [{ service: service, pod: pod['name'] }, pod['restarts']] })
+      gauge('pod_time_to_ready_seconds', 'Seconds a pod took to be ready since its container started (none while it is not).',
+            all.map { |service, pod| [{ service: service, pod: pod['name'] }, pod['time_to_ready_seconds']] })
+      family('mkit_service_restarts_total', 'counter', 'Restarts of the pods of a service, by why the container ended.',
+             @services.flat_map { |s| (s['restart_reasons'] || {}).map { |reason, n| [{ service: s['name'], reason: reason }, n] } })
     end
 
     # what the container of each pod uses; the samples that are nil (no limit, nothing read) are not said
@@ -120,6 +130,22 @@ module MKIt
             @replicas.flat_map { |service, range| range.map { |kind, value| [{ service: service, kind: kind }, value] } })
       gauge('service_hpa_enabled', '1 when the autoscaler of a service is on, 0 when it is off.',
             @hpa.map { |service, enabled| [{ service: service }, enabled] })
+    end
+
+    # what the autoscaler is doing and why (see docs/autoscaling.md); only for the services that have it on
+    def autoscaler
+      gauge('hpa_target_ratio', 'The CPU the autoscaler of a service aims at, over what its pods requested (1: all of it).',
+            @targets.map { |service, ratio| [{ service: service }, ratio] })
+      gauge('hpa_state', 'What the autoscaler of a service is doing: 1 for the state it is in, 0 for the others.',
+            @autoscaler.flat_map { |service, found| states(service, found) })
+      gauge('hpa_recommended_replicas', 'The pods the CPU asks for, before the windows hold it (none without a reading).',
+            @autoscaler.map { |service, found| [{ service: service }, found.recommended] })
+      gauge('hpa_blocked_seconds', 'Seconds the autoscaler of a service still waits before it acts on what it wants.',
+            @autoscaler.map { |service, found| [{ service: service }, found.blocked_seconds&.round(1)] })
+    end
+
+    def states(service, found)
+      HPA::Policy::STATES.map { |state| [{ service: service, reason: state }, state == found.state ? 1 : 0] }
     end
 
     def collector

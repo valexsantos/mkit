@@ -1,5 +1,6 @@
 require 'mkit/status'
 require 'mkit/container/registry'
+require 'mkit/container/kernel_oom'
 require 'mkit/pods/pod_reconciler'
 
 module MKIt
@@ -17,8 +18,11 @@ module MKIt
     SIGNAL_EXIT_CODES = [137, 143].freeze
 
     # runtime: MKIt::RuntimeHealth, which says when the runtime comes up (an epoch begins)
-    def initialize(runtime:, api: Container::Registry.api, reconciler: PodReconciler.new(containers: api.containers))
+    # kernel_oom: says whether the kernel killed a container for its memory (what the runtime does not always tell)
+    def initialize(runtime:, api: Container::Registry.api, reconciler: PodReconciler.new(containers: api.containers),
+                   kernel_oom: Container::KernelOom.new)
       @api = api
+      @kernel_oom = kernel_oom
       @reconciler = reconciler
       @runtime = runtime
       @queue = Queue.new
@@ -61,7 +65,7 @@ module MKIt
       when :start then pod_started(pod, event.container_id)
       when :die then pod_died(pod, event)
       when :destroy then pod_gone(pod)
-      when :oom then MKItLogger.error("pod #{pod.name} ran out of memory (see its memory limit in resources)")
+      when :oom then pod_out_of_memory(pod)
       when *STATUS_ACTIONS then pod.service.update_status!
       else MKItLogger.debug("\t#{event.kind} #{event.action} <<TODO>>")
       end
@@ -89,27 +93,47 @@ module MKIt
       pod.service.update_status!
     end
 
+    def pod_out_of_memory(pod)
+      MKItLogger.error("pod #{pod.name} ran out of memory (see its memory limit in resources)")
+      pod.note_exit('oom', force: true)
+    end
+
     # the container ended: it is no longer live nor ready
     def pod_died(pod, event)
       info = @api.containers.find(event.container_id)
       code = event.exit_code || info&.exit_code
-      report_exit(pod, code, info)
+      oom = out_of_memory?(code, info, event.container_id)
+      report_exit(pod, code, info, oom)
+      pod.note_exit(oom ? 'oom' : exit_reason(code), force: oom)
       pod.mark_exited(code)
       pod.sync(info)
       pod.service.update_status!
     end
 
-    # Explains why a container ended: exit code, oom, runtime error and its last output.
-    def report_exit(pod, code, info)
-      return MKItLogger.info("pod #{pod.name} exited with code 0") if code.to_i.zero? && !info&.oom_killed?
+    # the runtime said so, or the container was killed (137) and the kernel log says it was for its memory
+    def out_of_memory?(code, info, container_id)
+      return true if info&.oom_killed?
 
-      message = exit_message(pod, code, info)
-      SIGNAL_EXIT_CODES.include?(code) && !info&.oom_killed? ? MKItLogger.warn(message) : MKItLogger.error(message)
+      code.to_i == 137 && @kernel_oom.killed?(container_id)
     end
 
-    def exit_message(pod, code, info)
+    # what a container that ended by itself says of why: a code that is not 0 (crash) or 0 (a process that ended). Whoever
+    # stopped it (a probe, mkit) noted it first and keeps the reason; out of memory wins over them.
+    def exit_reason(code)
+      code.to_i.zero? ? 'exit' : 'crash'
+    end
+
+    # Explains why a container ended: exit code, oom, runtime error and its last output.
+    def report_exit(pod, code, info, oom)
+      return MKItLogger.info("pod #{pod.name} exited with code 0") if code.to_i.zero? && !oom
+
+      message = exit_message(pod, code, info, oom)
+      SIGNAL_EXIT_CODES.include?(code) && !oom ? MKItLogger.warn(message) : MKItLogger.error(message)
+    end
+
+    def exit_message(pod, code, info, oom)
       lines = ["pod #{pod.name} died with exit code #{code}"]
-      lines << 'killed by the runtime: out of memory' if info&.oom_killed?
+      lines << 'killed for passing its memory limit: out of memory' if oom
       lines << "runtime error: #{info.error}" if info&.error
       output = last_output(pod.name)
       lines << "last output:\n#{output}" unless output.empty?

@@ -30,7 +30,7 @@ describe MKIt::Watchdog::Monitor do
   def pod(probes, started_at: t0, id: 1, startup_ok: true)
     service = stub(probes: probes)
     stub("pod #{id}", id: id, name: 'web', service_id: 9, ip: '10.0.0.5', started_at: started_at, service: service, startup_ok: startup_ok,
-                      apply_probe: true, sync: true)
+                      apply_probe: true, sync: true, note_exit: true)
   end
 
   before do
@@ -128,6 +128,7 @@ describe MKIt::Watchdog::Monitor do
       pods << p1
       http.stubs(:call).returns(down)
       p1.expects(:apply_probe).with(:liveness, false, 'http /health answered 503')
+      p1.expects(:note_exit).with('liveness') # the restart counts the reason the probe gave
       MkitJob.expects(:publish).with(topic: :halt_pod, service_id: 9, pod_id: 1)
       monitor.tick(t0)
       monitor.tick(t0 + 10)

@@ -62,6 +62,11 @@ module MKIt
       srvs.select(&:autoscaled?).to_h { |srv| [srv.name, srv.hpa_enabled ? 1 : 0] }
     end
 
+    # { service name => the CPU it aims at, as a ratio of the request (0.7 for 70 %) } for the services that have an autoscale block
+    def hpa_targets_of(srvs)
+      srvs.select(&:autoscaled?).to_h { |srv| [srv.name, srv.autoscale.target / 100.0] }
+    end
+
     # the YAML of a service in the body of the request (what `mkit create` reads from a file)
     def service_yaml
       yaml = YAML.safe_load(request.body.read.to_s)

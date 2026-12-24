@@ -51,6 +51,23 @@ After a restart of the daemon the history is gone: the windows start again, so n
 what it saw (a quiet first minute is not a reason to shrink). The pods the service keeps (`desired`) stay, they are in the
 database.
 
+## What it is doing
+
+`mkit hpa status` says what it sees and wants. For a graph, `/metrics` says what it is doing and why (see [metrics](metrics.md)):
+
+| state (`mkit_hpa_state{reason}`) | |
+|---|---|
+| `scaling_up`, `scaling_down` | it asked for a new number of pods in this tick |
+| `waiting_window` | the CPU asks for a number, and the windows do not agree yet (or the history is not a whole window, or the last change is too recent to go down): `mkit_hpa_blocked_seconds` says how long is left, when it knows |
+| `steady` | the number it has is the one the CPU asks for (inside the tolerance, or held by `min_replicas` and `max_replicas`) |
+| `no_reading` | the pods have no CPU reading yet (warm-up), so nothing is decided |
+| `busy` | the pods are not what the service wants, or a job is changing them (a rollout, a scale, pods being created or retired) |
+
+`mkit_hpa_recommended_replicas` is what the CPU asks for **before** the windows hold it, next to `mkit_service_replicas{kind="desired"}`
+(what it keeps) and `mkit_hpa_target_ratio` against `mkit_service_cpu_utilization_ratio`: the distance between the two is why it is waiting. How many
+times it scaled in the last hour is `changes(mkit_service_replicas{service="web", kind="desired"}[1h])`. All of this lives in the memory of the
+daemon, as the windows do: it begins again when the daemon does.
+
 ## The operator, and the autoscaler
 
 `mkit scale <service> <replicas>` is the operator taking over: it sets the pods the service keeps (inside its min and max)

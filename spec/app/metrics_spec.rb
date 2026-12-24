@@ -23,6 +23,52 @@ describe MKIt::Metrics do
     MKIt::Metrics.new(**{ services: services, host: host, health: health, database: database, runtime: runtime, uptime: 90 }.merge(over)).to_s
   end
 
+  describe 'why pods restart' do
+    it 'says the time to be ready of each pod, and the restarts of a service by reason' do
+      text = metrics(services: [services.first.merge('restart_reasons' => { 'liveness' => 2, 'oom' => 1 },
+                                                    'pods' => [pod.merge('time_to_ready_seconds' => 12.5)])])
+
+      assert_includes text, "# TYPE mkit_service_restarts_total counter\n"
+      assert_includes text, %(mkit_service_restarts_total{service="web",reason="liveness"} 2\n)
+      assert_includes text, %(mkit_service_restarts_total{service="web",reason="oom"} 1\n)
+      assert_includes text, %(mkit_pod_time_to_ready_seconds{service="web",pod="web-1"} 12.5\n)
+    end
+
+    it 'says nothing for what is not known' do
+      text = metrics
+
+      refute_includes text, 'mkit_service_restarts_total'
+      refute_includes text, 'mkit_pod_time_to_ready_seconds'
+    end
+  end
+
+  describe 'what the autoscaler is doing' do
+    let(:found) { MKIt::HPA::Policy::Observation.new('waiting_window', 4, 42.26) }
+
+    it 'says the state of each service that has it on as 1, the others as 0, and what it recommends and waits for' do
+      text = metrics(autoscaler: { 'web' => found }, targets: { 'web' => 0.7 })
+
+      assert_includes text, "# TYPE mkit_hpa_state gauge\n"
+      assert_includes text, %(mkit_hpa_state{service="web",reason="waiting_window"} 1\n)
+      assert_includes text, %(mkit_hpa_state{service="web",reason="steady"} 0\n)
+      assert_includes text, %(mkit_hpa_recommended_replicas{service="web"} 4\n)
+      assert_includes text, %(mkit_hpa_blocked_seconds{service="web"} 42.3\n)
+      assert_includes text, %(mkit_hpa_target_ratio{service="web"} 0.7\n)
+    end
+
+    it 'leaves out what it does not know: no recommendation without a reading, no wait when it is not waiting' do
+      text = metrics(autoscaler: { 'web' => MKIt::HPA::Policy::Observation.new('no_reading', nil, nil) })
+
+      assert_includes text, %(mkit_hpa_state{service="web",reason="no_reading"} 1\n)
+      refute_includes text, 'mkit_hpa_recommended_replicas'
+      refute_includes text, 'mkit_hpa_blocked_seconds'
+    end
+
+    it 'says nothing when no service has an autoscaler' do
+      refute_includes metrics, 'mkit_hpa_'
+    end
+  end
+
   describe 'the tags of a service' do
     it 'says each one as a series of its own with the value 1, to join to the others by service' do
       text = metrics(services: [services.first.merge('tags' => %w[load-test kafka]), services.last.merge('tags' => [])])

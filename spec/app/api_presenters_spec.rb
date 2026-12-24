@@ -16,7 +16,7 @@ describe MKIt::ApiPresenters do
   PIngress = Struct.new(:frontends)
   PLease = Struct.new(:ip)
   PPod = Struct.new(:name, :phase, :ready, :restart_count, :ip, :created_at, :started_at, :live, :next_restart_at,
-                    :creation_error, :crash_count) do
+                    :creation_error, :crash_count, :time_to_ready) do
     def restart_loop?
       crash_count.to_i >= 3
     end
@@ -31,7 +31,7 @@ describe MKIt::ApiPresenters do
   end
   PResource = Struct.new(:to_h) # the Resource of the database, which tells itself like this
   PVolume = Struct.new(:uri, :name, :path, :read_only)
-  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas, :resource, :volume, :tags) do
+  PService = Struct.new(:id, :name, :lease, :ingress, :pod, :status, :min_replicas, :resource, :volume, :tags, :restart_reasons) do
     def replicas = min_replicas
 
     def max_replicas = min_replicas + 2
@@ -41,13 +41,28 @@ describe MKIt::ApiPresenters do
     attrs = { phase: 'RUNNING', ready: true, restarts: 0, ip: '10.0.0.5', created: NOW_P - 180, started: NOW_P - 120,
               live: true, next_restart: nil, error: nil, crashes: 0 }.merge(opts)
     PPod.new(name, attrs[:phase], attrs[:ready], attrs[:restarts], attrs[:ip], attrs[:created], attrs[:started],
-             attrs[:live], attrs[:next_restart], attrs[:error], attrs[:crashes])
+             attrs[:live], attrs[:next_restart], attrs[:error], attrs[:crashes], attrs[:ready_in])
   end
 
   def service(pods, **opts)
     PService.new(opts.fetch(:id, 1), 'web', PLease.new('10.0.0.2'),
                  PIngress.new([PFrontend.new('http', 80, false), PFrontend.new('http', 443, true)]), pods,
-                 opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1), opts[:resource], opts.fetch(:volumes, []), opts.fetch(:tags, []))
+                 opts.fetch(:status, 'RUNNING'), opts.fetch(:replicas, 1), opts[:resource], opts.fetch(:volumes, []), opts.fetch(:tags, []), opts.fetch(:restart_reasons, {}))
+  end
+
+  describe 'why pods restart' do
+    it 'tells the time to be ready of a pod, and the restarts of a service by reason' do
+      h = described_class.service(service([pod('web-1', ready_in: 12.3456)], restart_reasons: { 'oom' => 2 }), now: NOW_P)
+
+      assert_in_delta 12.346, h['pods'].first['time_to_ready_seconds'], 0.0001
+      assert_equal({ 'oom' => 2 }, h['restart_reasons'])
+    end
+
+    it 'has no time to be ready for a pod that is not ready' do
+      pod_h = described_class.service(service([pod]), now: NOW_P)['pods'].first
+
+      assert_nil pod_h['time_to_ready_seconds']
+    end
   end
 
   describe 'tags' do
@@ -73,7 +88,7 @@ describe MKIt::ApiPresenters do
       assert_equal(
         { 'name' => 'web-1', 'phase' => 'RUNNING', 'ready' => true, 'ip' => '10.0.0.5', 'restarts' => 0,
           'crash_count' => 0, 'restart_loop' => false, 'created_at' => '2026-11-30T11:57:00Z', 'started_at' => '2026-11-30T11:58:00Z', 'age_seconds' => 180,
-          'up_seconds' => 120, 'next_restart_at' => nil, 'creation_error' => nil },
+          'up_seconds' => 120, 'next_restart_at' => nil, 'creation_error' => nil, 'time_to_ready_seconds' => nil },
         described_class.pod(pod, now: NOW_P)
       )
     end

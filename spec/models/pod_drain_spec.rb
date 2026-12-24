@@ -18,6 +18,7 @@ require_relative '../../db/migrate/024_pod_ready_at'
 ActiveRecord::Schema.define do
   create_table :pods, force: true do |t|
     t.string :name
+    t.string :exit_reason
     t.string :pod_id
     t.string :ip
     t.string :image

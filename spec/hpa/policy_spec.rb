@@ -116,4 +116,70 @@ describe MKIt::HPA::Policy do
       assert_equal [nil, nil, 4], ticks(subject, current: 2, uses: [1.4, 1.4, 1.4], from: 100)
     end
   end
+
+  # what #last says after each call: the state, the recommendation before it was stabilized, and the time still to wait
+  describe 'what it found (#last)' do
+    def last(subject)
+      [subject.last.state, subject.last.recommended, subject.last.blocked_seconds]
+    end
+
+    it 'says there is no reading, and nothing before the first call' do
+      subject = policy
+
+      assert_nil subject.last
+      subject.decide(current: 2, utilization: nil, now: 0, last_scaled_at: nil)
+
+      assert_equal ['no_reading', nil, nil], last(subject)
+    end
+
+    it 'is steady inside the tolerance, with the number it has as the recommendation' do
+      subject = policy(up: 0, down: 0)
+      subject.decide(current: 4, utilization: 0.7, now: 0, last_scaled_at: nil)
+
+      assert_equal ['steady', 4, nil], last(subject)
+    end
+
+    it 'says scaling up with the recommendation, and scaling down' do
+      up = policy(up: 0)
+      up.decide(current: 2, utilization: 1.4, now: 0, last_scaled_at: nil)
+      down = policy(down: 0)
+      down.decide(current: 4, utilization: 0.1, now: 0, last_scaled_at: nil)
+
+      assert_equal ['scaling_up', 4, nil], last(up)
+      assert_equal ['scaling_down', 1, nil], last(down)
+    end
+
+    it 'waits for a window to fill, and says how long is left' do
+      subject = policy(up: 30)
+      subject.decide(current: 2, utilization: 1.4, now: 0, last_scaled_at: nil)
+
+      assert_equal ['waiting_window', 4, 30], last(subject)
+
+      subject.decide(current: 2, utilization: 1.4, now: 15, last_scaled_at: nil)
+
+      assert_equal ['waiting_window', 4, 15], last(subject)
+    end
+
+    it 'waits for the time since the last change to pass before it goes down, and says how long is left' do
+      subject = policy(down: 60)
+      [0, 15, 30, 45, 60].each { |at| subject.decide(current: 4, utilization: 0.1, now: at, last_scaled_at: 40) }
+
+      assert_equal ['waiting_window', 1, 40], last(subject)
+    end
+
+    it 'goes down when that time has passed' do
+      subject = policy(down: 60)
+      [0, 15, 30, 45, 60].each { |at| subject.decide(current: 4, utilization: 0.1, now: at, last_scaled_at: -100) }
+
+      assert_equal ['scaling_down', 1, nil], last(subject)
+    end
+
+    it 'forgets what it found when it starts again' do
+      subject = policy
+      subject.decide(current: 2, utilization: 1.4, now: 0, last_scaled_at: nil)
+      subject.reset
+
+      assert_nil subject.last
+    end
+  end
 end

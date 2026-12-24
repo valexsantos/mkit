@@ -75,7 +75,7 @@ class ApiController < MKIt::Server
       runtime: runtime_info, uptime: (now - settings.started_at).to_i,
       readings: collector.readings, age: collector.age,
       utilization: srvs.to_h { |srv| [srv.name, collector.utilization(srv.name)] }, replicas: replicas_of(srvs),
-      hpa: hpa_of(srvs)
+      hpa: hpa_of(srvs), autoscaler: MKIt::System[:autoscaler].observations, targets: hpa_targets_of(srvs)
     ).to_s
   end
 

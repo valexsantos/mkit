@@ -25,6 +25,10 @@ groups:
         expr: increase(mkit_pod_restarts_total[10m]) > 3
         annotations: { summary: "{{ $labels.pod }} of {{ $labels.service }} restarted more than 3 times in 10 minutes" }
 
+      - alert: MKItPodOutOfMemory
+        expr: increase(mkit_service_restarts_total{reason="oom"}[10m]) > 0
+        annotations: { summary: "a pod of {{ $labels.service }} was killed for passing its memory limit: it needs more memory" }
+
       - alert: MKItPodMemoryNearLimit
         expr: mkit_pod_memory_usage_bytes / mkit_pod_memory_limit_bytes > 0.9
         for: 5m

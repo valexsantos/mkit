@@ -27,6 +27,7 @@ module MKIt
       @ready = ready
       @clock = clock
       @policies = {}
+      @observations = {}
     end
 
     def ticker
@@ -42,6 +43,13 @@ module MKIt
     end
 
     # One decision for each service that has the autoscaler on.
+    # What each service that has the autoscaler on was found at its last tick: { name => HPA::Policy::Observation } (the
+    # state, the recommendation before it was stabilized and the time left to wait). It is kept in memory, as the
+    # windows are: it begins again with the daemon.
+    def observations
+      @observations.dup
+    end
+
     def tick
       return unless @ready.call
 
@@ -54,10 +62,10 @@ module MKIt
 
     # a failing service must not stop the others
     def scale(service)
-      return unless service.settled?
-      return if BUSY.any? { |topic| MkitJob.pending?(topic, service.id) }
+      return observe(service, busy) unless service.settled? && BUSY.none? { |topic| MkitJob.pending?(topic, service.id) }
 
       wanted = decide(service)
+      observe(service, policy_of(service).last)
       return if wanted.nil?
 
       MkitJob.publish(topic: :scale_service, service_id: service.id, data: { replicas: wanted, source: 'hpa' })
@@ -70,6 +78,15 @@ module MKIt
       utilization = @collector.utilization(service.name, ready_since: now - @settings.dig('warmup'))
       policy_of(service).decide(current: service.active_pods.size, utilization: utilization, now: now.to_f,
                                 last_scaled_at: service.last_scaled_at&.to_f)
+    end
+
+    # the pods are not what the service wants, or a job is changing them: nothing is decided
+    def busy
+      HPA::Policy::Observation.new('busy', nil, nil)
+    end
+
+    def observe(service, observation)
+      @observations[service.name] = observation if observation
     end
 
     # one policy for each service, with its history; a new one when what it was made with changed
@@ -88,6 +105,7 @@ module MKIt
     def forget_all_but(services)
       ids = services.map(&:id)
       @policies.delete_if { |id, _| !ids.include?(id) }
+      @observations.delete_if { |name, _| services.none? { |service| service.name == name } }
     end
   end
 end

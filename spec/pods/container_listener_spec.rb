@@ -12,9 +12,10 @@ describe MKIt::ContainerListener do
   let(:events) { mock('events') }
   let(:api) { stub(containers: containers, events: events) }
   let(:service) { mock('service') }
-  let(:pod) { stub('pod', service: service, name: 'web') }
+  let(:pod) { stub('pod', service: service, name: 'web', note_exit: true) }
   let(:reconciler) { stub('reconciler', call: []) }
-  let(:listener) { described_class.new(api: api, reconciler: reconciler, runtime: stub('runtime')) }
+  let(:kernel_oom) { stub('kernel_oom', killed?: false) }
+  let(:listener) { described_class.new(api: api, reconciler: reconciler, runtime: stub('runtime'), kernel_oom: kernel_oom) }
 
   def event(kind, action, id: 'abc', name: 'web')
     MKIt::Container::Event.new(kind: kind, action: action, container_id: id, container_name: name)
@@ -77,6 +78,39 @@ describe MKIt::ContainerListener do
         handle(die(code: 137))
       end
 
+      it 'notes why it ended: a code that is not 0 is a crash, 0 an exit, and the runtime saying oom wins' do
+        containers.stubs(:logs).returns('')
+        MKItLogger.stubs(:error)
+        MKItLogger.stubs(:info)
+        [[info(exit_code: 1), 1, 'crash', false], [info(exit_code: 0), 0, 'exit', false],
+         [info(exit_code: 137, oom_killed: true), 137, 'oom', true]].each do |found, code, reason, forced|
+          containers.stubs(:find).returns(found)
+          pod.expects(:note_exit).with(reason, force: forced)
+          handle(die(code: code))
+        end
+      end
+
+      it 'asks the kernel log when it was killed (137) and the runtime did not say oom: Podman does not' do
+        containers.stubs(:logs).returns('')
+        containers.stubs(:find).returns(info(exit_code: 137, oom_killed: false))
+        kernel_oom.expects(:killed?).with('abc').returns(true)
+        MKItLogger.stubs(:error)
+        pod.expects(:note_exit).with('oom', force: true)
+        handle(die(code: 137))
+      end
+
+      it 'leaves it a crash when the kernel log does not say it, and does not ask for another code' do
+        containers.stubs(:logs).returns('')
+        containers.stubs(:find).returns(info(exit_code: 137))
+        MKItLogger.stubs(:warn)
+        MKItLogger.stubs(:error)
+        kernel_oom.expects(:killed?).once.returns(false)
+        pod.expects(:note_exit).with('crash', force: false)
+        handle(die(code: 137))
+        pod.expects(:note_exit).with('crash', force: false)
+        handle(die(code: 1))
+      end
+
       it 'recomputes the service status' do
         containers.stubs(:find).returns(nil)
         containers.stubs(:logs).returns('')
@@ -97,6 +131,7 @@ describe MKIt::ContainerListener do
         containers.stubs(:logs).returns('')
         MKItLogger.expects(:error).with(all_of(includes('exit code 137'), includes('out of memory'),
                                                includes('runtime error: cannot start')))
+        pod.expects(:note_exit).with('oom', force: true)
         handle(die(code: 137))
       end
 
@@ -132,6 +167,7 @@ describe MKIt::ContainerListener do
 
     it 'logs an out of memory event' do
       MKItLogger.expects(:error).with(includes('pod web ran out of memory'))
+      pod.expects(:note_exit).with('oom', force: true)
       handle(event(:container, :oom))
     end
 
@@ -197,7 +233,7 @@ describe MKIt::ContainerListener do
   describe 'epochs of the runtime' do
     let(:alive) { [true] }
     let(:runtime) { MKIt::RuntimeHealth.new(probe: -> { raise MKIt::Container::Error, 'gone' unless alive.first }, down_after: 2) }
-    let(:listener) { described_class.new(api: api, reconciler: reconciler, runtime: runtime) }
+    let(:listener) { described_class.new(api: api, reconciler: reconciler, runtime: runtime, kernel_oom: stub('kernel_oom', killed?: false)) }
 
     before do
       reconciler.stubs(:failures).returns(0)
