@@ -48,6 +48,8 @@ What it says is left out, not said as zero, when it could not be read (a locked 
 | `mkit_hpa_recommended_replicas` | `service` | the pods the CPU asks for, before the windows hold it (no sample without a reading) |
 | `mkit_hpa_target_ratio` | `service` | the CPU it aims at, over what the pods requested (`0.7` for a target of 70); the services that have an `autoscale` block |
 | `mkit_hpa_blocked_seconds` | `service` | seconds it still waits before it acts on what it wants (a window to fill, or the time since the last change); no sample when it is not waiting |
+| `mkit_dns_queries_total` | `type` (`A`, `AAAA`, `PTR`, `other`), `result` | queries the DNS of MKit ([the names](service.md)) answered, and what it did: `answered`, `nodata` (the name is a service and the type has no record), `nxdomain` (no host has that address), `forwarded` (the resolver of the system answered) or `failed` (it did not: [why](#the-dns)). Not said until it is asked something |
+| `mkit_dns_forward_duration_seconds` | `le` | a histogram of the seconds the DNS waited for the resolver of the system, for the names that are not a service |
 | `mkit_collector_age_seconds` | | seconds since the pods were read for the numbers above |
 | `mkit_loop_healthy` | `loop` | 1 when a loop of the daemon is ticking, 0 when it is stuck |
 | `mkit_loop_last_tick_timestamp_seconds` | `loop` | when it last ticked |
@@ -102,6 +104,20 @@ reason is the one of the container that ended, and it counts when the pod starts
 - `unknown`: nobody saw it end (the daemon was down).
 
 `increase(mkit_service_restarts_total{reason="oom"}[1h]) > 0` is the alert that says a service needs more memory.
+
+### The DNS
+
+Every pod resolves its names with the DNS of MKit, which answers the services and the addresses of its network itself and forwards the
+rest to the resolver of the system, so a slow or silent resolver makes every pod slow with nothing else to show it.
+`mkit_dns_queries_total` says what it did with each query (the types it does not know are `other`), and
+`mkit_dns_forward_duration_seconds` how long it waited for the ones it forwarded:
+
+```
+histogram_quantile(0.95, sum by (le) (rate(mkit_dns_forward_duration_seconds_bucket[5m])))
+```
+
+The resolver does not tell the DNS that it failed: Async::DNS answers SERVFAIL (or REFUSED) in its place, and that is what counts as
+`failed`; an NXDOMAIN of the resolver is an answer, so it is `forwarded`. The counts are in memory and begin again with the daemon.
 
 ### Tags of a service
 

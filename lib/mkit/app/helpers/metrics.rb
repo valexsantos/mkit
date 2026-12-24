@@ -18,7 +18,7 @@ module MKIt
     # HPA::Policy::Observation }), targets { name => the CPU target as a ratio } for the ones that have the block.
     # rubocop:disable Metrics/ParameterLists -- each one is a different source of the picture, injected to be tested
     def initialize(services:, host:, health:, database:, runtime:, uptime:, readings: [], age: nil, utilization: {}, replicas: {}, hpa: {},
-                   autoscaler: {}, targets: {})
+                   autoscaler: {}, targets: {}, dns: nil)
       @services = services
       @readings = readings
       @age = age
@@ -27,6 +27,7 @@ module MKIt
       @hpa = hpa
       @autoscaler = autoscaler
       @targets = targets
+      @dns = dns
       @host = host
       @health = health
       @database = database
@@ -47,6 +48,7 @@ module MKIt
       service_scale
       autoscaler
       collector
+      dns
       loops
       jobs
       host
@@ -148,6 +150,23 @@ module MKIt
       HPA::Policy::STATES.map { |state| [{ service: service, reason: state }, state == found.state ? 1 : 0] }
     end
 
+    # what the DNS of MKit has answered (MKIt::DnsStats#snapshot); not said when nobody asked it anything
+    def dns
+      return unless @dns
+
+      family('mkit_dns_queries_total', 'counter', 'Queries the DNS of mkit answered, by the type asked and what it did.',
+             @dns.queries.map { |(type, result), n| [{ type: type, result: result }, n] })
+      histogram('mkit_dns_forward_duration_seconds', 'Seconds the DNS waited for the resolver of the system.', @dns.forward)
+    end
+
+    def histogram(name, help, found)
+      return if found.observed.zero?
+
+      samples = found.buckets.map { |bound, n| [{ le: bound }, n, '_bucket'] }
+      samples += [[{ le: '+Inf' }, found.observed, '_bucket'], [{}, found.seconds.round(6), '_sum'], [{}, found.observed, '_count']]
+      family(name, 'histogram', help, samples)
+    end
+
     def collector
       gauge('collector_age_seconds', 'Seconds since the pods were read for these numbers.', [[{}, @age&.round(3)]])
     end
@@ -201,7 +220,7 @@ module MKIt
 
     def render(name, type, help, samples)
       lines = ["# HELP #{name} #{help}", "# TYPE #{name} #{type}"]
-      lines += samples.map { |labels, value| "#{name}#{labels_of(labels)} #{value}" }
+      lines += samples.map { |labels, value, suffix| "#{name}#{suffix}#{labels_of(labels)} #{value}" }
       "#{lines.join("\n")}\n"
     end
 

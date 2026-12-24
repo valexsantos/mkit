@@ -793,6 +793,7 @@ describe ApiController do
       MKIt::Container::Registry.stubs(:api).returns(runtime)
       MKIt::System.stubs(:[]).with(:collector).returns(collector)
       MKIt::System.stubs(:[]).with(:autoscaler).returns(stub('autoscaler', observations: {}))
+      MKIt::System.stubs(:[]).with(:dns_stats).returns(MKIt::DnsStats.new)
       collector.stubs(:utilization).returns(nil)
     end
 

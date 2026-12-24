@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'mkit/app/helpers/metrics'
 require 'mkit/collector'
+require 'mkit/dns_stats'
 
 describe MKIt::Metrics do
   let(:pod) { { 'name' => 'web-1', 'phase' => 'RUNNING', 'restarts' => 2 } }
@@ -39,6 +40,39 @@ describe MKIt::Metrics do
 
       refute_includes text, 'mkit_service_restarts_total'
       refute_includes text, 'mkit_pod_time_to_ready_seconds'
+    end
+  end
+
+  describe 'what the DNS did' do
+    let(:stats) { MKIt::DnsStats.new }
+
+    it 'says the queries by type and result, and the wait for the resolver as a histogram' do
+      stats.record('A', :answered)
+      stats.record('A', :forwarded, seconds: 0.2)
+      stats.record('A', :failed, seconds: 20)
+      text = metrics(dns: stats.snapshot)
+
+      assert_includes text, "# TYPE mkit_dns_queries_total counter\n"
+      assert_includes text, %(mkit_dns_queries_total{type="A",result="answered"} 1\n)
+      assert_includes text, %(mkit_dns_queries_total{type="A",result="failed"} 1\n)
+      assert_includes text, "# TYPE mkit_dns_forward_duration_seconds histogram\n"
+      assert_includes text, %(mkit_dns_forward_duration_seconds_bucket{le="0.1"} 0\n)
+      assert_includes text, %(mkit_dns_forward_duration_seconds_bucket{le="0.25"} 1\n)
+      assert_includes text, %(mkit_dns_forward_duration_seconds_bucket{le="+Inf"} 2\n)
+      assert_includes text, "mkit_dns_forward_duration_seconds_sum 20.2\n"
+      assert_includes text, "mkit_dns_forward_duration_seconds_count 2\n"
+    end
+
+    it 'says no wait when nothing was forwarded, and nothing when nobody asked' do
+      stats.record('A', :answered)
+
+      refute_includes metrics(dns: stats.snapshot), 'mkit_dns_forward_duration_seconds'
+      refute_includes metrics(dns: described_class_stats), 'mkit_dns_'
+      refute_includes metrics, 'mkit_dns_'
+    end
+
+    def described_class_stats
+      MKIt::DnsStats.new.snapshot
     end
   end
 
