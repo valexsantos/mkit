@@ -18,6 +18,7 @@ require 'mkit/app/helpers/prune'
 require 'mkit/app/helpers/overview'
 require 'mkit/app/helpers/database_status'
 require 'mkit/app/helpers/metrics'
+require 'mkit/dns_stats'
 
 # The JSON API (see docs/api.md). It sits behind the same X-API-KEY filter as the rest of the server; only its own
 # paths (/api/v1/...) answer errors as JSON, the text endpoints of the other controllers keep their format.
@@ -75,7 +76,8 @@ class ApiController < MKIt::Server
       runtime: runtime_info, uptime: (now - settings.started_at).to_i,
       readings: collector.readings, age: collector.age,
       utilization: srvs.to_h { |srv| [srv.name, collector.utilization(srv.name)] }, replicas: replicas_of(srvs),
-      hpa: hpa_of(srvs), autoscaler: MKIt::System[:autoscaler].observations, targets: hpa_targets_of(srvs)
+      hpa: hpa_of(srvs), autoscaler: MKIt::System[:autoscaler].observations, targets: hpa_targets_of(srvs),
+      dns: MKIt::System[:dns_stats].snapshot
     ).to_s
   end
 

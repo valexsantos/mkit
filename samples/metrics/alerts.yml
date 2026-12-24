@@ -54,3 +54,14 @@ groups:
         expr: mkit_host_memory_available_bytes / mkit_host_memory_total_bytes < 0.1
         for: 10m
         annotations: { summary: "The host of MKIt has less than 10% of its memory available" }
+
+      # the resolver of the system, behind the names that are not a service, did not answer
+      - alert: MKItDnsForwardFailing
+        expr: sum(rate(mkit_dns_queries_total{result="failed"}[5m])) > 0
+        for: 5m
+        annotations: { summary: "The DNS of MKIt gets no answer from the resolver of the system: the pods cannot resolve names outside MKIt" }
+
+      - alert: MKItDnsForwardSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(mkit_dns_forward_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        annotations: { summary: "The resolver of the system takes more than a second to answer the DNS of MKIt (95th percentile)" }

@@ -214,6 +214,7 @@ module MKIt
     System.register(:autoscaler, memoize: true) do
       MKIt::Autoscaler.new(collector: System[:collector], ready: -> { System[:runtime_health].reconciled? })
     end
+    System.register(:dns_stats, memoize: true) { MKIt::DnsStats.new }
     System.register(:mkit_dns, memoize: true) do
       Thread.new do
         dns = MKIt::DNS.new
