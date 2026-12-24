@@ -713,7 +713,7 @@
     {
       "id": 35,
       "type": "timeseries",
-      "title": "Why the pods restart (10 min)",
+      "title": "Restarts by reason (10 min)",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -905,7 +905,7 @@
     {
       "id": 37,
       "type": "timeseries",
-      "title": "What the autoscaler is doing",
+      "title": "Autoscaler state",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -998,7 +998,7 @@
     {
       "id": 39,
       "type": "timeseries",
-      "title": "Pods it recommends and keeps",
+      "title": "Recommended vs desired pods",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1049,7 +1049,7 @@
     {
       "id": 40,
       "type": "timeseries",
-      "title": "Seconds it waits",
+      "title": "Autoscaler wait (s)",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
